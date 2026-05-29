@@ -1,5 +1,5 @@
 ﻿import { createApp, ref, reactive, computed, onMounted } from 'vue'
-import ElementPlus, { ElMessage } from 'element-plus'
+import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/dist/index.css'
 import * as Icons from '@element-plus/icons-vue'
 import axios from 'axios'
@@ -272,7 +272,9 @@ const App = {
     const contractForm = reactive(defaultContract())
     const paperForm = reactive(defaultPaper())
     const costForm = reactive({ projectId: '', costType: '官费', amount: 0, paymentStatus: '未付款', invoiceStatus: '未开票' })
-    const userForm = reactive({ id: '', username: '', password: '123456', realName: '', phone: '', email: '', roleCode: 'viewer', status: 'enabled' })
+    const userForm = reactive({ id: '', username: '', password: '', realName: '', phone: '', email: '', roleCode: 'viewer', status: 'enabled' })
+    const changePasswordForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
+    const changePasswordVisible = ref(false)
     const roleForm = reactive({ id: '', roleCode: '', roleName: '', roleDesc: '', status: 'enabled' })
     const projectOptions = computed(() => projects.value.map(p => ({ label: p.project_name, value: p.id })))
     const mobileTasks = computed(() => tasks.value.filter(task => task.status !== '已完成'))
@@ -409,6 +411,33 @@ const App = {
       token.value = ''
       user.value = null
       permissions.value = []
+    }
+
+    async function changeMyPassword() {
+      if (!changePasswordForm.oldPassword || !changePasswordForm.newPassword || !changePasswordForm.confirmPassword) {
+        ElMessage.warning('请填写完整')
+        return
+      }
+      if (changePasswordForm.newPassword !== changePasswordForm.confirmPassword) {
+        ElMessage.warning('两次输入的新密码不一致')
+        return
+      }
+      if (changePasswordForm.newPassword.length < 6) {
+        ElMessage.warning('新密码长度至少6位')
+        return
+      }
+      try {
+        await api.post('/auth/change-password', {
+          oldPassword: changePasswordForm.oldPassword,
+          newPassword: changePasswordForm.newPassword
+        })
+        ElMessage.success('密码修改成功，请重新登录')
+        changePasswordVisible.value = false
+        Object.assign(changePasswordForm, { oldPassword: '', newPassword: '', confirmPassword: '' })
+        logout()
+      } catch (e) {
+        ElMessage.error(e.response?.data?.message || '密码修改失败')
+      }
     }
 
     function finishGuide() {
@@ -1113,7 +1142,7 @@ const App = {
     }
 
     function openUser(row) {
-      Object.assign(userForm, row ? { id: row.id, username: row.username, password: '', realName: row.real_name, phone: row.phone, email: row.email, roleCode: row.role_code, status: row.status } : { id: '', username: '', password: '123456', realName: '', phone: '', email: '', roleCode: 'viewer', status: 'enabled' })
+      Object.assign(userForm, row ? { id: row.id, username: row.username, password: '', realName: row.real_name, phone: row.phone, email: row.email, roleCode: row.role_code, status: row.status } : { id: '', username: '', password: '', realName: '', phone: '', email: '', roleCode: 'viewer', status: 'enabled' })
       userDialog.value = true
     }
 
@@ -1130,8 +1159,16 @@ const App = {
     }
 
     async function resetUserPassword(row) {
-      await api.put(`/system/users/${row.id}/password`, { password: '123456' })
-      ElMessage.success('密码已重置为 123456')
+      try {
+        const { value } = await ElMessageBox.prompt('请输入新密码', '重置密码', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          inputType: 'password',
+          inputValidator: (val) => val && val.length >= 6 ? true : '密码至少6位'
+        })
+        await api.put(`/system/users/${row.id}/password`, { password: value })
+        ElMessage.success('密码已重置')
+      } catch { /* user cancelled */ }
     }
 
     function openRole(row) {
@@ -2452,6 +2489,7 @@ const App = {
             <button type="button" @click="enableNotifications"><el-icon><Bell /></el-icon><span>{{ notificationsEnabled ? '通知设置（已开启）' : '通知设置' }}</span><el-icon><ArrowRight /></el-icon></button>
             <button type="button" @click="biometricEnabled ? disableBiometricLogin() : enableBiometricLogin()"><el-icon><Pointer /></el-icon><span>指纹登录{{ biometricEnabled ? '（已开启）' : '' }}</span><el-icon><ArrowRight /></el-icon></button>
             <button type="button" @click="openMobilePage('appDownloads')"><el-icon><Download /></el-icon><span>APP下载</span><el-icon><ArrowRight /></el-icon></button>
+            <button type="button" @click="changePasswordVisible = true"><el-icon><Lock /></el-icon><span>修改密码</span><el-icon><ArrowRight /></el-icon></button>
             <button type="button"><el-icon><InfoFilled /></el-icon><span>版本信息</span><el-icon><ArrowRight /></el-icon></button>
           </div>
           <div class="mobile-version-panel"><div><strong>V2.2</strong><em>最新版本</em><small>Build 28 · 发布日期：2026-05-29</small></div><a :href="appDownloadUrl(appVersions[0].file)" download><el-icon><Download /></el-icon></a></div>
@@ -2946,6 +2984,15 @@ const App = {
       <el-form-item label="状态"><el-select v-model="userForm.status"><el-option label="启用" value="enabled" /><el-option label="禁用" value="disabled" /></el-select></el-form-item>
     </el-form>
     <template #footer><el-button @click="userDialog=false">取消</el-button><el-button type="primary" @click="saveUser">保存</el-button></template>
+  </el-dialog>
+
+  <el-dialog v-model="changePasswordVisible" title="修改密码" width="400px">
+    <el-form :model="changePasswordForm" label-width="80px">
+      <el-form-item label="原密码"><el-input v-model="changePasswordForm.oldPassword" type="password" show-password /></el-form-item>
+      <el-form-item label="新密码"><el-input v-model="changePasswordForm.newPassword" type="password" show-password /></el-form-item>
+      <el-form-item label="确认密码"><el-input v-model="changePasswordForm.confirmPassword" type="password" show-password /></el-form-item>
+    </el-form>
+    <template #footer><el-button @click="changePasswordVisible = false">取消</el-button><el-button type="primary" @click="changeMyPassword">确认修改</el-button></template>
   </el-dialog>
 
   <el-dialog v-model="roleDialog" title="角色信息" width="680px">

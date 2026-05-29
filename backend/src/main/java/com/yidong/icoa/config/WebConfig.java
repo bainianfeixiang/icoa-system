@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yidong.icoa.dto.ApiResponse;
 import com.yidong.icoa.service.AuthService;
 import com.yidong.icoa.service.DataScopeService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -20,6 +21,9 @@ public class WebConfig implements WebMvcConfigurer {
     private final AuthService authService;
     private final ObjectMapper objectMapper;
 
+    @Value("${icoa.cors.allowed-origins:http://localhost:5173,https://www.9001iso.cn}")
+    private String allowedOrigins;
+
     public WebConfig(AuthService authService, ObjectMapper objectMapper) {
         this.authService = authService;
         this.objectMapper = objectMapper;
@@ -28,9 +32,10 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/api/**")
-                .allowedOriginPatterns("*")
+                .allowedOriginPatterns(allowedOrigins.split(","))
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-                .allowedHeaders("*");
+                .allowedHeaders("*")
+                .allowCredentials(true);
     }
 
     @Override

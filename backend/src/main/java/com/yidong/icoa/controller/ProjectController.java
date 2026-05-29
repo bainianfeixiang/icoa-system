@@ -41,12 +41,33 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/projects")
 public class ProjectController {
     private final JdbcTemplate jdbcTemplate;
     private final DataScopeService dataScopeService;
+
+    private static final Set<String> ALLOWED_ORDER_COLUMNS = Set.of(
+        "updated_at", "created_at", "project_type", "project_name", "customer_name",
+        "project_amount", "order_time", "planned_finish_date", "excel_seq", "id"
+    );
+    private static final Set<String> ALLOWED_ORDER_DIRECTIONS = Set.of("asc", "desc");
+
+    private String validatedOrderBy(String orderBy) {
+        if (orderBy == null || orderBy.isBlank()) return "updated_at desc";
+        String[] parts = orderBy.trim().split("\\s+", 2);
+        String column = parts[0].toLowerCase();
+        String direction = parts.length > 1 ? parts[1].toLowerCase() : "desc";
+        if (!ALLOWED_ORDER_COLUMNS.contains(column)) {
+            return "updated_at desc";
+        }
+        if (!ALLOWED_ORDER_DIRECTIONS.contains(direction)) {
+            direction = "desc";
+        }
+        return column + " " + direction;
+    }
 
     public ProjectController(JdbcTemplate jdbcTemplate, DataScopeService dataScopeService) {
         this.jdbcTemplate = jdbcTemplate;
@@ -178,7 +199,7 @@ public class ProjectController {
             params.add(projectType.trim());
         }
         appendPeriodCondition(sql, params, period, year, quarter, month);
-        sql.append(" order by ").append(orderBy == null || orderBy.isBlank() ? "updated_at desc" : orderBy);
+        sql.append(" order by ").append(validatedOrderBy(orderBy));
         return jdbcTemplate.queryForList(sql.toString(), params.toArray());
     }
 

@@ -5,7 +5,7 @@ spring:
   datasource:
     url: jdbc:mysql://127.0.0.1:3306/icoa?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
     username: ${ICOA_DB_USER:icoa}
-    password: ${ICOA_DB_PASSWORD:icoa_password}
+    password: ${ICOA_DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
   sql:
     init:
@@ -18,7 +18,9 @@ spring:
 icoa:
   upload-dir: ${ICOA_UPLOAD_DIR:${user.home}/icoa-system/uploads}
   excel-staging-dir: ${ICOA_EXCEL_STAGING_DIR:${user.home}/icoa-system/excel-staging}
-  token-secret: ${ICOA_TOKEN_SECRET:icoa-secret}
+  cors:
+    allowed-origins: ${ICOA_CORS_ORIGINS:http://localhost:5173,https://www.9001iso.cn}
+  token-secret: ${ICOA_TOKEN_SECRET:}
   ai:
     provider: ${ICOA_AI_PROVIDER:local}
     deepseek:

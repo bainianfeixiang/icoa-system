@@ -1,6 +1,7 @@
 package com.yidong.icoa.controller;
 
 import com.yidong.icoa.dto.ApiResponse;
+import com.yidong.icoa.util.PasswordUtil;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,8 +30,13 @@ public class SystemController {
 
     @PostMapping("/users")
     public ApiResponse<Object> createUser(@RequestBody Map<String, Object> p) {
+        String rawPassword = String.valueOf(p.getOrDefault("password", ""));
+        if (rawPassword.isBlank()) {
+            rawPassword = "123456";
+        }
+        String hashedPassword = PasswordUtil.encode(rawPassword);
         jdbcTemplate.update("insert into sys_user(username,password,real_name,phone,email,role_code,status) values(?,?,?,?,?,?,?)",
-                val(p, "username", ""), val(p, "password", "123456"), val(p, "realName", ""), val(p, "phone", ""), val(p, "email", ""), val(p, "roleCode", "viewer"), val(p, "status", "enabled"));
+                val(p, "username", ""), hashedPassword, val(p, "realName", ""), val(p, "phone", ""), val(p, "email", ""), val(p, "roleCode", "viewer"), val(p, "status", "enabled"));
         return ApiResponse.ok(null);
     }
 
@@ -43,7 +49,12 @@ public class SystemController {
 
     @PutMapping("/users/{id}/password")
     public ApiResponse<Object> resetPassword(@PathVariable Long id, @RequestBody Map<String, Object> p) {
-        jdbcTemplate.update("update sys_user set password=? where id=?", val(p, "password", "123456"), id);
+        String newPassword = String.valueOf(p.getOrDefault("password", ""));
+        if (newPassword.isBlank()) {
+            return ApiResponse.fail("密码不能为空");
+        }
+        String hashedPassword = PasswordUtil.encode(newPassword);
+        jdbcTemplate.update("update sys_user set password=? where id=?", hashedPassword, id);
         return ApiResponse.ok(null);
     }
 

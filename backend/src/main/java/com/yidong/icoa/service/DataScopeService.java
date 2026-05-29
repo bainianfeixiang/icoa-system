@@ -1,5 +1,6 @@
 package com.yidong.icoa.service;
 
+import com.yidong.icoa.util.PasswordUtil;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -122,10 +123,11 @@ public class DataScopeService {
     private void upsertUser(String username, String realName, String roleCode) {
         Integer count = jdbcTemplate.queryForObject("select count(*) from sys_user where username=?", Integer.class, username);
         if (count == null || count == 0) {
+            String hashedPassword = PasswordUtil.encode("123456");
             jdbcTemplate.update("""
                     insert into sys_user(username, password, real_name, role_code, status)
-                    values(?, '123456', ?, ?, 'enabled')
-                    """, username, realName, roleCode);
+                    values(?, ?, ?, ?, 'enabled')
+                    """, username, hashedPassword, realName, roleCode);
         } else {
             jdbcTemplate.update("update sys_user set real_name=?, role_code=?, status='enabled' where username=?", realName, roleCode, username);
         }

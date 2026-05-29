@@ -1,29 +1,44 @@
 package com.yidong.icoa.service;
 
+import com.yidong.icoa.util.JwtUtil;
+import com.yidong.icoa.util.PasswordUtil;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Base64;
-import java.util.List;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
 public class AuthService {
     private final JdbcTemplate jdbcTemplate;
+    private final JwtUtil jwtUtil;
 
-    public AuthService(JdbcTemplate jdbcTemplate) {
+    public AuthService(JdbcTemplate jdbcTemplate, JwtUtil jwtUtil) {
         this.jdbcTemplate = jdbcTemplate;
+        this.jwtUtil = jwtUtil;
     }
 
     public Map<String, Object> login(String username, String password) {
-        String sql = "select id, username, real_name, role_code, phone, email, status from sys_user where username=? and password=? and status='enabled'";
-        Map<String, Object> user = jdbcTemplate.queryForMap(sql, username, password);
-        String tokenText = user.get("id") + ":" + username + ":" + Instant.now().toEpochMilli();
-        String token = Base64.getUrlEncoder().encodeToString(tokenText.getBytes(StandardCharsets.UTF_8));
+        Map<String, Object> user;
+        try {
+            user = jdbcTemplate.queryForMap(
+                "select id, username, password, real_name, role_code, phone, email, status from sys_user where username=? and status='enabled'",
+                username
+            );
+        } catch (Exception e) {
+            throw new RuntimeException("用户名或密码错误");
+        }
+        String storedPassword = String.valueOf(user.get("password"));
+        if (!PasswordUtil.matches(password, storedPassword)) {
+            throw new RuntimeException("用户名或密码错误");
+        }
+        user.remove("password");
+        String token = jwtUtil.createToken(
+            Long.valueOf(String.valueOf(user.get("id"))),
+            username
+        );
         List<String> permissions = permissions(String.valueOf(user.get("role_code")));
         Map<String, Object> result = new HashMap<>();
         result.put("token", token);
@@ -33,7 +48,7 @@ public class AuthService {
     }
 
     public Map<String, Object> userByToken(String token) {
-        String username = username(token);
+        String username = jwtUtil.getUsername(token);
         if (username == null) return null;
         List<Map<String, Object>> users = jdbcTemplate.queryForList("select id, username, real_name, role_code, status from sys_user where username=? and status='enabled'", username);
         return users.isEmpty() ? null : users.get(0);
@@ -73,13 +88,4 @@ public class AuthService {
         return new ArrayList<>(jdbcTemplate.queryForList("select perm_code from sys_role_permission where role_code=?", String.class, roleCode));
     }
 
-    private String username(String token) {
-        try {
-            String raw = new String(Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8);
-            String[] parts = raw.split(":");
-            return parts.length >= 2 ? parts[1] : null;
-        } catch (Exception e) {
-            return null;
-        }
-    }
 }
