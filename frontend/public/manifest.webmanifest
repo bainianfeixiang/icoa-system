@@ -1,0 +1,13 @@
+{
+  "name": "运营管理平台",
+  "short_name": "运营管理",
+  "description": "亿动优创项目运营与成果资产移动协同平台",
+  "start_url": "/icoa/",
+  "scope": "/icoa/",
+  "display": "standalone",
+  "background_color": "#f3f6fb",
+  "theme_color": "#0f4bd8",
+  "icons": [
+    { "src": "/icoa/assets/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

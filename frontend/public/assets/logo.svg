@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" aria-label="Yidong Youchuang">
+  <defs>
+    <linearGradient id="ydBlue" x1="15" y1="101" x2="105" y2="18" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#113dc6"/>
+      <stop offset=".48" stop-color="#086bed"/>
+      <stop offset="1" stop-color="#08c6ed"/>
+    </linearGradient>
+    <linearGradient id="ydStar" x1="84" y1="33" x2="102" y2="53" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffbf18"/>
+      <stop offset="1" stop-color="#f97316"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="24" fill="#fff"/>
+  <circle cx="60" cy="57" r="46" fill="none" stroke="url(#ydBlue)" stroke-width="7"/>
+  <path d="M23 34h24l6 31 20-31h28C88 37 79 43 72 53c10-1 18 2 25 10-7 17-22 27-43 31l14-23-25 23H25l17-27z" fill="url(#ydBlue)"/>
+  <path d="M24 86c28-4 53-15 75-34-11 24-32 40-63 48z" fill="#fff"/>
+  <path d="M35 95c25-7 46-18 62-34-12 22-31 35-54 42z" fill="url(#ydBlue)"/>
+  <path d="M91 30c1.6 7 4.8 10.3 11.5 11.8-6.7 1.7-9.9 5.1-11.5 12.2-1.7-7.1-4.9-10.5-11.7-12.2C86.1 40.3 89.3 37 91 30z" fill="url(#ydStar)" stroke="#fff" stroke-width="2"/>
+</svg>

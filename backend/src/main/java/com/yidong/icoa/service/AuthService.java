@@ -1,0 +1,85 @@
+package com.yidong.icoa.service;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+
+@Service
+public class AuthService {
+    private final JdbcTemplate jdbcTemplate;
+
+    public AuthService(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    public Map<String, Object> login(String username, String password) {
+        String sql = "select id, username, real_name, role_code, phone, email, status from sys_user where username=? and password=? and status='enabled'";
+        Map<String, Object> user = jdbcTemplate.queryForMap(sql, username, password);
+        String tokenText = user.get("id") + ":" + username + ":" + Instant.now().toEpochMilli();
+        String token = Base64.getUrlEncoder().encodeToString(tokenText.getBytes(StandardCharsets.UTF_8));
+        List<String> permissions = permissions(String.valueOf(user.get("role_code")));
+        Map<String, Object> result = new HashMap<>();
+        result.put("token", token);
+        result.put("user", user);
+        result.put("permissions", permissions);
+        return result;
+    }
+
+    public Map<String, Object> userByToken(String token) {
+        String username = username(token);
+        if (username == null) return null;
+        List<Map<String, Object>> users = jdbcTemplate.queryForList("select id, username, real_name, role_code, status from sys_user where username=? and status='enabled'", username);
+        return users.isEmpty() ? null : users.get(0);
+    }
+
+    public boolean hasPermission(String roleCode, String method, String uri) {
+        if ("admin".equals(roleCode)) return true;
+        String normalizedUri = uri == null ? "" : uri;
+        int apiIndex = normalizedUri.indexOf("/api/");
+        if (apiIndex >= 0) {
+            normalizedUri = normalizedUri.substring(apiIndex);
+        }
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("select p.path_pattern from sys_permission p join sys_role_permission rp on rp.perm_code=p.perm_code where rp.role_code=? and p.status='enabled'", roleCode);
+        for (Map<String, Object> row : rows) {
+            String patterns = String.valueOf(row.get("path_pattern"));
+            if (patterns == null || patterns.isBlank() || "null".equals(patterns)) continue;
+            for (String pattern : patterns.split(";")) {
+                String[] parts = pattern.split(":", 2);
+                if (parts.length != 2) continue;
+                if (!parts[0].equalsIgnoreCase(method)) continue;
+                String path = parts[1].replace("**", "");
+                String pathWithoutTrailingSlash = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+                if (normalizedUri.startsWith(path)
+                        || normalizedUri.equals(pathWithoutTrailingSlash)
+                        || normalizedUri.equals(parts[1])) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public List<String> permissions(String roleCode) {
+        if ("admin".equals(roleCode)) {
+            return jdbcTemplate.queryForList("select perm_code from sys_permission where status='enabled'", String.class);
+        }
+        return new ArrayList<>(jdbcTemplate.queryForList("select perm_code from sys_role_permission where role_code=?", String.class, roleCode));
+    }
+
+    private String username(String token) {
+        try {
+            String raw = new String(Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8);
+            String[] parts = raw.split(":");
+            return parts.length >= 2 ? parts[1] : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}

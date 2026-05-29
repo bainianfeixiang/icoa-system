@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">运营管理平台</string>
+    <string name="title_activity_main">运营管理平台</string>
+    <string name="package_name">cn.worldwemoon.operations</string>
+    <string name="custom_url_scheme">cn.worldwemoon.operations</string>
+</resources>

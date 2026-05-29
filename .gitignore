@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Build outputs
+dist/
+frontend/dist/
+target/
+backend/target/
+backend/apache-maven-3.9.9/
+*.jar
+*.apk
+*.tgz
+*.zip
+
+# Local tooling and browser profiles
+audit-chrome/
+chrome-check-profile/
+qa/
+excel-staging/
+release/
+releases/
+qa/chrome-profile/
+qa/chrome-*-profile/
+qa/chrome-pc-layout/
+qa/apk*-check/
+releases/*-unpack/
+release/apk/
+
+# Logs and runtime files
+*.log
+*.err.log
+/*.png
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Environment files
+.env
+.env.*
+!.env.example

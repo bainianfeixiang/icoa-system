@@ -1,0 +1,19 @@
+{
+  "appId": "cn.worldwemoon.operations",
+  "appName": "运营管理平台",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#0f4bd8",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "backgroundColor": "#0f4bd8",
+      "style": "DARK"
+    }
+  }
+}

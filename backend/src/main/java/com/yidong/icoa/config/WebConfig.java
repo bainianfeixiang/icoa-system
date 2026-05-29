@@ -1,0 +1,61 @@
+package com.yidong.icoa.config;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.yidong.icoa.dto.ApiResponse;
+import com.yidong.icoa.service.AuthService;
+import com.yidong.icoa.service.DataScopeService;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import java.util.Map;
+
+@Configuration
+public class WebConfig implements WebMvcConfigurer {
+    private final AuthService authService;
+    private final ObjectMapper objectMapper;
+
+    public WebConfig(AuthService authService, ObjectMapper objectMapper) {
+        this.authService = authService;
+        this.objectMapper = objectMapper;
+    }
+
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/api/**")
+                .allowedOriginPatterns("*")
+                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                .allowedHeaders("*");
+    }
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new AuthInterceptor()).addPathPatterns("/api/**");
+    }
+
+    class AuthInterceptor implements HandlerInterceptor {
+        @Override
+        public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+            String uri = request.getRequestURI();
+            if ("OPTIONS".equalsIgnoreCase(request.getMethod()) || uri.startsWith("/api/auth/login")) return true;
+            String token = request.getHeader("Authorization");
+            if (token != null && token.startsWith("Bearer ")) token = token.substring(7);
+            if (token == null || token.isBlank()) token = request.getParameter("token");
+            Map<String, Object> user = token == null ? null : authService.userByToken(token);
+            if (user == null || !authService.hasPermission(String.valueOf(user.get("role_code")), request.getMethod(), uri)) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                response.setCharacterEncoding("UTF-8");
+                response.getWriter().write(objectMapper.writeValueAsString(ApiResponse.fail("无权限访问")));
+                return false;
+            }
+            request.setAttribute(DataScopeService.CURRENT_USER_ATTR, user);
+            return true;
+        }
+    }
+}
