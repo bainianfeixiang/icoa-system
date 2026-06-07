@@ -5,6 +5,7 @@ frontend/node_modules/
 # Build outputs
 dist/
 frontend/dist/
+frontend/dist_*/
 target/
 backend/target/
 backend/apache-maven-3.9.9/
@@ -12,6 +13,15 @@ backend/apache-maven-3.9.9/
 *.apk
 *.tgz
 *.zip
+*.bundle
+
+# Deployment snapshots and local recovery work
+deploy-*/
+online-*
+restore-dist-*/
+stable-online-work/
+_history_cleanup_*/
+uploads/
 
 # Local tooling and browser profiles
 audit-chrome/

@@ -47,20 +47,35 @@ public class WebConfig implements WebMvcConfigurer {
         @Override
         public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
             String uri = request.getRequestURI();
+            if (isInsecureProxyRequest(request)) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                writeJson(response, ApiResponse.forbidden("HTTPS is required"));
+                return false;
+            }
             if ("OPTIONS".equalsIgnoreCase(request.getMethod()) || uri.startsWith("/api/auth/login")) return true;
+
             String token = request.getHeader("Authorization");
             if (token != null && token.startsWith("Bearer ")) token = token.substring(7);
-            if (token == null || token.isBlank()) token = request.getParameter("token");
+
             Map<String, Object> user = token == null ? null : authService.userByToken(token);
             if (user == null || !authService.hasPermission(String.valueOf(user.get("role_code")), request.getMethod(), uri)) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                response.setCharacterEncoding("UTF-8");
-                response.getWriter().write(objectMapper.writeValueAsString(ApiResponse.fail("无权限访问")));
+                writeJson(response, ApiResponse.forbidden("无权限访问"));
                 return false;
             }
             request.setAttribute(DataScopeService.CURRENT_USER_ATTR, user);
             return true;
+        }
+
+        private boolean isInsecureProxyRequest(HttpServletRequest request) {
+            String forwardedProto = request.getHeader("X-Forwarded-Proto");
+            return forwardedProto != null && !"https".equalsIgnoreCase(forwardedProto);
+        }
+
+        private void writeJson(HttpServletResponse response, ApiResponse<?> body) throws Exception {
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            response.setCharacterEncoding("UTF-8");
+            response.getWriter().write(objectMapper.writeValueAsString(body));
         }
     }
 }

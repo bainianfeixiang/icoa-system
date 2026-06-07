@@ -1,21 +1,23 @@
-const CACHE_NAME = 'operations-platform-v2-login-fix-20260527'
-const APP_SHELL = ['/icoa/', '/icoa/manifest.webmanifest', '/icoa/assets/logo.svg']
+const CACHE_PURGE = 'operations-platform-cache-purge-20260607-crm-public-import'
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)))
   self.skipWaiting()
 })
 
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key)))))
-  self.clients.claim()
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.map(key => caches.delete(key))))
+      .then(() => self.clients.claim())
+      .then(() => self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+      .then(clients => clients.forEach(client => client.postMessage({ type: 'ICOA_CACHE_PURGED', version: CACHE_PURGE })))
+      .then(() => self.registration.unregister())
+  )
 })
 
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET' || event.request.url.includes('/api/')) return
-  event.respondWith(fetch(event.request).then(response => {
-    const copy = response.clone()
-    caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy))
-    return response
-  }).catch(() => caches.match(event.request)))
+  if (event.request.method !== 'GET') return
+  event.respondWith(fetch(event.request))
 })
+
+void CACHE_PURGE

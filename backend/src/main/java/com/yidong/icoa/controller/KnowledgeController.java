@@ -66,6 +66,7 @@ public class KnowledgeController {
                                                        @RequestParam(required = false) String keyword) {
         StringBuilder sql = new StringBuilder("""
                 select id, title, category, owner, summary, file_name, file_type as type, file_url as url,
+                       concat('/icoa/api/knowledge/download/', id) download_url,
                        file_size, uploader_id, uploader_name as uploader, date_format(uploaded_at, '%Y-%m-%d') as updated
                 from biz_knowledge_file
                 where deleted=0

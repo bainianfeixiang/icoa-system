@@ -83,6 +83,7 @@ public class ContractController {
                 """);
         addColumn("biz_contract", "created_by", "bigint default null");
         addColumn("biz_contract", "created_by_name", "varchar(100) default null");
+        addColumn("biz_contract", "source_opportunity_id", "bigint default null");
     }
 
     @GetMapping
@@ -123,7 +124,8 @@ public class ContractController {
     public ApiResponse<List<Map<String, Object>>> files(@PathVariable Long id, HttpServletRequest request) {
         requireVisible(id, request);
         return ApiResponse.ok(jdbcTemplate.queryForList("""
-                select id, biz_type, biz_id, file_category, file_name, file_type, file_url, file_size, uploaded_at
+                select id, biz_type, biz_id, file_category, file_name, file_type, file_url, file_size, uploaded_at,
+                       concat('/icoa/api/business-files/download/', id) download_url
                 from biz_business_file
                 where deleted=0 and biz_type='CONTRACT' and biz_id=?
                 order by uploaded_at desc
@@ -168,16 +170,19 @@ public class ContractController {
                   contract_no, contract_name, contract_type, customer_name, client_company, contact_name, contact_phone,
                   related_biz_type, related_biz_no, related_biz_name, contract_amount, purchase_amount, payment_amount,
                   unpaid_amount, invoice_amount, uninvoiced_amount, contract_status, payment_status, invoice_status,
-                  sign_date, effective_date, expiry_date, next_payment_date, risk_note, remark, created_by, created_by_name
-                ) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                  sign_date, effective_date, expiry_date, next_payment_date, risk_note, remark, source_opportunity_id,
+                  created_by, created_by_name
+                ) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 no, val(p, "contractName", ""), val(p, "contractType", "其他项目"), val(p, "customerName", ""), val(p, "clientCompany", ""),
                 val(p, "contactName", ""), val(p, "contactPhone", ""), val(p, "relatedBizType", ""), val(p, "relatedBizNo", ""), val(p, "relatedBizName", ""),
                 amounts.contractAmount, amounts.purchaseAmount, amounts.paymentAmount, amounts.unpaidAmount, amounts.invoiceAmount, amounts.uninvoicedAmount,
                 val(p, "contractStatus", "草拟中"), paymentStatus(amounts.contractAmount, amounts.paymentAmount), invoiceStatus(amounts.contractAmount, amounts.invoiceAmount),
                 emptyToNull(p.get("signDate")), emptyToNull(p.get("effectiveDate")), emptyToNull(p.get("expiryDate")), emptyToNull(p.get("nextPaymentDate")),
-                val(p, "riskNote", ""), val(p, "remark", ""), dataScopeService.currentUserId(user), dataScopeService.currentRealName(user));
+                val(p, "riskNote", ""), val(p, "remark", ""), longOrNull(p.get("sourceOpportunityId")),
+                dataScopeService.currentUserId(user), dataScopeService.currentRealName(user));
         Long id = jdbcTemplate.queryForObject("select id from biz_contract where contract_no=?", Long.class, no);
+        markOpportunityContract(p.get("sourceOpportunityId"), id);
         return ApiResponse.ok(Map.of("id", id, "contractNo", no));
     }
 
@@ -190,7 +195,7 @@ public class ContractController {
                   contract_name=?, contract_type=?, customer_name=?, client_company=?, contact_name=?, contact_phone=?,
                   related_biz_type=?, related_biz_no=?, related_biz_name=?, contract_amount=?, purchase_amount=?, payment_amount=?,
                   unpaid_amount=?, invoice_amount=?, uninvoiced_amount=?, contract_status=?, payment_status=?, invoice_status=?,
-                  sign_date=?, effective_date=?, expiry_date=?, next_payment_date=?, risk_note=?, remark=?
+                  sign_date=?, effective_date=?, expiry_date=?, next_payment_date=?, risk_note=?, remark=?, source_opportunity_id=?
                 where id=? and %s
                 """.formatted(scope),
                 val(p, "contractName", ""), val(p, "contractType", "其他项目"), val(p, "customerName", ""), val(p, "clientCompany", ""),
@@ -198,7 +203,8 @@ public class ContractController {
                 amounts.contractAmount, amounts.purchaseAmount, amounts.paymentAmount, amounts.unpaidAmount, amounts.invoiceAmount, amounts.uninvoicedAmount,
                 val(p, "contractStatus", "草拟中"), paymentStatus(amounts.contractAmount, amounts.paymentAmount), invoiceStatus(amounts.contractAmount, amounts.invoiceAmount),
                 emptyToNull(p.get("signDate")), emptyToNull(p.get("effectiveDate")), emptyToNull(p.get("expiryDate")), emptyToNull(p.get("nextPaymentDate")),
-                val(p, "riskNote", ""), val(p, "remark", ""), id);
+                val(p, "riskNote", ""), val(p, "remark", ""), longOrNull(p.get("sourceOpportunityId")), id);
+        markOpportunityContract(p.get("sourceOpportunityId"), id);
         return ApiResponse.ok(null);
     }
 
@@ -258,6 +264,21 @@ public class ContractController {
 
     private Object emptyToNull(Object v) {
         return v == null || String.valueOf(v).isBlank() ? null : v;
+    }
+
+    private Object longOrNull(Object value) {
+        if (value == null || String.valueOf(value).isBlank()) return null;
+        try {
+            return Long.parseLong(String.valueOf(value).trim());
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void markOpportunityContract(Object opportunityId, Long contractId) {
+        Object id = longOrNull(opportunityId);
+        if (id == null || contractId == null) return;
+        jdbcTemplate.update("update biz_opportunity set converted_contract_id=?, stage='合同谈判' where id=? and deleted=0", contractId, id);
     }
 
     private double doubleValue(Object v) {

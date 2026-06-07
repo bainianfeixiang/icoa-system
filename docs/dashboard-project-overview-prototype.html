@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>运营大屏项目总览图形化原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f7fb;
+      --panel: #ffffff;
+      --line: #dce5f2;
+      --text: #14213d;
+      --muted: #6b7a90;
+      --blue: #2468f2;
+      --cyan: #0ba5c8;
+      --green: #18a058;
+      --amber: #d88906;
+      --red: #d64545;
+      --violet: #7157d9;
+      --shadow: 0 14px 36px rgba(33, 47, 76, .08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 28px;
+    }
+    header {
+      max-width: 1480px;
+      margin: 0 auto 20px;
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      align-items: flex-end;
+    }
+    h1 { margin: 0; font-size: 26px; letter-spacing: 0; }
+    .sub { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      padding: 6px;
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 8px;
+    }
+    .toolbar span {
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .toolbar span.active { color: #fff; background: var(--blue); }
+    .page {
+      max-width: 1480px;
+      margin: 0 auto;
+      display: grid;
+      gap: 24px;
+    }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      padding: 22px;
+    }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: flex-start;
+      margin-bottom: 18px;
+    }
+    h2 { margin: 0; font-size: 20px; }
+    .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      min-height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      background: #eef4ff;
+      color: #2456c9;
+      font-size: 13px;
+    }
+    .metric-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+      background: linear-gradient(180deg, #fff, #f9fbff);
+    }
+    .metric label { display: block; color: var(--muted); font-size: 13px; }
+    .metric b { display: block; font-size: 24px; margin-top: 6px; }
+    .metric small { color: var(--muted); }
+
+    .option-a {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 22px;
+      align-items: stretch;
+    }
+    .donut-wrap {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 18px;
+      display: grid;
+      place-items: center;
+      min-height: 360px;
+      background: #fbfdff;
+    }
+    .donut {
+      width: 260px;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background:
+        conic-gradient(var(--blue) 0 28%, var(--green) 28% 49%, var(--amber) 49% 66%, var(--violet) 66% 80%, var(--cyan) 80% 91%, #8b9ab0 91% 100%);
+      display: grid;
+      place-items: center;
+      position: relative;
+    }
+    .donut::after {
+      content: "";
+      width: 154px;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: inset 0 0 0 1px var(--line);
+      position: absolute;
+    }
+    .donut-center {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+    }
+    .donut-center strong { display: block; font-size: 32px; }
+    .donut-center span { color: var(--muted); font-size: 13px; }
+    .radar-board {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 18px;
+      min-height: 360px;
+      background:
+        linear-gradient(#eef3fb 1px, transparent 1px) 0 0 / 100% 20%,
+        linear-gradient(90deg, #eef3fb 1px, transparent 1px) 0 0 / 16.6% 100%,
+        #fff;
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      align-items: end;
+      gap: 14px;
+    }
+    .bar-item {
+      display: grid;
+      gap: 8px;
+      align-items: end;
+      height: 100%;
+    }
+    .bar-stack {
+      min-height: 220px;
+      display: flex;
+      align-items: end;
+      justify-content: center;
+      gap: 4px;
+    }
+    .bar {
+      width: 22px;
+      border-radius: 5px 5px 0 0;
+      background: var(--blue);
+      min-height: 18px;
+    }
+    .bar.money { opacity: .35; width: 12px; }
+    .bar.green { background: var(--green); }
+    .bar.amber { background: var(--amber); }
+    .bar.violet { background: var(--violet); }
+    .bar.cyan { background: var(--cyan); }
+    .bar.gray { background: #8b9ab0; }
+    .bar-label { text-align: center; }
+    .bar-label strong { display: block; }
+    .bar-label span { color: var(--muted); font-size: 12px; }
+
+    .matrix {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .type-card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 15px;
+      background: #fff;
+      min-height: 248px;
+      display: grid;
+      grid-template-rows: auto auto 1fr auto;
+      gap: 12px;
+    }
+    .type-card h3 { margin: 0; font-size: 17px; display: flex; justify-content: space-between; align-items: center; }
+    .type-card h3 i { width: 10px; height: 10px; border-radius: 50%; background: var(--blue); }
+    .type-card .big { font-size: 30px; font-weight: 700; }
+    .mini-ring {
+      width: 108px;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      margin: 0 auto;
+      display: grid;
+      place-items: center;
+      background: conic-gradient(var(--green) var(--rate), #edf2f7 0);
+    }
+    .mini-ring span {
+      width: 72px;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+    }
+    .spark {
+      height: 42px;
+      display: flex;
+      align-items: end;
+      gap: 4px;
+    }
+    .spark i {
+      flex: 1;
+      border-radius: 3px 3px 0 0;
+      background: #c9d7ef;
+      min-height: 8px;
+    }
+    .card-foot { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+
+    .flow {
+      display: grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap: 18px;
+    }
+    .flow-board {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 18px;
+      background: #fff;
+    }
+    .lane {
+      display: grid;
+      grid-template-columns: 80px 1fr 70px;
+      gap: 12px;
+      align-items: center;
+      margin: 12px 0;
+    }
+    .lane label { font-weight: 700; }
+    .lane-track {
+      height: 34px;
+      border-radius: 7px;
+      background: #eef3fb;
+      overflow: hidden;
+      display: flex;
+    }
+    .lane-track span { height: 100%; }
+    .todo { background: #dce7ff; }
+    .run { background: var(--blue); }
+    .done { background: var(--green); }
+    .risk { background: var(--red); }
+    .lane b { text-align: right; }
+    .risk-board {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 18px;
+      background: linear-gradient(180deg, #fff, #fff8f5);
+    }
+    .risk-circle {
+      width: 220px;
+      aspect-ratio: 1;
+      margin: 8px auto 18px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at center, #fff 0 48%, transparent 49%),
+        conic-gradient(var(--red) 0 18%, var(--amber) 18% 43%, var(--green) 43% 100%);
+      display: grid;
+      place-items: center;
+    }
+    .risk-circle strong { font-size: 28px; }
+    .risk-list {
+      display: grid;
+      gap: 10px;
+    }
+    .risk-list div {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px dashed var(--line);
+      padding-bottom: 8px;
+      color: var(--muted);
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 14px;
+    }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+    @media (max-width: 1100px) {
+      .option-a, .flow { grid-template-columns: 1fr; }
+      .matrix, .metric-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>运营大屏：项目总览图形化改造原型</h1>
+      <p class="sub">范围：论文、软著、认证、专利、商标、其他项目。原则：只展示图形化总览，不再使用表格。</p>
+    </div>
+    <div class="toolbar"><span class="active">本年</span><span>本季</span><span>本月</span><span>全部</span></div>
+  </header>
+
+  <main class="page">
+    <section>
+      <div class="section-head">
+        <div>
+          <h2>方案一：经营占比 + 分类双指标柱图</h2>
+          <div class="hint">适合领导快速看“哪类最多、哪类金额最高、哪类回款压力大”。视觉稳定，替换当前总览最直接。</div>
+        </div>
+        <span class="badge">推荐作为首页默认版</span>
+      </div>
+      <div class="metric-row">
+        <div class="metric"><label>项目总数</label><b>128</b><small>较上期 +12</small></div>
+        <div class="metric"><label>项目金额</label><b>128.60万</b><small>销售口径</small></div>
+        <div class="metric"><label>净销售额</label><b>86.00万</b><small>销售 - 采购</small></div>
+        <div class="metric"><label>未回款</label><b>36.80万</b><small>需跟进 17 项</small></div>
+      </div>
+      <div class="option-a">
+        <div class="donut-wrap">
+          <div class="donut"><div class="donut-center"><strong>128</strong><span>六类项目总数</span></div></div>
+          <div class="legend">
+            <span><i style="background:var(--blue)"></i>论文 28%</span>
+            <span><i style="background:var(--green)"></i>软著 21%</span>
+            <span><i style="background:var(--amber)"></i>认证 17%</span>
+            <span><i style="background:var(--violet)"></i>专利 14%</span>
+            <span><i style="background:var(--cyan)"></i>商标 11%</span>
+            <span><i style="background:#8b9ab0"></i>其他 9%</span>
+          </div>
+        </div>
+        <div class="radar-board">
+          <div class="bar-item"><div class="bar-stack"><span class="bar" style="height:82%"></span><span class="bar money" style="height:62%"></span></div><div class="bar-label"><strong>论文</strong><span>36项 / 32.1万</span></div></div>
+          <div class="bar-item"><div class="bar-stack"><span class="bar green" style="height:64%"></span><span class="bar money green" style="height:48%"></span></div><div class="bar-label"><strong>软著</strong><span>27项 / 24.8万</span></div></div>
+          <div class="bar-item"><div class="bar-stack"><span class="bar amber" style="height:54%"></span><span class="bar money amber" style="height:88%"></span></div><div class="bar-label"><strong>认证</strong><span>22项 / 45.6万</span></div></div>
+          <div class="bar-item"><div class="bar-stack"><span class="bar violet" style="height:46%"></span><span class="bar money violet" style="height:58%"></span></div><div class="bar-label"><strong>专利</strong><span>18项 / 29.4万</span></div></div>
+          <div class="bar-item"><div class="bar-stack"><span class="bar cyan" style="height:36%"></span><span class="bar money cyan" style="height:34%"></span></div><div class="bar-label"><strong>商标</strong><span>14项 / 18.2万</span></div></div>
+          <div class="bar-item"><div class="bar-stack"><span class="bar gray" style="height:30%"></span><span class="bar money gray" style="height:26%"></span></div><div class="bar-label"><strong>其他</strong><span>11项 / 12.0万</span></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <div>
+          <h2>方案二：六类项目运营健康卡</h2>
+          <div class="hint">每类一个图形卡片，同时展示数量、完成率、近 6 期走势。更适合日常运营盯盘。</div>
+        </div>
+        <span class="badge">推荐给运营主管使用</span>
+      </div>
+      <div class="matrix">
+        <article class="type-card"><h3>论文 <i></i></h3><div class="big">36 项</div><div class="mini-ring" style="--rate:76%"><span>76%</span></div><div class="spark"><i style="height:40%"></i><i style="height:52%"></i><i style="height:66%"></i><i style="height:58%"></i><i style="height:76%"></i><i style="height:82%"></i></div><div class="card-foot"><span>完成率</span><span>未回款 6.4万</span></div></article>
+        <article class="type-card"><h3>软著 <i style="background:var(--green)"></i></h3><div class="big">27 项</div><div class="mini-ring" style="--rate:84%;background:conic-gradient(var(--green) var(--rate),#edf2f7 0)"><span>84%</span></div><div class="spark"><i style="height:28%"></i><i style="height:44%"></i><i style="height:36%"></i><i style="height:62%"></i><i style="height:70%"></i><i style="height:64%"></i></div><div class="card-foot"><span>交付稳定</span><span>未回款 3.2万</span></div></article>
+        <article class="type-card"><h3>认证 <i style="background:var(--amber)"></i></h3><div class="big">22 项</div><div class="mini-ring" style="--rate:61%;background:conic-gradient(var(--amber) var(--rate),#edf2f7 0)"><span>61%</span></div><div class="spark"><i style="height:46%"></i><i style="height:58%"></i><i style="height:54%"></i><i style="height:70%"></i><i style="height:88%"></i><i style="height:78%"></i></div><div class="card-foot"><span>年审风险 4</span><span>未回款 14.5万</span></div></article>
+        <article class="type-card"><h3>专利 <i style="background:var(--violet)"></i></h3><div class="big">18 项</div><div class="mini-ring" style="--rate:58%;background:conic-gradient(var(--violet) var(--rate),#edf2f7 0)"><span>58%</span></div><div class="spark"><i style="height:22%"></i><i style="height:38%"></i><i style="height:42%"></i><i style="height:50%"></i><i style="height:54%"></i><i style="height:60%"></i></div><div class="card-foot"><span>待补材料 5</span><span>未回款 8.8万</span></div></article>
+        <article class="type-card"><h3>商标 <i style="background:var(--cyan)"></i></h3><div class="big">14 项</div><div class="mini-ring" style="--rate:69%;background:conic-gradient(var(--cyan) var(--rate),#edf2f7 0)"><span>69%</span></div><div class="spark"><i style="height:18%"></i><i style="height:24%"></i><i style="height:44%"></i><i style="height:38%"></i><i style="height:56%"></i><i style="height:52%"></i></div><div class="card-foot"><span>受理中 6</span><span>未回款 3.5万</span></div></article>
+        <article class="type-card"><h3>其他 <i style="background:#8b9ab0"></i></h3><div class="big">11 项</div><div class="mini-ring" style="--rate:72%;background:conic-gradient(#8b9ab0 var(--rate),#edf2f7 0)"><span>72%</span></div><div class="spark"><i style="height:30%"></i><i style="height:24%"></i><i style="height:34%"></i><i style="height:28%"></i><i style="height:38%"></i><i style="height:44%"></i></div><div class="card-foot"><span>进行中 3</span><span>未回款 0.9万</span></div></article>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <div>
+          <h2>方案三：项目进度流向 + 风险环</h2>
+          <div class="hint">突出每类项目从待启动、进行中、已完成、风险异常的流向。适合把“运营动作”放在首位。</div>
+        </div>
+        <span class="badge">推荐用于风险管理版</span>
+      </div>
+      <div class="flow">
+        <div class="flow-board">
+          <div class="lane"><label>论文</label><div class="lane-track"><span class="todo" style="width:18%"></span><span class="run" style="width:38%"></span><span class="done" style="width:36%"></span><span class="risk" style="width:8%"></span></div><b>36</b></div>
+          <div class="lane"><label>软著</label><div class="lane-track"><span class="todo" style="width:10%"></span><span class="run" style="width:30%"></span><span class="done" style="width:56%"></span><span class="risk" style="width:4%"></span></div><b>27</b></div>
+          <div class="lane"><label>认证</label><div class="lane-track"><span class="todo" style="width:16%"></span><span class="run" style="width:44%"></span><span class="done" style="width:24%"></span><span class="risk" style="width:16%"></span></div><b>22</b></div>
+          <div class="lane"><label>专利</label><div class="lane-track"><span class="todo" style="width:22%"></span><span class="run" style="width:46%"></span><span class="done" style="width:18%"></span><span class="risk" style="width:14%"></span></div><b>18</b></div>
+          <div class="lane"><label>商标</label><div class="lane-track"><span class="todo" style="width:14%"></span><span class="run" style="width:42%"></span><span class="done" style="width:38%"></span><span class="risk" style="width:6%"></span></div><b>14</b></div>
+          <div class="lane"><label>其他</label><div class="lane-track"><span class="todo" style="width:12%"></span><span class="run" style="width:28%"></span><span class="done" style="width:54%"></span><span class="risk" style="width:6%"></span></div><b>11</b></div>
+          <div class="legend">
+            <span><i style="background:#dce7ff"></i>待启动/资料准备</span>
+            <span><i style="background:var(--blue)"></i>进行中</span>
+            <span><i style="background:var(--green)"></i>已完成</span>
+            <span><i style="background:var(--red)"></i>风险异常</span>
+          </div>
+        </div>
+        <div class="risk-board">
+          <div class="risk-circle"><strong>17 项</strong></div>
+          <div class="risk-list">
+            <div><span>未回款风险</span><b>9 项</b></div>
+            <div><span>资料缺失</span><b>5 项</b></div>
+            <div><span>年审/期限临近</span><b>4 项</b></div>
+            <div><span>客户确认滞后</span><b>3 项</b></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

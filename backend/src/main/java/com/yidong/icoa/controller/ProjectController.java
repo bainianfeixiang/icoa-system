@@ -126,8 +126,9 @@ public class ProjectController {
                 insert into biz_project(project_no, excel_seq, project_name, project_type, customer_name, business_time, order_time,
                   project_amount, purchase_unit, purchase_amount, net_sales_amount, payment_time, payment_amount, unpaid_amount,
                   company_name, department_name, owner_name, status, current_stage, priority, start_date, planned_finish_date,
-                  actual_finish_date, latest_progress, risk_note, remark, source_sheet, external_status, created_by, created_by_name)
-                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                  actual_finish_date, latest_progress, risk_note, remark, source_sheet, external_status, source_opportunity_id,
+                  created_by, created_by_name)
+                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 val(p, "projectNo", nextProjectNo()), text(p, "excelSeq"), required(p, "projectName"), val(p, "projectType", "软著"),
                 text(p, "customerName"), date(p, "businessTime"), date(p, "orderTime"), amounts.projectAmount,
@@ -135,8 +136,11 @@ public class ProjectController {
                 amounts.unpaidAmount, text(p, "companyName"), text(p, "departmentName"), val(p, "ownerName", dataScopeService.currentRealName(user)),
                 val(p, "status", "进行中"), text(p, "currentStage"), val(p, "priority", "中"), date(p, "startDate"),
                 date(p, "plannedFinishDate"), date(p, "actualFinishDate"), text(p, "latestProgress"), text(p, "riskNote"),
-                text(p, "remark"), text(p, "sourceSheet"), text(p, "externalStatus"), dataScopeService.currentUserId(user),
+                text(p, "remark"), text(p, "sourceSheet"), text(p, "externalStatus"), longOrNull(p.get("sourceOpportunityId")),
+                dataScopeService.currentUserId(user),
                 dataScopeService.currentRealName(user));
+        Long id = jdbcTemplate.queryForObject("select last_insert_id()", Long.class);
+        markOpportunityProject(p.get("sourceOpportunityId"), id);
         return ApiResponse.ok(Map.of("message", "项目已创建"));
     }
 
@@ -149,7 +153,7 @@ public class ProjectController {
                 update biz_project set project_no=?, excel_seq=?, project_name=?, project_type=?, customer_name=?, business_time=?, order_time=?,
                   project_amount=?, purchase_unit=?, purchase_amount=?, net_sales_amount=?, payment_time=?, payment_amount=?, unpaid_amount=?,
                   company_name=?, department_name=?, owner_name=?, status=?, current_stage=?, priority=?, start_date=?, planned_finish_date=?,
-                  actual_finish_date=?, latest_progress=?, risk_note=?, remark=?, source_sheet=?, external_status=?
+                  actual_finish_date=?, latest_progress=?, risk_note=?, remark=?, source_sheet=?, external_status=?, source_opportunity_id=?
                 where id=? and deleted=0 and %s
                 """.formatted(scope),
                 val(p, "projectNo", nextProjectNo()), text(p, "excelSeq"), required(p, "projectName"), val(p, "projectType", "软著"),
@@ -158,7 +162,7 @@ public class ProjectController {
                 amounts.unpaidAmount, text(p, "companyName"), text(p, "departmentName"), val(p, "ownerName", dataScopeService.currentRealName(user)),
                 val(p, "status", "进行中"), text(p, "currentStage"), val(p, "priority", "中"), date(p, "startDate"),
                 date(p, "plannedFinishDate"), date(p, "actualFinishDate"), text(p, "latestProgress"), text(p, "riskNote"),
-                text(p, "remark"), text(p, "sourceSheet"), text(p, "externalStatus"), id);
+                text(p, "remark"), text(p, "sourceSheet"), text(p, "externalStatus"), longOrNull(p.get("sourceOpportunityId")), id);
         if (updated == 0) {
             throw new IllegalArgumentException("项目不存在或无权修改");
         }
@@ -392,6 +396,21 @@ public class ProjectController {
         style.setBorderRight(BorderStyle.THIN);
         style.setVerticalAlignment(VerticalAlignment.CENTER);
         return style;
+    }
+
+    private Object longOrNull(Object value) {
+        if (value == null || String.valueOf(value).isBlank()) return null;
+        try {
+            return Long.parseLong(String.valueOf(value).trim());
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void markOpportunityProject(Object opportunityId, Long projectId) {
+        Object id = longOrNull(opportunityId);
+        if (id == null || projectId == null) return;
+        jdbcTemplate.update("update biz_opportunity set converted_project_id=?, archived=1, stage='已赢单' where id=? and deleted=0", projectId, id);
     }
 
     private record Amounts(double projectAmount, double purchaseAmount, double netSalesAmount, double paymentAmount, double unpaidAmount) {}

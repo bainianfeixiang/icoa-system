@@ -9,11 +9,14 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
+import java.sql.Statement;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -43,11 +46,22 @@ public class ProjectExcelSyncService {
 
     public List<Map<String, Object>> files() {
         scanFiles();
-        return jdbcTemplate.queryForList("select * from biz_excel_staging_file order by uploaded_at desc limit 100");
+        return jdbcTemplate.queryForList("""
+                select id, file_name, file_size, file_time, uploaded_at, sync_status, synced_at, message
+                from biz_excel_staging_file
+                order by uploaded_at desc
+                limit 100
+                """);
     }
 
     public List<Map<String, Object>> logs() {
-        return jdbcTemplate.queryForList("select * from biz_excel_sync_log order by started_at desc limit 100");
+        return jdbcTemplate.queryForList("""
+                select id, file_name, started_at, finished_at, status, total_rows, inserted_rows,
+                       updated_rows, skipped_rows, failed_rows, message
+                from biz_excel_sync_log
+                order by started_at desc
+                limit 100
+                """);
     }
 
     public Map<String, Object> upload(MultipartFile file) throws Exception {
@@ -66,9 +80,19 @@ public class ProjectExcelSyncService {
         file.transferTo(target);
         long size = Files.size(target);
         LocalDateTime fileTime = LocalDateTime.ofInstant(Files.getLastModifiedTime(target).toInstant(), ZoneId.systemDefault());
-        jdbcTemplate.update("insert into biz_excel_staging_file(file_name,file_path,file_size,file_time) values(?,?,?,?)",
-                fileName, target.toString(), size, fileTime);
-        return Map.of("fileName", fileName, "fileSize", size);
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbcTemplate.update(connection -> {
+            var ps = connection.prepareStatement(
+                    "insert into biz_excel_staging_file(file_name,file_path,file_size,file_time) values(?,?,?,?)",
+                    Statement.RETURN_GENERATED_KEYS);
+            ps.setString(1, fileName);
+            ps.setString(2, target.toString());
+            ps.setLong(3, size);
+            ps.setObject(4, fileTime);
+            return ps;
+        }, keyHolder);
+        Number id = keyHolder.getKey();
+        return Map.of("id", id == null ? 0L : id.longValue(), "fileName", fileName, "fileSize", size);
     }
 
     public StagingFile getFile(Long id) {

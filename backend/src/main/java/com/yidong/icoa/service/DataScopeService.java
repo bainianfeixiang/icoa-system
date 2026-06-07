@@ -20,10 +20,12 @@ public class DataScopeService {
 
     @PostConstruct
     public void ensureSchemaAndRoles() {
-        for (String table : new String[]{"biz_project", "biz_paper_tracking", "biz_certification", "biz_operator_patent", "biz_contract"}) {
+        for (String table : new String[]{"biz_project", "biz_paper_tracking", "biz_certification", "biz_operator_patent", "biz_contract", "biz_opportunity"}) {
             addColumn(table, "created_by", "bigint default null");
             addColumn(table, "created_by_name", "varchar(100) default null");
         }
+        addColumn("biz_project", "source_opportunity_id", "bigint default null");
+        addColumn("biz_contract", "source_opportunity_id", "bigint default null");
         seedRoles();
         seedUsers();
     }

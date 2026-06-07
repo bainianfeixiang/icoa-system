@@ -108,7 +108,8 @@ public class OperatorPatentController {
     public ApiResponse<List<Map<String, Object>>> files(@PathVariable Long id, HttpServletRequest request) {
         requireVisible(id, request);
         return ApiResponse.ok(jdbcTemplate.queryForList("""
-                select id, operator_patent_id, file_category, file_name, file_type, file_url, file_size, uploaded_at
+                select id, operator_patent_id, file_category, file_name, file_type, file_url, file_size, uploaded_at,
+                       concat('/icoa/api/operator-patents/files/', id, '/download') download_url
                 from biz_operator_patent_file
                 where deleted=0 and operator_patent_id=?
                 order by uploaded_at desc

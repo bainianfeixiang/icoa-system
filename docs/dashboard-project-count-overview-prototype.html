@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>项目数量总览原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px;
+      background: #f5f7fb;
+      color: #0f172a;
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    }
+    .wrap {
+      max-width: 1500px;
+      margin: 0 auto;
+      background: #fff;
+      border: 1px solid #dbe5f1;
+      border-radius: 8px;
+      box-shadow: 0 14px 34px rgba(15, 23, 42, .07);
+      padding: 20px;
+    }
+    .head {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: flex-start;
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: 0;
+    }
+    .hint {
+      margin-top: 6px;
+      color: #64748b;
+      font-size: 13px;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .tabs span {
+      padding: 7px 13px;
+      border: 1px solid #bfdbfe;
+      border-radius: 6px;
+      color: #2563eb;
+      background: #fff;
+      font-size: 13px;
+    }
+    .tabs span.active {
+      color: #fff;
+      background: #2563eb;
+      border-color: #2563eb;
+    }
+    .main {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr);
+      gap: 18px;
+    }
+    .summary {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #ffffff, #f8fbff);
+      padding: 18px;
+    }
+    .donut {
+      width: 210px;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      margin: 0 auto 18px;
+      display: grid;
+      place-items: center;
+      background: conic-gradient(#2563eb 0 0%, #16a34a 0 71.4%, #d97706 71.4% 100%, #7c3aed 100% 100%, #0891b2 100% 100%, #64748b 100% 100%);
+      box-shadow: 0 18px 38px rgba(37, 99, 235, .12);
+    }
+    .donut div {
+      width: 126px;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      align-content: center;
+      background: #fff;
+      box-shadow: inset 0 0 0 1px #e2e8f0;
+      text-align: center;
+    }
+    .donut strong {
+      font-size: 34px;
+      line-height: 1;
+    }
+    .donut span {
+      margin-top: 6px;
+      color: #64748b;
+      font-size: 13px;
+    }
+    .kpis {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .kpis article {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 7px;
+      background: #f1f5f9;
+    }
+    .kpis label {
+      color: #64748b;
+      font-size: 13px;
+    }
+    .kpis b {
+      font-size: 16px;
+    }
+    .legend {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px 10px;
+    }
+    .legend span {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: #475569;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .legend i {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--c);
+    }
+    .chart {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      background: #fff;
+      padding: 16px 18px 18px;
+    }
+    .chart-title {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .chart-title strong {
+      font-size: 15px;
+    }
+    .chart-title span {
+      color: #64748b;
+      font-size: 12px;
+    }
+    .plot {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 20px;
+      align-items: end;
+      min-height: 330px;
+      padding: 28px 20px 48px 44px;
+      border-bottom: 1px solid #dbe5f1;
+      background:
+        linear-gradient(to bottom, #edf2f8 0 1px, transparent 1px 25%,
+        #edf2f8 25% calc(25% + 1px), transparent calc(25% + 1px) 50%,
+        #edf2f8 50% calc(50% + 1px), transparent calc(50% + 1px) 75%,
+        #edf2f8 75% calc(75% + 1px), transparent calc(75% + 1px));
+    }
+    .tick {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 1px;
+      pointer-events: none;
+    }
+    .tick span {
+      position: absolute;
+      left: 6px;
+      top: -7px;
+      color: #94a3b8;
+      font-size: 11px;
+    }
+    .tick:nth-child(1) { top: 0; }
+    .tick:nth-child(2) { top: 25%; }
+    .tick:nth-child(3) { top: 50%; }
+    .tick:nth-child(4) { top: 75%; }
+    .tick:nth-child(5) { top: 100%; }
+    .bar-card {
+      position: relative;
+      height: 100%;
+      border: 0;
+      background: transparent;
+      display: grid;
+      grid-template-rows: 1fr auto auto;
+      justify-items: center;
+      gap: 7px;
+      color: #475569;
+      cursor: pointer;
+    }
+    .bar {
+      position: relative;
+      align-self: end;
+      width: min(54px, 70%);
+      height: var(--h);
+      min-height: 7px;
+      border-radius: 6px 6px 0 0;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--c) 62%, #fff), var(--c));
+      box-shadow: 0 14px 28px color-mix(in srgb, var(--c) 22%, transparent);
+    }
+    .bar b {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 7px);
+      transform: translateX(-50%);
+      min-width: 26px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      color: var(--c);
+      background: #fff;
+      border: 1px solid color-mix(in srgb, var(--c) 28%, #fff);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .bar-card strong {
+      color: #0f172a;
+      font-size: 14px;
+    }
+    .bar-card small {
+      color: #64748b;
+      font-size: 12px;
+    }
+    .bar-card.active::after {
+      content: "";
+      position: absolute;
+      left: 18%;
+      right: 18%;
+      bottom: -49px;
+      height: 3px;
+      border-radius: 99px;
+      background: var(--c);
+    }
+    .drill {
+      margin-top: 16px;
+      border: 1px solid #dbeafe;
+      border-radius: 8px;
+      background: #eff6ff;
+      padding: 14px;
+    }
+    .drill h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+    }
+    .stage-list {
+      display: grid;
+      gap: 10px;
+    }
+    .stage {
+      display: grid;
+      grid-template-columns: 120px minmax(0, 1fr) 58px;
+      gap: 12px;
+      align-items: center;
+      color: #334155;
+      font-size: 13px;
+    }
+    .stage-track {
+      height: 16px;
+      border-radius: 999px;
+      background: #dbeafe;
+      overflow: hidden;
+    }
+    .stage-track i {
+      display: block;
+      width: var(--w);
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #93c5fd, #2563eb);
+    }
+    .note {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 7px;
+      background: #f8fafc;
+      color: #64748b;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+  </style>
+</head>
+<body>
+  <section class="wrap">
+    <div class="head">
+      <div>
+        <h1>论文、软著、认证、专利、商标、其他项目总览</h1>
+        <div class="hint">本区域仅统计项目数量，不展示金额、净销售额、回款金额或未回款金额。</div>
+      </div>
+      <div class="hint">Y轴：项目数量 / 单位：项</div>
+    </div>
+
+    <div class="tabs">
+      <span class="active">全部</span>
+      <span>论文</span>
+      <span>软著</span>
+      <span>认证</span>
+      <span>专利</span>
+      <span>商标</span>
+      <span>其他</span>
+    </div>
+
+    <div class="main">
+      <aside class="summary">
+        <div class="donut"><div><strong>7</strong><span>项目总数</span></div></div>
+        <div class="kpis">
+          <article><label>项目总数</label><b>7 项</b></article>
+          <article><label>进行中</label><b>4 项</b></article>
+          <article><label>有数据分类</label><b>2 类</b></article>
+        </div>
+        <div class="legend">
+          <span style="--c:#2563eb"><i></i>论文 0项</span>
+          <span style="--c:#16a34a"><i></i>软著 5项</span>
+          <span style="--c:#d97706"><i></i>认证 2项</span>
+          <span style="--c:#7c3aed"><i></i>专利 0项</span>
+          <span style="--c:#0891b2"><i></i>商标 0项</span>
+          <span style="--c:#64748b"><i></i>其他 0项</span>
+        </div>
+      </aside>
+
+      <main class="chart">
+        <div class="chart-title">
+          <strong>六类项目数量分布</strong>
+          <span>只按项目数量统计，柱高与左侧 Y 轴一致</span>
+        </div>
+        <div class="plot">
+          <div class="tick"><span>5</span></div>
+          <div class="tick"><span>4</span></div>
+          <div class="tick"><span>3</span></div>
+          <div class="tick"><span>2</span></div>
+          <div class="tick"><span>0</span></div>
+
+          <button class="bar-card" style="--c:#2563eb;--h:0%"><span class="bar"><b>0</b></span><strong>论文</strong><small>暂无项目</small></button>
+          <button class="bar-card active" style="--c:#16a34a;--h:100%"><span class="bar"><b>5</b></span><strong>软著</strong><small>进行中 3 项</small></button>
+          <button class="bar-card" style="--c:#d97706;--h:40%"><span class="bar"><b>2</b></span><strong>认证</strong><small>进行中 1 项</small></button>
+          <button class="bar-card" style="--c:#7c3aed;--h:0%"><span class="bar"><b>0</b></span><strong>专利</strong><small>暂无项目</small></button>
+          <button class="bar-card" style="--c:#0891b2;--h:0%"><span class="bar"><b>0</b></span><strong>商标</strong><small>暂无项目</small></button>
+          <button class="bar-card" style="--c:#64748b;--h:0%"><span class="bar"><b>0</b></span><strong>其他</strong><small>暂无项目</small></button>
+        </div>
+
+        <div class="drill">
+          <h2>软著项目状态数量分布</h2>
+          <div class="stage-list">
+            <div class="stage"><span>进行中</span><div class="stage-track"><i style="--w:100%"></i></div><b>3 项</b></div>
+            <div class="stage"><span>已完成</span><div class="stage-track"><i style="--w:66%"></i></div><b>2 项</b></div>
+            <div class="stage"><span>待补资料</span><div class="stage-track"><i style="--w:0%"></i></div><b>0 项</b></div>
+          </div>
+        </div>
+
+        <div class="note">
+          建议交互：默认选中“全部”；点击某一类时，下方只展示该类项目的状态数量分布。整个区域不展示任何金额指标，避免 Y 轴口径混杂。
+        </div>
+      </main>
+    </div>
+  </section>
+</body>
+</html>

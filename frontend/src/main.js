@@ -25,12 +25,13 @@ api.interceptors.request.use(config => {
 })
 const demoPermissions = [
   'dashboard:view', 'projects:view', 'projects:export', 'paper:view', 'cert:view',
-  'operatorPatent:view', 'contracts:view', 'files:view', 'costs:view', 'system:view'
+  'operatorPatent:view', 'trademark:view', 'crm:view', 'opportunities:view', 'contracts:view', 'operationTracking:view', 'files:view', 'costs:view', 'system:view'
 ]
 function isDemoToken(value = localStorage.getItem('icoa_token')) {
   return String(value || '').startsWith('demo-token')
 }
-const projectTypes = ['论文', '软著', '认证', '专利', '其他']
+const projectTypes = ['论文', '软著', '认证', '专利', '商标', '其他']
+const useUnifiedProjectChart = true
 const certificationSubjectOptions = [
   'ISO9001 质量管理体系',
   'ISO14001 环境管理体系',
@@ -51,6 +52,60 @@ const currentDate = new Date()
 const currentYear = currentDate.getFullYear()
 const currentQuarter = Math.floor(currentDate.getMonth() / 3) + 1
 const currentMonth = currentDate.getMonth() + 1
+const defaultLocationText = '中国陕西省西安市雁塔区'
+
+const zhWeekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
+const workWeekdayLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+
+function padDatePart(value) {
+  return String(value).padStart(2, '0')
+}
+
+function formatCnDate(date) {
+  return `${date.getFullYear()}年${padDatePart(date.getMonth() + 1)}月${padDatePart(date.getDate())}日`
+}
+
+function formatIsoDate(date) {
+  return `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`
+}
+
+function startOfMondayWeek(date) {
+  const copy = new Date(date)
+  copy.setHours(0, 0, 0, 0)
+  const day = copy.getDay() || 7
+  copy.setDate(copy.getDate() - day + 1)
+  return copy
+}
+
+function addDays(date, days) {
+  const copy = new Date(date)
+  copy.setDate(copy.getDate() + days)
+  return copy
+}
+
+function isoWeekInfo(date) {
+  const utcDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+  const day = utcDate.getUTCDay() || 7
+  utcDate.setUTCDate(utcDate.getUTCDate() + 4 - day)
+  const yearStart = new Date(Date.UTC(utcDate.getUTCFullYear(), 0, 1))
+  return {
+    year: utcDate.getUTCFullYear(),
+    week: Math.ceil((((utcDate - yearStart) / 86400000) + 1) / 7)
+  }
+}
+
+function workWeekRange(offset = 0) {
+  const start = addDays(startOfMondayWeek(new Date()), offset * 7)
+  const end = addDays(start, 6)
+  const info = isoWeekInfo(start)
+  return {
+    start,
+    end,
+    startDate: formatIsoDate(start),
+    endDate: formatIsoDate(end),
+    label: `${info.year}年第${padDatePart(info.week)}周（${formatCnDate(start)}-${formatCnDate(end)}）`
+  }
+}
 
 function defaultDashboardPeriod() {
   return { mode: 'year', year: currentYear, quarter: currentQuarter, month: currentMonth }
@@ -114,6 +169,11 @@ function joinCertificationSubjects(selected, other) {
 
 const App = {
   setup() {
+    if (isDemoToken()) {
+      localStorage.removeItem('icoa_token')
+      localStorage.removeItem('icoa_user')
+      localStorage.removeItem('icoa_permissions')
+    }
     const token = ref(localStorage.getItem('icoa_token') || '')
     const user = ref(JSON.parse(localStorage.getItem('icoa_user') || 'null'))
     const permissions = ref(JSON.parse(localStorage.getItem('icoa_permissions') || '[]'))
@@ -168,6 +228,22 @@ const App = {
     const loading = ref(false)
     const loginForm = reactive({ username: '', password: '' })
     const loginTimeText = ref('')
+    const dashboardNow = ref(new Date())
+    const dashboardWeather = ref({ city: defaultLocationText, text: '暂无天气' })
+    const dashboardClockInfo = computed(() => {
+      const now = dashboardNow.value
+      const pad = value => String(value).padStart(2, '0')
+      const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
+      return {
+        date: `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日`,
+        time: `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`,
+        weekday: weekdays[now.getDay()],
+        hourAngle: ((now.getHours() % 12) + now.getMinutes() / 60) * 30,
+        minuteAngle: (now.getMinutes() + now.getSeconds() / 60) * 6,
+        secondAngle: now.getSeconds() * 6,
+        weather: `${dashboardWeather.value.city} · ${dashboardWeather.value.text}`
+      }
+    })
     const dashboard = ref({})
     const projects = ref([])
     const tasks = ref([])
@@ -180,9 +256,12 @@ const App = {
     const contractFiles = ref([])
     const papers = ref([])
     const paperSummary = ref({})
+    const trademarks = ref([])
+    const trademarkSummary = ref({})
     const projectFiles = ref([])
     const paperFiles = ref([])
     const certFiles = ref([])
+    const trademarkFiles = ref([])
     const stagingFiles = ref([])
     const syncLogs = ref([])
     const showSyncLogs = ref(false)
@@ -191,6 +270,7 @@ const App = {
     const systemUsers = ref([])
     const systemRoles = ref([])
     const systemPermissions = ref([])
+    const systemLoginLogs = ref([])
     const selectedRolePermissions = ref([])
     const keyword = ref('')
     const lastExcelName = ref(localStorage.getItem('icoa_last_excel_name') || '')
@@ -201,13 +281,13 @@ const App = {
     const reportViewDialog = ref(false)
     const reportEditDialog = ref(false)
     const selectedReport = ref(null)
-    const reportEditForm = reactive({ title: '', type: '周报', period: '', owner: '', status: '草稿', content: '' })
-    const reports = ref([
-      { title: '2026年第22周运营周报', type: '周报', period: '05-25 至 05-31', owner: '张经理', status: '待完善', updated: '2026-05-27 21:36', content: '本周运营数据已生成初稿，待补充重点事项。' },
-      { title: '2026年5月运营月报', type: '月报', period: '2026年05月', owner: '张经理', status: '草稿', updated: '2026-05-27 18:20', content: '5月经营分析草稿，包含项目进展、回款风险与下月计划。' },
-      { title: '2026年第21周运营周报', type: '周报', period: '05-18 至 05-24', owner: '张经理', status: '已提交', updated: '2026-05-25 09:16', content: '第21周运营情况已提交，可继续查看和编辑。' }
-    ])
+    const reportEditForm = reactive({ title: '', type: '运营周报', period: '', owner: '', status: '草稿', content: '' })
+    const reports = ref([])
     const filteredReports = computed(() => reports.value.filter(item => item.type === reportMode.value))
+    const reportArchiveRows = computed(() => {
+      const newTypes = ['运营周报', '运营月报', '工作周报', '下周计划']
+      return reports.value.filter(item => newTypes.includes(item.type))
+    })
     const todoSamples = [
       { id: 'sample-cert', task_name: 'ISO27001 年审已逾期', project_name: '江苏华信信息技术有限公司', due_date: '逾期 3 天', priority: '高', danger: true },
       { id: 'sample-contract', task_name: '软件开发服务合同待回款', project_name: '宁夏乾一科技有限公司', due_date: '2026-05-30', priority: '中' },
@@ -222,16 +302,67 @@ const App = {
       { name: '周期填报', count: 1, level: 'info' }
     ]
     const intelligentTodos = [
-      { title: 'ISO27001年审逾期3天', project: '江苏华信信息技术有限公司', source: '认证跟踪', reason: '证书年审计划日期已过，项目状态仍为年审待安排。', action: '更新年审安排或填写客户延期原因', priority: '高', due: '逾期3天' },
-      { title: '软件开发服务合同待回款', project: '宁夏乾一科技有限公司', source: '合同管理', reason: '项目已交付，合同金额尚有36.8万元未回款。', action: '填写回款说明并同步项目台账', priority: '中', due: '05-30' },
-      { title: '专利补正材料待提交', project: '杭州云创智能科技有限公司', source: '专题跟踪', reason: '补正截止日期临近，交底书附件仍未补齐。', action: '上传补正材料并更新专利进度', priority: '中', due: '06-02' }
+      { id: 'smart-cert-review-overdue', title: 'ISO27001年审逾期3天', project: '江苏华信信息技术有限公司', source: '认证跟踪', reason: '证书年审计划日期已过，项目状态仍为年审待安排。', action: '更新年审安排或填写客户延期原因', priority: '高', due: '逾期3天' },
+      { id: 'smart-contract-unpaid', title: '软件开发服务合同待回款', project: '宁夏乾一科技有限公司', source: '合同管理', reason: '项目已交付，合同金额尚有36.8万元未回款。', action: '填写回款说明并同步项目台账', priority: '中', due: '05-30' },
+      { id: 'smart-patent-material', title: '专利补正材料待提交', project: '杭州云创智能科技有限公司', source: '专题跟踪', reason: '补正截止日期临近，交底书附件仍未补齐。', action: '上传补正材料并更新专利进度', priority: '中', due: '06-02' }
     ]
+    const todoStatusMap = reactive(isDemoToken(token.value) ? loadLocalObject('icoa_todo_status', {}) : {})
+    const todoProcessMap = reactive(isDemoToken(token.value) ? loadLocalObject('icoa_todo_process', {}) : {})
+    const activeIntelligentTodos = computed(() => intelligentTodos.filter(row => !isTodoArchived(row) && !isTodoHandled(row)))
+    const handledIntelligentTodos = computed(() => intelligentTodos.filter(row => !isTodoArchived(row) && isTodoHandled(row)))
+    const archivedIntelligentTodos = computed(() => intelligentTodos.filter(row => isTodoArchived(row)))
+    const dashboardIntelligentTodos = computed(() => activeIntelligentTodos.value.slice(0, 2))
+    const activeIntelligentTodoStats = computed(() => intelligentTodoStats.map(item => ({
+      ...item,
+      count: activeIntelligentTodos.value.filter(row => {
+        if (item.name === '交付临期') return row.source === '认证跟踪' || row.due?.includes('逾期')
+        if (item.name === '回款异常') return row.source === '合同管理'
+        if (item.name === '资料缺失') return row.source === '专题跟踪'
+        return false
+      }).length
+    })))
     const reportDraftSections = [
       { title: '一、本周期经营概览', content: '本周期项目台账共128项，合同金额128.60万元，采购额42.60万元，净销售额86.00万元，已回款92.40万元，未回款36.80万元。' },
       { title: '二、项目进展情况', content: '论文、软著、认证、专利、其他项目整体推进平稳，其中认证年审和专利补正存在临期事项，需要优先跟进。' },
       { title: '三、回款与风险事项', content: '本周期回款跟随大屏筛选周期统计。当前重点风险为已交付未回款项目和年审逾期项目，建议本周优先处理2项回款异常。' },
       { title: '四、下周期工作计划', content: '完成逾期年审安排、推进合同回款确认、补齐专利材料，并将本周待办处理结果同步回填项目台账。' }
     ]
+    const reportCenterTab = ref('operation')
+    const operationReportKind = ref('weekly')
+    const workReportVisible = ref(false)
+    const nextWeekPlanVisible = ref(false)
+    const reportDataSources = [
+      { module: '合同管理', content: '落单合同、合同金额、客户项目', status: '已接入' },
+      { module: '项目台账', content: '项目阶段、进度、风险、负责人', status: '已接入' },
+      { module: '运营大屏', content: '项目总量、销售额、采购额、回款额', status: '已接入' },
+      { module: '专题跟踪', content: '移动、联通、电信专利跟进', status: '已接入' }
+    ]
+    const weekDays = workWeekdayLabels
+    const workWeekOffset = ref(0)
+    const workWeekWeather = ref({ city: defaultLocationText, days: {} })
+    const currentWorkWeek = computed(() => workWeekRange(workWeekOffset.value))
+    const workWeekLabel = computed(() => currentWorkWeek.value.label)
+    const workDayMetas = computed(() => Object.fromEntries(weekDays.map((day, index) => {
+      const date = addDays(currentWorkWeek.value.start, index)
+      const dateKey = formatIsoDate(date)
+      const isToday = dateKey === formatIsoDate(new Date())
+      const weather = workWeekWeather.value.days?.[dateKey] || {}
+      return [day, {
+        date: dateKey,
+        title: `${formatCnDate(date)}，${zhWeekdays[date.getDay()]}`,
+        isToday,
+        city: weather.city || workWeekWeather.value.city || defaultLocationText,
+        weather: weather.text || '暂无天气',
+        temperature: weather.temperature || ''
+      }]
+    })))
+    const workDailyRows = reactive(Object.fromEntries(weekDays.map((day, index) => [day, [
+      { no: 1, project: index === 0 ? '认证资料归档' : '', content: index === 0 ? '完成客户交付资料核对与清单整理' : '', due: '' }
+    ]])))
+    const nextWeekPlanRows = ref([
+      { no: 1, project: '重点项目推进', task: '跟进合同签署、交付节点和回款确认', due: '', description: '需要商务、运营共同确认客户反馈' },
+      { no: 2, project: '运营商专利专题', task: '梳理移动、联通、电信专利材料状态', due: '', description: '重点识别需补充交底书和查新报告的项目' }
+    ])
     const knowledgeKeyword = ref('')
     const knowledgeCategories = ['全部', '论文知识库', '认证知识库', '前沿技术知识库', '专利案例库', '制度模板库']
     const knowledgeCategory = ref('全部')
@@ -249,6 +380,140 @@ const App = {
     const knowledgeUploadFile = ref(null)
     const knowledgeUploadForm = reactive({ title: '', category: '制度模板库', owner: '运营部', summary: '' })
     const isSystemAdmin = computed(() => ['admin', 'system_admin', '系统管理员'].includes(user.value?.role_code) || user.value?.username === 'admin' || user.value?.real_name === '系统管理员')
+    const canManageAnnouncements = computed(() => {
+      const role = user.value?.role_code || user.value?.role_name || user.value?.real_name || ''
+      return isSystemAdmin.value || ['operator', 'operation_manager', 'operations_manager', '运营主管', '运营经理'].includes(role)
+    })
+    const defaultAnnouncementRows = [
+      { title: '6月认证项目资料归档要求', scope: '全员', publisher: '运营部', publishDate: '2026-06-01', expireDate: '2026-06-30', status: '已发布', pinned: true, summary: '所有认证项目需在交付后3个工作日内完成证书、审核计划、整改记录归档。' },
+      { title: '客户响应与交付事项值班安排', scope: '商务组、项目组', publisher: '综合部', publishDate: '2026-06-03', expireDate: '2026-06-10', status: '已发布', pinned: true, summary: '客户咨询由值班商务统一登记，紧急交付事项同步到运营事务通知和智能待办。' },
+      { title: '知识库模板更新：ISO9001审核清单', scope: '认证组', publisher: '认证组', publishDate: '2026-05-27', expireDate: '2026-07-31', status: '草稿', pinned: false, summary: '新版监督审核资料清单已上传，请认证组按最新版模板准备客户材料。' }
+    ]
+    const announcements = ref(isDemoToken(token.value) ? loadLocalRows('icoa_announcements', defaultAnnouncementRows) : [])
+    const announcementDialog = ref(false)
+    const announcementForm = reactive(defaultAnnouncement())
+    const selectedAnnouncement = ref(null)
+    const publishedAnnouncements = computed(() => announcements.value.filter(row => row.status === '已发布').sort((a, b) => Number(b.pinned) - Number(a.pinned) || String(b.publishDate || '').localeCompare(String(a.publishDate || ''))))
+    const dashboardAnnouncementRows = computed(() => publishedAnnouncements.value.slice(0, 4))
+    const opportunityKeyword = ref('')
+    const opportunityStageFilter = ref('全部')
+    const opportunityView = ref('active')
+    const opportunityDialog = ref(false)
+    const opportunityStages = ['线索', '需求确认', '方案报价', '合同谈判', '已赢单', '已丢单']
+    const defaultOpportunityRows = [
+      { code: 'SJ-202606-001', customer: '陕西云启信息科技有限公司', contact: '刘经理', phone: '13800010001', type: '认证', title: 'ISO27001信息安全管理体系认证', source: '老客户转介绍', stage: '方案报价', amount: 68000, probability: 65, owner: '张经理', nextAction: '发送报价单并确认审核范围', nextDate: '2026-06-03', lastFollow: '已完成需求访谈，客户关注取证周期。', createdAt: '2026-06-01', archived: false, attachments: [{ name: 'ISO27001方案报价单.pdf', category: '方案报价单', size: 248000 }] },
+      { code: 'SJ-202605-018', customer: '宁夏乾一科技有限公司', contact: '王总', phone: '13900010002', type: '软著', title: '智能巡检平台软著与操作手册', source: '官网咨询', stage: '合同谈判', amount: 42000, probability: 80, owner: '李顾问', nextAction: '确认付款节点并发合同初稿', nextDate: '2026-06-02', lastFollow: '客户已认可报价，等待法务确认合同条款。', createdAt: '2026-05-28', archived: false, attachments: [{ name: '软著服务报价单.xlsx', category: '方案报价单', size: 86000 }] },
+      { code: 'SJ-202605-014', customer: '杭州云创智能科技有限公司', contact: '陈工', phone: '13700010003', type: '专利', title: '多屏拼接接口自锁结构专利布局', source: '商务拜访', stage: '需求确认', amount: 96000, probability: 45, owner: '赵老师', nextAction: '补充技术交底材料并评估可授权点', nextDate: '2026-06-05', lastFollow: '技术负责人已提供初版结构图，需进一步拆分权利要求。', createdAt: '2026-05-25', archived: false, attachments: [] }
+    ]
+    const opportunities = ref([])
+    const opportunityForm = reactive(defaultOpportunity())
+    const opportunityPendingFiles = ref([])
+    const crmCustomerKeyword = ref('')
+    const privateCustomers = ref([])
+    const publicCustomers = ref([])
+    const crmCustomerDialog = ref(false)
+    const crmCustomerPool = ref('private')
+    const crmCustomerForm = reactive(defaultCrmCustomer())
+    const crmReleaseDialog = ref(false)
+    const crmReleaseTarget = ref(null)
+    const crmReleaseForm = reactive({ reason: '暂无需求', remark: '' })
+    const crmImportDialog = ref(false)
+    const crmImportLoading = ref(false)
+    const crmImportBatch = ref(null)
+    const crmImportBatches = ref([])
+    const crmImportStrategy = ref('SKIP')
+    const crmCustomerStats = computed(() => ({
+      privateTotal: privateCustomers.value.length,
+      publicTotal: publicCustomers.value.length,
+      todayFollow: privateCustomers.value.filter(row => row.nextFollowDate && row.nextFollowDate <= new Date().toISOString().slice(0, 10)).length,
+      highIntent: privateCustomers.value.filter(row => ['A', '重点', '高意向'].includes(row.customerLevel) || String(row.tags || '').includes('高意向')).length,
+      overdueRelease: privateCustomers.value.filter(row => Number(row.privateHeldDays || 0) > 30 && row.dealStatus !== '已成交' && row.status !== '已成交').length
+    }))
+    const crmTodayFollowRows = computed(() => privateCustomers.value.filter(row => row.nextFollowDate && row.nextFollowDate <= new Date().toISOString().slice(0, 10)).slice(0, 6))
+    const crmHighIntentRows = computed(() => privateCustomers.value.filter(row => ['A', '重点', '高意向'].includes(row.customerLevel) || String(row.tags || '').includes('高意向')).slice(0, 6))
+    const crmOverdueReleaseRows = computed(() => privateCustomers.value.filter(row => Number(row.privateHeldDays || 0) > 30 && row.dealStatus !== '已成交' && row.status !== '已成交').slice(0, 6))
+    const opportunityStats = computed(() => {
+      const total = opportunities.value.length
+      const activeRows = opportunities.value.filter(row => !['已赢单', '已丢单'].includes(row.stage))
+      const amount = opportunities.value.reduce((sum, row) => sum + Number(row.amount || 0), 0)
+      const weighted = opportunities.value.reduce((sum, row) => sum + Number(row.amount || 0) * Number(row.probability || 0) / 100, 0)
+      return { total, leads: opportunities.value.filter(row => row.stage === '线索').length, active: activeRows.length, amount, weighted, win: opportunities.value.filter(row => row.stage === '已赢单').length }
+    })
+    const opportunityFunnel = computed(() => opportunityStages.map(stage => {
+      const rows = opportunities.value.filter(row => row.stage === stage)
+      return { stage, count: rows.length, amount: rows.reduce((sum, row) => sum + Number(row.amount || 0), 0) }
+    }))
+    const filteredOpportunities = computed(() => {
+      const keywordText = opportunityKeyword.value.trim().toLowerCase()
+      return opportunities.value.filter(row => {
+        const matchesKeyword = !keywordText || [row.code, row.customer, row.contact, row.phone, row.type, row.title, row.owner].some(value => String(value || '').toLowerCase().includes(keywordText))
+        const matchesStage = opportunityStageFilter.value === '全部' || row.stage === opportunityStageFilter.value
+        const matchesView = opportunityView.value === 'all' || (opportunityView.value === 'archived' ? row.archived : !row.archived)
+        return matchesKeyword && matchesStage && matchesView
+      })
+    })
+    const dashboardOpportunityRows = computed(() => opportunities.value.filter(row => !row.archived).slice(0, 5))
+    const opportunityQuoteRows = computed(() => opportunities.value.filter(row => !row.archived && ['需求确认', '方案报价'].includes(row.stage)).slice(0, 6))
+    const opportunityNegotiationRows = computed(() => opportunities.value.filter(row => !row.archived && row.stage === '合同谈判').slice(0, 6))
+    const canManageOperationReports = computed(() => {
+      const role = user.value?.role_code || user.value?.role_name || user.value?.real_name || ''
+      return isSystemAdmin.value || ['operator', 'operation_manager', 'operations_manager', '运营主管', '运营经理'].includes(role)
+    })
+    const operationReportTitle = computed(() => {
+      const kind = operationReportKind.value === 'monthly' ? '运营月报' : '运营周报'
+      return `${dashboardPeriodText.value}${kind}`
+    })
+    const operationStats = computed(() => {
+      const contractAmount = contracts.value.reduce((sum, row) => sum + Number(row.contract_amount || row.amount || 0), 0)
+      const riskProjects = projects.value.filter(row => String(row.risk_status || row.status || row.current_progress || '').includes('风险') || Number(row.unpaid_amount || 0) > 0)
+      return [
+        { label: '本期落单', value: contracts.value.length, hint: money(contractAmount), tone: 'green' },
+        { label: '项目进展', value: projects.value.length, hint: `${riskProjects.length} 项需关注`, tone: 'amber' },
+        { label: '运营商专利', value: operatorPatents.value.length || (dashboard.value.operatorPatentStatus?.total || 0), hint: `${operatorPatentSummary.value?.archivePending || dashboard.value.operatorPatentStatus?.archivePending || 0} 项待归档`, tone: 'violet' }
+      ]
+    })
+    const opportunityStageReportRows = computed(() => {
+      const map = new Map()
+      opportunities.value.forEach(row => {
+        const stage = row.stage || '未标注'
+        const current = map.get(stage) || { name: stage, count: 0, amount: 0 }
+        current.count += 1
+        current.amount += Number(row.amount || 0)
+        map.set(stage, current)
+      })
+      return Array.from(map.values()).length ? Array.from(map.values()) : [{ name: '暂无商机', count: 0, amount: 0 }]
+    })
+    const operatorPatentCarrierRows = computed(() => {
+      const rows = ['移动', '联通', '电信'].map(name => ({ name, count: operatorPatents.value.filter(row => String(row.operator_customer || '').includes(name)).length }))
+      const other = Math.max(0, operatorPatents.value.length - rows.reduce((sum, row) => sum + row.count, 0))
+      return other ? [...rows, { name: '其他', count: other }] : rows
+    })
+    const operationReportSections = computed(() => [
+      { title: `一、${operationReportKind.value === 'monthly' ? '本月' : '本周'}运营概览`, content: `本期落单合同 ${contracts.value.length} 份，项目台账记录 ${projects.value.length} 项，运营商专利专题 ${operatorPatents.value.length || (dashboard.value.operatorPatentStatus?.total || 0)} 项。AI 文字仅基于当前系统统计生成，数据为空时不虚构内容。` },
+      { title: `二、${operationReportKind.value === 'monthly' ? '本月' : '本周'}落单统计`, content: `本期合同金额合计 ${money(contracts.value.reduce((sum, row) => sum + Number(row.contract_amount || row.amount || 0), 0))}，需持续跟踪签署、开票、回款与验收节点。` },
+      { title: `三、${operationReportKind.value === 'monthly' ? '本月' : '本周'}项目风险与台账跟进`, content: '项目推进以项目台账和运营大屏为准，重点识别延期、未回款、资料缺失和交付风险。' },
+      { title: '四、运营商专利跟进统计', content: '移动、联通、电信等运营商客户专利项目按专题跟踪汇总，重点关注交底书、查新、撰写、待提交、授权及归档状态。' },
+      { title: '五、问题风险与下周期建议', content: '建议运营主管结合异常项目、未回款合同和待补充专利材料安排下周期重点跟进事项。' }
+    ])
+    const workReportSections = computed(() => {
+      const rows = weekDays.flatMap(day => (workDailyRows[day] || []).filter(row => row.project || row.content).map(row => ({ day: workDayMetas.value[day]?.title || day, ...row })))
+      const projectsCount = new Set(rows.map(row => row.project).filter(Boolean)).size
+      return [
+        { title: '一、本周工作概览', content: `${workWeekLabel.value}共记录 ${rows.length} 条日报事项，涉及 ${projectsCount} 个项目。主要工作围绕项目推进、资料整理、合同跟进和客户沟通展开。` },
+        { title: '二、重点完成内容', content: rows.length ? rows.map(row => `${row.day}：${row.project || '未命名项目'}，${row.content || '未填写完成内容'}`).join('\n') : '本周暂无日报内容，请先填写周一至周日工作日报。' },
+        { title: '三、延期与提醒', content: '系统根据计划完成时间识别需要继续跟进的事项，未填写计划时间的任务建议补充节点。' },
+        { title: '四、下周工作建议', content: '建议将未完成事项同步到公司下周计划，并明确负责人和预期结束时间。' }
+      ]
+    })
+    const nextWeekPlanSections = computed(() => {
+      const rows = nextWeekPlanRows.value.filter(row => row.project || row.task || row.description)
+      return [
+        { title: '一、下周计划概览', content: `公司下周计划共 ${rows.length} 项，覆盖重点项目交付、合同回款和运营商专利专题跟进。` },
+        { title: '二、重点项目计划', content: rows.length ? rows.map(row => `${row.no}. ${row.project || '未命名项目'}：${row.task || '未填写计划任务'}，预期结束时间 ${row.due || '待定'}`).join('\n') : '暂无计划事项。' },
+        { title: '三、风险与协调事项', content: 'AI 根据项目描述识别需协调、待确认、客户反馈、材料补充等关键词，供运营主管安排资源。' },
+        { title: '四、管理建议', content: '建议每项计划明确责任人、完成节点和验收方式，并在下周运营周报中回看完成情况。' }
+      ]
+    })
     const projectDialog = ref(false)
     const taskDialog = ref(false)
     const taskLedgerDrawer = ref(false)
@@ -259,6 +524,7 @@ const App = {
     const operatorPatentDialog = ref(false)
     const contractDialog = ref(false)
     const paperDialog = ref(false)
+    const trademarkDialog = ref(false)
     const costDialog = ref(false)
     const userDialog = ref(false)
     const roleDialog = ref(false)
@@ -271,13 +537,16 @@ const App = {
     const operatorPatentForm = reactive(defaultOperatorPatent())
     const contractForm = reactive(defaultContract())
     const paperForm = reactive(defaultPaper())
+    const trademarkForm = reactive(defaultTrademark())
     const costForm = reactive({ projectId: '', costType: '官费', amount: 0, paymentStatus: '未付款', invoiceStatus: '未开票' })
     const userForm = reactive({ id: '', username: '', password: '', realName: '', phone: '', email: '', roleCode: 'viewer', status: 'enabled' })
     const changePasswordForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
     const changePasswordVisible = ref(false)
     const roleForm = reactive({ id: '', roleCode: '', roleName: '', roleDesc: '', status: 'enabled' })
     const projectOptions = computed(() => projects.value.map(p => ({ label: p.project_name, value: p.id })))
-    const mobileTasks = computed(() => tasks.value.filter(task => task.status !== '已完成'))
+    const mobileTasks = computed(() => tasks.value.filter(task => task.status !== '已完成' && !isTodoArchived(task) && !isTodoHandled(task)))
+    const handledMobileTasks = computed(() => tasks.value.filter(task => task.status !== '已完成' && !isTodoArchived(task) && isTodoHandled(task)))
+    const archivedMobileTasks = computed(() => tasks.value.filter(task => isTodoArchived(task)))
     const desktopTodoRows = computed(() => {
       const live = mobileTasks.value.slice(0, 5).map(item => ({ ...item, danger: item.priority === '高' }))
       return [...live, ...todoSamples].slice(0, 5)
@@ -290,9 +559,16 @@ const App = {
       projects: '业务台账',
       certifications: '体系认证',
       operatorPatents: '专利协同',
+      trademarkTrack: '商标跟踪',
+      crmWorkbench: '电销行动台',
+      privateCustomers: '私域档案',
+      publicCustomers: '公海客户池',
+      opportunities: '商机管理',
+      announcements: '运营事务通知',
       contracts: '合同回款',
+      operationTracking: '运营事务跟踪',
       paperTrack: '论文跟踪',
-      mobileTasks: '待办提醒',
+      mobileTasks: '智能待办',
       mobileAi: 'AI助手',
       mobileProfile: '我的',
       appDownloads: 'APP下载'
@@ -310,17 +586,23 @@ const App = {
         unpaidAmount: sum('unpaid_amount')
       }
     })
-    const filteredSummaryCards = computed(() => {
-      const type = summaryFilters.projectType
-      return (dashboard.value.projectSummaryCards || []).filter(item => !type || item.name === type)
-    })
-    const desktopSummaryCards = computed(() => filteredSummaryCards.value.length ? filteredSummaryCards.value : [
+    const defaultSummaryCards = [
       { name: '论文', projectCount: 0, projectAmount: 0, purchaseAmount: 0, netSalesAmount: 0, paymentAmount: 0, unpaidAmount: 0, runningCount: 0 },
       { name: '软著', projectCount: 0, projectAmount: 0, purchaseAmount: 0, netSalesAmount: 0, paymentAmount: 0, unpaidAmount: 0, runningCount: 0 },
       { name: '认证', projectCount: 0, projectAmount: 0, purchaseAmount: 0, netSalesAmount: 0, paymentAmount: 0, unpaidAmount: 0, runningCount: 0 },
       { name: '专利', projectCount: 0, projectAmount: 0, purchaseAmount: 0, netSalesAmount: 0, paymentAmount: 0, unpaidAmount: 0, runningCount: 0 },
+      { name: '商标', projectCount: 0, projectAmount: 0, purchaseAmount: 0, netSalesAmount: 0, paymentAmount: 0, unpaidAmount: 0, runningCount: 0 },
       { name: '其他', projectCount: 0, projectAmount: 0, purchaseAmount: 0, netSalesAmount: 0, paymentAmount: 0, unpaidAmount: 0, runningCount: 0 }
-    ])
+    ]
+    const allSummaryCards = computed(() => {
+      const serverCards = dashboard.value.projectSummaryCards || []
+      return defaultSummaryCards.map(item => ({ ...item, ...(serverCards.find(row => row.name === item.name) || {}) }))
+    })
+    const filteredSummaryCards = computed(() => {
+      const type = summaryFilters.projectType
+      return allSummaryCards.value.filter(item => !type || item.name === type)
+    })
+    const desktopSummaryCards = computed(() => filteredSummaryCards.value.length ? filteredSummaryCards.value : allSummaryCards.value)
     const overviewDrilldownTitle = computed(() => ({
       projectTotal: '项目总数科目明细',
       salesTotal: '销售总额科目明细',
@@ -342,13 +624,63 @@ const App = {
       return dashboard.value.projectDrilldown || []
     })
     const categoryChartMax = computed(() => {
-      const maxCount = Math.max(...desktopSummaryCards.value.map(item => Number(item.projectCount || 0)), 0)
-      return Math.max(20, Math.ceil(maxCount / 10) * 10)
+      const source = useUnifiedProjectChart ? allSummaryCards.value : desktopSummaryCards.value
+      const maxCount = Math.max(...source.map(item => Number(item.projectCount || 0)), 0)
+      let max = 5
+      while (max < maxCount) max *= 2
+      return max
     })
     const categoryChartScale = computed(() => {
       const max = categoryChartMax.value
       return [max, Math.round(max * 0.75), Math.round(max * 0.5), Math.round(max * 0.25), 0]
     })
+    const unifiedProjectChartMax = computed(() => ({
+      count: Math.max(...allSummaryCards.value.map(item => Number(item.projectCount || 0)), 1)
+    }))
+    const unifiedProjectChartRows = computed(() => {
+      const max = unifiedProjectChartMax.value
+      const tones = ['blue', 'green', 'amber', 'violet', 'cyan', 'slate']
+      return allSummaryCards.value.map((item, index) => {
+        const count = Number(item.projectCount || 0)
+        const countRatio = count / max.count
+        return {
+          ...item,
+          tone: tones[index % tones.length],
+          barHeight: `${count > 0 ? Math.max(8, Math.round(countRatio * 100)) : 0}%`,
+          isEmpty: count === 0
+        }
+      })
+    })
+    const projectOverviewTotal = computed(() => allSummaryCards.value.reduce((total, item) => total + Number(item.projectCount || 0), 0))
+    const projectOverviewActiveTypes = computed(() => allSummaryCards.value.filter(item => Number(item.projectCount || 0) > 0).length)
+    const projectOverviewDonutStyle = computed(() => {
+      const colors = ['#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#64748b']
+      const total = Math.max(projectOverviewTotal.value, 1)
+      let cursor = 0
+      const stops = allSummaryCards.value.map((item, index) => {
+        const value = Number(item.projectCount || 0)
+        const start = cursor
+        cursor += value / total * 100
+        return `${colors[index % colors.length]} ${start}% ${cursor}%`
+      })
+      return { background: `conic-gradient(${stops.join(', ')})` }
+    })
+    const activeSummaryStageRows = computed(() => {
+      if (!activeSummaryType.value) return []
+      const rows = (dashboard.value.projectDrilldown || []).filter(row => row.project_type === activeSummaryType.value)
+      const grouped = rows.reduce((map, row) => {
+        const stage = row.current_stage || '未填写进度'
+        map.set(stage, (map.get(stage) || 0) + 1)
+        return map
+      }, new Map())
+      const max = Math.max(...grouped.values(), 1)
+      return Array.from(grouped, ([stage, count]) => ({
+        stage,
+        count,
+        barWidth: `${Math.max(8, Math.round(count / max * 100))}%`
+      }))
+    })
+    const activeSummaryChartRows = activeSummaryStageRows
     const desktopPatentRows = computed(() => (dashboard.value.operatorPatentRecent || []).slice(0, 4).length ? (dashboard.value.operatorPatentRecent || []).slice(0, 4) : [
       { patent_name: '一种通信网络故障定位方法', operator_customer: '中国移动', current_progress: '进入实审', updated_at: '今天' },
       { patent_name: '基于边缘计算的数据处理装置', operator_customer: '中国电信', current_progress: '待补正', updated_at: '昨日' },
@@ -392,13 +724,13 @@ const App = {
           ElMessage.warning('登录成功，部分数据暂无权限或加载失败')
         }
       } catch (error) {
-        token.value = `demo-token-${Date.now()}`
-        user.value = { username: loginForm.username.trim(), real_name: '原型预览', role_code: 'demo' }
-        permissions.value = demoPermissions
-        localStorage.setItem('icoa_token', token.value)
-        localStorage.setItem('icoa_user', JSON.stringify(user.value))
-        localStorage.setItem('icoa_permissions', JSON.stringify(permissions.value))
-        ElMessage.warning('后端数据库未连接，已进入首页原型预览模式')
+        token.value = ''
+        user.value = null
+        permissions.value = []
+        localStorage.removeItem('icoa_token')
+        localStorage.removeItem('icoa_user')
+        localStorage.removeItem('icoa_permissions')
+        ElMessage.error(error?.response?.data?.message || error?.message || '账号或密码错误')
       } finally {
         loading.value = false
       }
@@ -552,10 +884,223 @@ const App = {
       return reportDraftSections.map(item => `${item.title}\n${item.content}`).join('\n\n')
     }
 
+    function activeGeneratedSections() {
+      if (reportCenterTab.value === 'work') return workReportSections.value
+      if (reportCenterTab.value === 'plan') return nextWeekPlanSections.value
+      return operationReportSections.value
+    }
+
+    function activeGeneratedTitle() {
+      if (reportCenterTab.value === 'work') return `${user.value?.real_name || '个人'} ${workWeekLabel.value}工作周报`
+      if (reportCenterTab.value === 'plan') return `公司 ${dashboardPeriodText.value}下周计划`
+      return operationReportTitle.value
+    }
+
+    function generatedReportContent() {
+      return activeGeneratedSections().map(item => `${item.title}\n${item.content}`).join('\n\n')
+    }
+
+    function generateOperationReport() {
+      if (!canManageOperationReports.value) {
+        ElMessage.warning('仅运营主管和系统管理员可以生成运营周报/月报')
+        return
+      }
+      aiReportDraftVisible.value = true
+      reportCenterTab.value = 'operation'
+      ElMessage.success('已基于合同、项目台账、运营大屏和专题跟踪生成运营报告')
+    }
+
+    async function generateWorkReport() {
+      const rows = weekDays.flatMap(day => workDailyRows[day] || []).filter(row => row.project || row.content)
+      if (!rows.length) {
+        ElMessage.warning('请先填写每天的工作日报')
+        return
+      }
+      const saved = await saveWorkDailyRows()
+      if (!saved) return
+      workReportVisible.value = true
+      reportCenterTab.value = 'work'
+      ElMessage.success('已根据本周周一至周日日报生成工作周报')
+    }
+
+    async function generateNextWeekPlan() {
+      const rows = nextWeekPlanRows.value.filter(row => row.project || row.task || row.description)
+      if (!rows.length) {
+        ElMessage.warning('请先填写公司下周计划')
+        return
+      }
+      const saved = await saveNextWeekPlanRows()
+      if (!saved) return
+      nextWeekPlanVisible.value = true
+      reportCenterTab.value = 'plan'
+      ElMessage.success('已根据公司计划表生成下周计划报告')
+    }
+
+    function addWorkDailyRow(day) {
+      workDailyRows[day].push({ no: workDailyRows[day].length + 1, project: '', content: '', due: '' })
+    }
+
+    function removeWorkDailyRow(day, index) {
+      workDailyRows[day].splice(index, 1)
+      workDailyRows[day].forEach((row, rowIndex) => { row.no = rowIndex + 1 })
+    }
+
+    async function changeWorkWeek(delta) {
+      workWeekOffset.value += delta
+      workReportVisible.value = false
+      await Promise.allSettled([loadWorkDailyRows(), loadWorkWeekWeather()])
+    }
+
+    async function resetWorkWeek() {
+      workWeekOffset.value = 0
+      workReportVisible.value = false
+      await Promise.allSettled([loadWorkDailyRows(), loadWorkWeekWeather()])
+    }
+
+    function addNextWeekPlanRow() {
+      nextWeekPlanRows.value.push({ no: nextWeekPlanRows.value.length + 1, project: '', task: '', due: '', description: '' })
+    }
+
+    function removeNextWeekPlanRow(index) {
+      nextWeekPlanRows.value.splice(index, 1)
+      nextWeekPlanRows.value.forEach((row, rowIndex) => { row.no = rowIndex + 1 })
+    }
+
+    async function saveGeneratedReport(status = '草稿') {
+      const now = new Date().toLocaleString('zh-CN', { hour12: false })
+      const type = reportCenterTab.value === 'operation' ? (operationReportKind.value === 'monthly' ? '运营月报' : '运营周报') : reportCenterTab.value === 'work' ? '工作周报' : '下周计划'
+      const sourceSnapshot = JSON.stringify({
+        tab: reportCenterTab.value,
+        generatedAt: now,
+        operationStats: operationStats.value,
+        workDailyRows,
+        workWeek: currentWorkWeek.value,
+        workDayMetas: workDayMetas.value,
+        workWeekWeather: workWeekWeather.value,
+        nextWeekPlanRows: nextWeekPlanRows.value
+      })
+      const payload = { title: activeGeneratedTitle(), type, period: reportCenterTab.value === 'work' ? workWeekLabel.value : dashboardPeriodText.value, scope: reportCenterTab.value === 'operation' ? '公司运营数据' : '人工填报表格', status, content: generatedReportContent(), sourceSnapshot }
+      if (!isDemoToken(token.value)) {
+        const res = await api.post('/operation-tracking', payload)
+        if (res.data.code !== 200) {
+          ElMessage.warning(res.data.message || '报告保存失败')
+          return
+        }
+        await loadReports()
+      } else {
+        reports.value.unshift({ ...payload, owner: user.value?.real_name || '系统管理员', updated: now })
+      }
+      ElMessage.success(status === '已提交' ? '报告已提交' : '报告草稿已保存')
+    }
+
+    function previewGeneratedReport() {
+      selectedReport.value = { title: activeGeneratedTitle(), type: reportCenterTab.value === 'operation' ? (operationReportKind.value === 'monthly' ? '运营月报' : '运营周报') : reportCenterTab.value === 'work' ? '工作周报' : '下周计划', period: dashboardPeriodText.value, owner: user.value?.real_name || '系统管理员', status: '预览', updated: new Date().toLocaleString('zh-CN', { hour12: false }), content: generatedReportContent() }
+      reportViewDialog.value = true
+    }
+
+    function exportGeneratedReport(format) {
+      const escapeHtml = value => String(value).replace(/[<>&]/g, char => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[char]))
+      const title = activeGeneratedTitle()
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Microsoft YaHei,Arial,sans-serif;line-height:1.75;color:#1f2937;padding:32px}h1{font-size:24px}h2{font-size:18px;margin-top:24px}pre{white-space:pre-wrap;font-family:inherit}</style></head><body><h1>${escapeHtml(title)}</h1><p>统计周期：${escapeHtml(dashboardPeriodText.value)}　生成时间：${new Date().toLocaleString('zh-CN', { hour12: false })}</p>${activeGeneratedSections().map(item => `<h2>${escapeHtml(item.title)}</h2><pre>${escapeHtml(item.content)}</pre>`).join('')}</body></html>`
+      if (format === 'pdf') {
+        const win = window.open('', '_blank')
+        if (!win) {
+          ElMessage.warning('浏览器阻止了打印窗口，请允许弹窗后重试')
+          return
+        }
+        win.document.write(html)
+        win.document.close()
+        win.focus()
+        setTimeout(() => win.print(), 250)
+        return
+      }
+      const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${title}.doc`
+      link.click()
+      URL.revokeObjectURL(url)
+    }
+
+    function saveBlob(blob, filename) {
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+    }
+
+    function filenameFromDisposition(disposition, fallback) {
+      const value = String(disposition || '')
+      const utf8Match = value.match(/filename\*=UTF-8''([^;]+)/i)
+      if (utf8Match) {
+        try {
+          return decodeURIComponent(utf8Match[1])
+        } catch {
+          return utf8Match[1]
+        }
+      }
+      const plainMatch = value.match(/filename="?([^";]+)"?/i)
+      return plainMatch ? plainMatch[1] : fallback
+    }
+
+    async function errorMessageFromBlob(error, fallback = '下载失败') {
+      const data = error?.response?.data
+      if (data instanceof Blob) {
+        try {
+          const text = await data.text()
+          const json = JSON.parse(text)
+          return json.message || fallback
+        } catch {
+          return fallback
+        }
+      }
+      return error?.response?.data?.message || error?.message || fallback
+    }
+
+    async function downloadBlob(url, fallbackFilename) {
+      try {
+        const res = await api.get(url, { responseType: 'blob' })
+        const filename = filenameFromDisposition(res.headers?.['content-disposition'], fallbackFilename)
+        saveBlob(res.data, filename)
+      } catch (error) {
+        ElMessage.error(await errorMessageFromBlob(error))
+      }
+    }
+
+    function apiDownloadPath(url) {
+      if (!url) return ''
+      if (/^https?:\/\//.test(url)) {
+        const parsed = new URL(url)
+        const apiUrl = new URL(apiBase, window.location.origin)
+        if (parsed.origin === apiUrl.origin && parsed.pathname.startsWith(apiUrl.pathname)) {
+          return parsed.pathname.slice(apiUrl.pathname.length) + parsed.search
+        }
+        return ''
+      }
+      const apiPath = new URL(apiBase, window.location.origin).pathname
+      if (url.startsWith(apiPath)) return url.slice(apiPath.length)
+      if (url.startsWith('/api')) return url.slice(4)
+      return url
+    }
+
+    async function exportSavedReport(row) {
+      if (!row?.id || isDemoToken(token.value)) {
+        selectedReport.value = row
+        exportGeneratedReport('word')
+        return
+      }
+      await downloadBlob(`/operation-tracking/${row.id}/export/word`, `${row.title || '报告'}.docx`)
+    }
+
     async function saveReportDraft() {
       const now = new Date().toLocaleString('zh-CN', { hour12: false })
       if (!isDemoToken(token.value)) {
-        const res = await api.post('/reports', { title: currentReportTitle(), type: reportMode.value, period: dashboardPeriodText.value, scope: reportScope.value, status: '草稿', content: reportDraftContent() })
+        const res = await api.post('/operation-tracking', { title: currentReportTitle(), type: reportMode.value, period: dashboardPeriodText.value, scope: reportScope.value, status: '草稿', content: reportDraftContent() })
         if (res.data.code !== 200) {
           ElMessage.warning(res.data.message || '报告保存失败')
           return
@@ -570,7 +1115,7 @@ const App = {
     async function submitReport() {
       const now = new Date().toLocaleString('zh-CN', { hour12: false })
       if (!isDemoToken(token.value)) {
-        const res = await api.post('/reports', { title: currentReportTitle(), type: reportMode.value, period: dashboardPeriodText.value, scope: reportScope.value, status: '已提交', content: reportDraftContent() })
+        const res = await api.post('/operation-tracking', { title: currentReportTitle(), type: reportMode.value, period: dashboardPeriodText.value, scope: reportScope.value, status: '已提交', content: reportDraftContent() })
         if (res.data.code !== 200) {
           ElMessage.warning(res.data.message || '报告提交失败')
           return
@@ -601,7 +1146,7 @@ const App = {
     async function saveReportEdit() {
       if (selectedReport.value) {
         if (!isDemoToken(token.value) && selectedReport.value.id) {
-          const res = await api.put(`/reports/${selectedReport.value.id}`, reportEditForm)
+          const res = await api.put(`/operation-tracking/${selectedReport.value.id}`, reportEditForm)
           if (res.data.code !== 200) {
             ElMessage.warning(res.data.message || '报告更新失败')
             return
@@ -617,11 +1162,11 @@ const App = {
 
     async function deleteReport(row) {
       if (!isSystemAdmin.value) {
-        ElMessage.warning('仅系统管理员可以删除周报/月报')
+        ElMessage.warning('仅系统管理员可以删除报告')
         return
       }
       if (!isDemoToken(token.value) && row.id) {
-        const res = await api.delete(`/reports/${row.id}`)
+        const res = await api.delete(`/operation-tracking/${row.id}`)
         if (res.data.code !== 200) {
           ElMessage.warning(res.data.message || '报告删除失败')
           return
@@ -718,6 +1263,406 @@ const App = {
       ElMessage.success('知识文件已删除')
     }
 
+    function persistLocalRows(key, rows) {
+      localStorage.setItem(key, JSON.stringify(rows))
+    }
+
+    function todoKey(row) {
+      return row?.id ? `task:${row.id}` : `smart:${row?.title || ''}|${row?.project || row?.project_name || ''}`
+    }
+
+    function todoStatus(row) {
+      return todoStatusMap[todoKey(row)] || row?.status || '待处理'
+    }
+
+    function persistTodoStatus() {
+      if (isDemoToken(token.value)) localStorage.setItem('icoa_todo_status', JSON.stringify({ ...todoStatusMap }))
+    }
+
+    function persistTodoProcess() {
+      if (isDemoToken(token.value)) localStorage.setItem('icoa_todo_process', JSON.stringify({ ...todoProcessMap }))
+    }
+
+    function todoProcessRows(row) {
+      return todoProcessMap[todoKey(row)] || []
+    }
+
+    function appendTodoProcess(row, record) {
+      const key = todoKey(row)
+      todoProcessMap[key] = [record, ...(todoProcessMap[key] || [])].slice(0, 12)
+      persistTodoProcess()
+    }
+
+    async function persistTodoState(row) {
+      const key = todoKey(row)
+      if (isDemoToken(token.value)) {
+        persistTodoStatus()
+        persistTodoProcess()
+        return
+      }
+      await api.post('/tasks/todo-states', {
+        todoKey: key,
+        status: todoStatusMap[key] || row?.status || '待处理',
+        processRows: todoProcessMap[key] || []
+      })
+    }
+
+    function isTodoHandled(row) {
+      return todoStatus(row) === '已处理'
+    }
+
+    function isTodoArchived(row) {
+      return todoStatus(row) === '已归档'
+    }
+
+    async function markTodoHandled(row) {
+      todoStatusMap[todoKey(row)] = '已处理'
+      await persistTodoState(row)
+      ElMessage.success('已标记为已处理，可归档')
+    }
+
+    async function archiveTodo(row) {
+      if (!isTodoHandled(row)) {
+        ElMessage.warning('请先标记已处理后再归档')
+        return
+      }
+      todoStatusMap[todoKey(row)] = '已归档'
+      if (!isDemoToken(token.value) && row?.id) {
+        await api.put(`/tasks/${row.id}/handle`, {
+          result: '已处理并完结',
+          remark: todoProcessRows(row)[0]?.remark || '已归档',
+          archiveTask: true,
+          finishTask: true
+        })
+      }
+      await persistTodoState(row)
+      if (!isDemoToken(token.value)) await loadTasks()
+      ElMessage.success('已归档，不再在运营大屏展示')
+    }
+
+    async function restoreTodo(row) {
+      const key = todoKey(row)
+      if (isDemoToken(token.value)) delete todoStatusMap[key]
+      else {
+        todoStatusMap[key] = '待处理'
+        if (row?.id) {
+          await api.put(`/tasks/${row.id}/handle`, {
+            result: '继续跟进',
+            remark: '恢复待处理',
+            archiveTask: false,
+            finishTask: false
+          })
+        }
+      }
+      await persistTodoState(row)
+      if (!isDemoToken(token.value)) await loadTasks()
+      ElMessage.success('已恢复到待处理')
+    }
+
+    function openAnnouncement(row) {
+      selectedAnnouncement.value = row || null
+      Object.assign(announcementForm, row ? { ...row } : defaultAnnouncement())
+      announcementDialog.value = true
+    }
+
+    async function saveAnnouncement() {
+      if (!canManageAnnouncements.value) {
+        announcementDialog.value = false
+        return
+      }
+      const row = { ...announcementForm }
+      if (!row.title) {
+        ElMessage.warning('请填写通知标题')
+        return
+      }
+      if (isDemoToken(token.value)) {
+        if (selectedAnnouncement.value) Object.assign(selectedAnnouncement.value, row)
+        else announcements.value.unshift(row)
+        persistLocalRows('icoa_announcements', announcements.value)
+      } else if (selectedAnnouncement.value?.id) {
+        await api.put(`/announcements/${selectedAnnouncement.value.id}`, row)
+        await loadAnnouncements()
+      } else {
+        await api.post('/announcements', row)
+        await loadAnnouncements()
+      }
+      announcementDialog.value = false
+      ElMessage.success(row.status === '已发布' ? '运营事务通知已发布' : '运营事务通知草稿已保存')
+    }
+
+    async function deleteAnnouncement(row) {
+      if (isDemoToken(token.value)) {
+        const index = announcements.value.indexOf(row)
+        if (index >= 0) announcements.value.splice(index, 1)
+        persistLocalRows('icoa_announcements', announcements.value)
+      } else if (row?.id) {
+        await api.delete(`/announcements/${row.id}`)
+        await loadAnnouncements()
+      }
+      ElMessage.success('运营事务通知已删除')
+    }
+
+    function viewAnnouncement(row) {
+      selectedAnnouncement.value = row
+      Object.assign(announcementForm, { ...row })
+      announcementDialog.value = true
+    }
+
+    async function loadCrmCustomers(pool = 'private') {
+      const res = await api.get('/crm/customers', { params: { pool, keyword: crmCustomerKeyword.value } })
+      if (res.data.code === 200) {
+        const rows = res.data.data.map(fromCrmCustomer)
+        if (pool === 'public') publicCustomers.value = rows
+        else privateCustomers.value = rows
+      }
+    }
+
+    async function loadCrmAll() {
+      await Promise.all([loadCrmCustomers('private'), loadCrmCustomers('public'), loadOpportunities()])
+    }
+
+    function openCrmCustomer(pool = 'private', row = null) {
+      crmCustomerPool.value = pool
+      Object.assign(crmCustomerForm, defaultCrmCustomer(), row ? { ...row } : { poolType: pool })
+      crmCustomerDialog.value = true
+    }
+
+    async function saveCrmCustomer() {
+      if (!crmCustomerForm.customerName) {
+        ElMessage.warning('请填写客户名称')
+        return
+      }
+      const payload = { ...crmCustomerForm, poolType: crmCustomerPool.value }
+      if (payload.id) await api.put(`/crm/customers/${payload.id}`, payload)
+      else await api.post('/crm/customers', payload)
+      crmCustomerDialog.value = false
+      await loadCrmCustomers(crmCustomerPool.value)
+      ElMessage.success('客户信息已保存到数据库')
+    }
+
+    async function claimCrmCustomer(row) {
+      await api.post(`/crm/customers/${row.id}/claim`)
+      await loadCrmAll()
+      ElMessage.success('已领取到私域客户')
+    }
+
+    function openReleaseCrmCustomer(row) {
+      crmReleaseTarget.value = row
+      Object.assign(crmReleaseForm, { reason: '暂无需求', remark: '' })
+      crmReleaseDialog.value = true
+    }
+
+    async function releaseCrmCustomer(row = crmReleaseTarget.value) {
+      if (!row?.id) return
+      await api.post(`/crm/customers/${row.id}/release`, { ...crmReleaseForm })
+      crmReleaseDialog.value = false
+      await loadCrmAll()
+      ElMessage.success('已释放回公海客户池')
+    }
+
+    async function autoReleaseOverdueCustomers() {
+      const res = await api.post('/crm/customers/auto-release-overdue')
+      await loadCrmAll()
+      ElMessage.success(`已自动释放 ${res.data?.data?.released || 0} 个超期未成交客户`)
+    }
+
+    async function loadCrmImportBatches() {
+      const res = await api.get('/crm/customer-imports')
+      crmImportBatches.value = res.data?.data || []
+    }
+
+    async function openCrmImport() {
+      crmImportBatch.value = null
+      crmImportStrategy.value = 'SKIP'
+      crmImportDialog.value = true
+      await loadCrmImportBatches()
+    }
+
+    async function downloadCrmImportTemplate() {
+      const res = await api.get('/crm/customer-imports/template', { responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = '公海客户导入模板.xlsx'
+      link.click()
+      URL.revokeObjectURL(url)
+    }
+
+    async function previewCrmImport(options) {
+      crmImportLoading.value = true
+      try {
+        const form = new FormData()
+        form.append('file', options.file)
+        const res = await api.post('/crm/customer-imports/preview', form, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        })
+        crmImportBatch.value = res.data?.data || null
+        await loadCrmImportBatches()
+        options.onSuccess?.(res.data)
+        ElMessage.success('Excel已解析，校验结果已保存到数据库')
+      } catch (error) {
+        options.onError?.(error)
+        throw error
+      } finally {
+        crmImportLoading.value = false
+      }
+    }
+
+    async function viewCrmImportBatch(row) {
+      const res = await api.get(`/crm/customer-imports/${row.id}`)
+      crmImportBatch.value = res.data?.data || null
+      crmImportStrategy.value = crmImportBatch.value?.duplicateStrategy || 'SKIP'
+    }
+
+    async function confirmCrmImport() {
+      if (!crmImportBatch.value?.id) return
+      crmImportLoading.value = true
+      try {
+        const res = await api.post(`/crm/customer-imports/${crmImportBatch.value.id}/confirm`, {
+          strategy: crmImportStrategy.value
+        })
+        crmImportBatch.value = res.data?.data || crmImportBatch.value
+        await Promise.all([loadCrmCustomers('public'), loadCrmImportBatches()])
+        ElMessage.success(`同步完成：成功 ${crmImportBatch.value.successCount || 0} 条，跳过 ${crmImportBatch.value.skippedCount || 0} 条`)
+      } finally {
+        crmImportLoading.value = false
+      }
+    }
+
+    function openOpportunity(row) {
+      Object.assign(opportunityForm, defaultOpportunity(), row ? { ...row, attachments: [...(row.attachments || [])] } : { code: nextOpportunityCode() })
+      if (!opportunityForm.code) opportunityForm.code = nextOpportunityCode()
+      opportunityPendingFiles.value = []
+      opportunityDialog.value = true
+    }
+
+    async function saveOpportunity() {
+      if (!opportunityForm.title || !opportunityForm.customer) {
+        ElMessage.warning('请填写客户名称和商机名称')
+        return
+      }
+      const row = { ...opportunityForm, attachments: [...(opportunityForm.attachments || [])].filter(file => !file.pending) }
+      if (row.id) {
+        await api.put(`/opportunities/${row.id}`, row)
+        await uploadOpportunityPendingFiles(row.id)
+        await loadOpportunities()
+      } else {
+        const res = await api.post('/opportunities', row)
+        const id = res.data?.data?.id
+        if (id) await uploadOpportunityPendingFiles(id)
+        await loadOpportunities()
+      }
+      opportunityPendingFiles.value = []
+      opportunityDialog.value = false
+      ElMessage.success('商机已保存')
+    }
+
+    async function convertOpportunity(row) {
+      row.archived = true
+      row.stage = row.stage === '已丢单' ? row.stage : '已赢单'
+      if (row.id) {
+        await api.put(`/opportunities/${row.id}`, row)
+        await loadOpportunities()
+      }
+      Object.assign(projectForm, defaultProject(), {
+        projectName: row.title,
+        projectType: row.type || '其他',
+        customerName: row.customer,
+        businessTime: row.createdAt,
+        projectAmount: row.amount || 0,
+        ownerName: row.owner,
+        sourceOpportunityId: row.id,
+        latestProgress: row.lastFollow,
+        remark: `由商机 ${row.code} 归档转入：${row.nextAction || ''}`
+      })
+      projectFiles.value = []
+      projectDialog.value = true
+      ElMessage.success('已归档商机，可继续保存为项目台账')
+    }
+
+    async function convertOpportunityToContract(row) {
+      if (!row.id) return
+      Object.assign(contractForm, defaultContract(), {
+        contractName: row.title,
+        contractType: row.type || '其他项目',
+        customerName: row.customer,
+        contactName: row.contact,
+        contactPhone: row.phone,
+        relatedBizType: row.type || '商机',
+        relatedBizNo: row.code,
+        relatedBizName: row.title,
+        contractAmount: row.amount || 0,
+        contractStatus: '草拟中',
+        sourceOpportunityId: row.id,
+        riskNote: row.nextAction || '',
+        remark: `由商机 ${row.code} 转入合同草稿`
+      })
+      contractFiles.value = []
+      contractDialog.value = true
+      ElMessage.success('已生成合同草稿，保存后将写入数据库并关联商机')
+    }
+
+    async function deleteOpportunity(row) {
+      if (row.id) {
+        await api.delete(`/opportunities/${row.id}`)
+        await loadOpportunities()
+      }
+      ElMessage.success('商机已删除')
+    }
+
+    function handleOpportunityAttachmentChange(event) {
+      const selected = Array.from(event.target.files || [])
+      opportunityPendingFiles.value = [...opportunityPendingFiles.value, ...selected]
+      const files = selected.map(file => ({ name: file.name, file_name: file.name, category: '商机附件', file_category: '商机附件', size: file.size, pending: true }))
+      opportunityForm.attachments = [...(opportunityForm.attachments || []), ...files]
+      event.target.value = ''
+    }
+
+    function removeOpportunityAttachment(index) {
+      const file = opportunityForm.attachments[index]
+      if (file?.pending) {
+        const pendingIndex = opportunityPendingFiles.value.findIndex(item => item.name === (file.name || file.file_name) && item.size === file.size)
+        if (pendingIndex >= 0) opportunityPendingFiles.value.splice(pendingIndex, 1)
+      }
+      opportunityForm.attachments.splice(index, 1)
+    }
+
+    async function uploadOpportunityPendingFiles(id) {
+      if (!id || !opportunityPendingFiles.value.length || isDemoToken(token.value)) return
+      for (const file of opportunityPendingFiles.value) {
+        const form = new FormData()
+        form.append('file', file)
+        form.append('fileCategory', '商机附件')
+        await api.post(`/business-files/OPPORTUNITY/${id}`, form)
+      }
+    }
+
+    async function loadOpportunityAttachments(id) {
+      if (!id || isDemoToken(token.value)) return []
+      const res = await api.get(`/business-files/OPPORTUNITY/${id}`)
+      return (res.data.data || []).map(file => ({
+        id: file.id,
+        name: file.file_name,
+        file_name: file.file_name,
+        category: file.file_category,
+        file_category: file.file_category,
+        size: file.file_size,
+        file_url: file.download_url || file.file_url,
+        download_url: file.download_url,
+        uploaded_at: file.uploaded_at
+      }))
+    }
+
+    async function downloadOpportunityAttachments(row) {
+      if (!row.attachments?.length) {
+        ElMessage.info('该商机暂无附件')
+        return
+      }
+      const first = row.attachments.find(file => file.file_url)
+      if (first?.file_url) await openFileUrl(first.file_url)
+      else ElMessage.success(`已准备 ${row.attachments.length} 个商机附件清单`)
+    }
+
     function openTaskLedger(row) {
       selectedTodo.value = row
       taskLedgerDrawer.value = true
@@ -731,13 +1676,50 @@ const App = {
 
     function openTaskHandle(row) {
       selectedTodo.value = row
-      taskHandleForm.remark = row.action
+      Object.assign(taskHandleForm, {
+        result: isTodoHandled(row) ? '已处理' : '已处理',
+        remark: row.action || row.description || '',
+        finishTask: true,
+        nextReminderDate: '',
+        fillLedger: true,
+        syncModule: true
+      })
       taskHandleDialog.value = true
     }
 
     function confirmTaskPrototype(message) {
       ElMessage.success(message)
       taskAiDialog.value = false
+      taskHandleDialog.value = false
+    }
+
+    async function confirmTaskHandle() {
+      if (!selectedTodo.value) return
+      appendTodoProcess(selectedTodo.value, {
+        result: taskHandleForm.result,
+        remark: taskHandleForm.remark,
+        nextReminderDate: taskHandleForm.nextReminderDate,
+        fillLedger: taskHandleForm.fillLedger,
+        syncModule: taskHandleForm.syncModule,
+        handledAt: new Date().toLocaleString('zh-CN', { hour12: false })
+      })
+      if (taskHandleForm.result === '已处理' || taskHandleForm.finishTask) {
+        todoStatusMap[todoKey(selectedTodo.value)] = '已处理'
+      } else {
+        todoStatusMap[todoKey(selectedTodo.value)] = '待处理'
+      }
+      if (!isDemoToken(token.value) && selectedTodo.value?.id) {
+        await api.put(`/tasks/${selectedTodo.value.id}/handle`, {
+          result: taskHandleForm.finishTask ? '已处理待核实' : taskHandleForm.result,
+          remark: taskHandleForm.remark,
+          nextReminderDate: taskHandleForm.nextReminderDate,
+          finishTask: false,
+          archiveTask: false
+        })
+      }
+      await persistTodoState(selectedTodo.value)
+      if (!isDemoToken(token.value)) await loadTasks()
+      ElMessage.success(taskHandleForm.result === '已处理' || taskHandleForm.finishTask ? '处理过程已保存，事项已进入已处理待归档' : '处理过程已保存，事项继续跟进')
       taskHandleDialog.value = false
     }
 
@@ -758,8 +1740,20 @@ const App = {
       if (index === 'projects') { projectType.value = ''; loadProjects() }
       if (index === 'certifications') loadCertifications()
       if (index === 'operatorPatents') loadOperatorPatents()
+      if (index === 'crmWorkbench') loadCrmAll()
+      if (index === 'privateCustomers') loadCrmCustomers('private')
+      if (index === 'publicCustomers') loadCrmCustomers('public')
+      if (index === 'opportunities') {
+        loadOpportunities()
+      }
+      if (index === 'announcements') {
+        if (isDemoToken(token.value)) persistLocalRows('icoa_announcements', announcements.value)
+        else loadAnnouncements()
+      }
       if (index === 'contracts') loadContracts()
+      if (index === 'operationTracking') loadOperationTracking()
       if (index === 'paperTrack') loadPapers()
+      if (index === 'trademarkTrack') loadTrademarks()
       if (index === 'mobileTasks') loadTasks()
       if (index.startsWith('knowledge')) {
         const map = { knowledgeHome: '全部', knowledgePaper: '论文知识库', knowledgeCert: '认证知识库', knowledgeTech: '前沿技术知识库', knowledgePatent: '专利案例库', knowledgeTemplate: '制度模板库' }
@@ -768,18 +1762,89 @@ const App = {
       if (index === 'systemUsers') loadSystemUsers()
       if (index === 'systemRoles') loadSystemRoles()
       if (index === 'systemPermissions') loadSystemPermissions()
+      if (index === 'systemLoginLogs') loadSystemLoginLogs()
     }
 
     async function refreshAll() {
       if (isDemoToken(token.value)) return
-      await Promise.allSettled([loadDashboard(), loadProjects(), loadTasks(), loadCertifications(), loadOperatorPatents(), loadContracts(), loadPapers(), loadExcelStaging(), loadReports(), loadKnowledgeFiles()])
+      await Promise.allSettled([loadDashboard(), loadAnnouncements(), loadOpportunities(), loadProjects(), loadTasks(), loadCertifications(), loadOperatorPatents(), loadTrademarks(), loadContracts(), loadPapers(), loadExcelStaging(), loadReports(), loadWorkDailyRows(), loadWorkWeekWeather(), loadNextWeekPlanRows(), loadKnowledgeFiles()])
       await scheduleRiskNotifications()
     }
 
     async function loadReports() {
       if (isDemoToken(token.value)) return
-      const res = await api.get('/reports')
+      const res = await api.get('/operation-tracking')
       if (res.data.code === 200) reports.value = res.data.data
+    }
+
+    async function loadOperationTracking() {
+      if (isDemoToken(token.value)) return
+      await Promise.allSettled([loadReports(), loadWorkDailyRows(), loadWorkWeekWeather(), loadNextWeekPlanRows()])
+    }
+
+    async function loadWorkDailyRows() {
+      if (isDemoToken(token.value)) return
+      const res = await api.get('/operation-tracking/work-daily', { params: { period: workWeekLabel.value } })
+      if (res.data.code !== 200) return
+      weekDays.forEach(day => workDailyRows[day].splice(0, workDailyRows[day].length))
+      ;(res.data.data || []).forEach(row => {
+        const day = row.day || '周一'
+        if (!workDailyRows[day]) workDailyRows[day] = []
+        workDailyRows[day].push({ no: row.no || workDailyRows[day].length + 1, project: row.project || '', content: row.content || '', due: row.due || '' })
+      })
+      weekDays.forEach(day => {
+        if (!workDailyRows[day].length) workDailyRows[day].push({ no: 1, project: '', content: '', due: '' })
+      })
+    }
+
+    async function loadWorkWeekWeather() {
+      if (isDemoToken(token.value)) return
+      try {
+        const res = await api.get('/operation-tracking/work-week-weather', {
+          params: { startDate: currentWorkWeek.value.startDate, endDate: currentWorkWeek.value.endDate }
+        })
+        if (res.data.code === 200 && res.data.data) workWeekWeather.value = res.data.data
+      } catch {
+        workWeekWeather.value = { city: defaultLocationText, days: {} }
+      }
+    }
+
+    async function saveWorkDailyRows() {
+      const rows = weekDays.flatMap(day => (workDailyRows[day] || []).map(row => ({ day, ...row }))).filter(row => row.project || row.content)
+      if (isDemoToken(token.value)) {
+        ElMessage.success('工作日报已保存')
+        return true
+      }
+      const res = await api.post('/operation-tracking/work-daily/batch', { period: workWeekLabel.value, rows })
+      if (res.data.code !== 200) {
+        ElMessage.warning(res.data.message || '工作日报保存失败')
+        return false
+      }
+      ElMessage.success('工作日报已保存')
+      return true
+    }
+
+    async function loadNextWeekPlanRows() {
+      if (isDemoToken(token.value)) return
+      const res = await api.get('/operation-tracking/next-week-plan', { params: { period: dashboardPeriodText.value } })
+      if (res.data.code !== 200) return
+      const rows = (res.data.data || []).map((row, index) => ({ no: row.no || index + 1, project: row.project || '', task: row.task || '', due: row.due || '', description: row.description || '' }))
+      nextWeekPlanRows.value = rows.length ? rows : [{ no: 1, project: '', task: '', due: '', description: '' }]
+    }
+
+    async function saveNextWeekPlanRows() {
+      const rows = nextWeekPlanRows.value.filter(row => row.project || row.task || row.description)
+      if (isDemoToken(token.value)) {
+        ElMessage.success('下周计划已保存')
+        return true
+      }
+      const res = await api.post('/operation-tracking/next-week-plan/batch', { period: dashboardPeriodText.value, rows })
+      if (res.data.code !== 200) {
+        ElMessage.warning(res.data.message || '下周计划保存失败')
+        return false
+      }
+      ElMessage.success('下周计划已保存')
+      return true
     }
 
     async function loadKnowledgeFiles() {
@@ -788,9 +1853,49 @@ const App = {
       if (res.data.code === 200) knowledgeFiles.value = res.data.data
     }
 
+    async function loadAnnouncements() {
+      if (isDemoToken(token.value)) return
+      await migrateLocalAnnouncements()
+      const res = await api.get('/announcements')
+      if (res.data.code === 200) announcements.value = res.data.data
+    }
+
+    async function migrateLocalAnnouncements() {
+      if (localStorage.getItem('icoa_announcements_migrated') === 'yes') return
+      const raw = localStorage.getItem('icoa_announcements')
+      if (!raw) {
+        localStorage.setItem('icoa_announcements_migrated', 'yes')
+        return
+      }
+      try {
+        const rows = JSON.parse(raw)
+        if (Array.isArray(rows) && rows.length) {
+          for (const row of rows) await api.post('/announcements', row)
+        }
+        localStorage.setItem('icoa_announcements_migrated', 'yes')
+      } catch {
+        ElMessage.warning('本地运营事务通知迁移失败，请稍后重新进入通知管理')
+      }
+    }
+
     async function loadDashboard() {
       if (isDemoToken(token.value)) return
       dashboard.value = (await api.get('/dashboard/summary', { params: dashboardPeriodParams(dashboardPeriod.value) })).data.data
+    }
+
+    async function loadOpportunities() {
+      if (isDemoToken(token.value)) return
+      const res = await api.get('/opportunities', {
+        params: { keyword: opportunityKeyword.value }
+      })
+      if (res.data.code === 200) {
+        const rows = res.data.data.map(fromOpportunity)
+        const withFiles = await Promise.all(rows.map(async row => ({
+          ...row,
+          attachments: [...(row.attachments || []), ...(await loadOpportunityAttachments(row.id))]
+        })))
+        opportunities.value = withFiles
+      }
     }
 
     async function changeDashboardPeriod(value) {
@@ -813,7 +1918,45 @@ const App = {
 
     async function loadTasks() {
       if (isDemoToken(token.value)) return
-      tasks.value = (await api.get('/tasks')).data.data
+      const [activeRes, archivedRes] = await Promise.all([
+        api.get('/tasks'),
+        api.get('/tasks', { params: { archived: true } })
+      ])
+      tasks.value = [...(activeRes.data.data || []), ...(archivedRes.data.data || [])]
+      await loadTodoStates()
+    }
+
+    async function loadTodoStates() {
+      if (isDemoToken(token.value)) return
+      await migrateLocalTodoStates()
+      const res = await api.get('/tasks/todo-states')
+      if (res.data.code !== 200) return
+      Object.keys(todoStatusMap).forEach(key => delete todoStatusMap[key])
+      Object.keys(todoProcessMap).forEach(key => delete todoProcessMap[key])
+      ;(res.data.data || []).forEach(row => {
+        if (!row.todoKey) return
+        todoStatusMap[row.todoKey] = row.status || '待处理'
+        todoProcessMap[row.todoKey] = parseTodoProcess(row.processJson)
+      })
+    }
+
+    async function migrateLocalTodoStates() {
+      if (localStorage.getItem('icoa_todo_states_migrated') === 'yes') return
+      const statusRows = loadLocalObject('icoa_todo_status', {})
+      const processRows = loadLocalObject('icoa_todo_process', {})
+      const keys = Array.from(new Set([...Object.keys(statusRows), ...Object.keys(processRows)]))
+      try {
+        for (const key of keys) {
+          await api.post('/tasks/todo-states', {
+            todoKey: key,
+            status: statusRows[key] || '待处理',
+            processRows: Array.isArray(processRows[key]) ? processRows[key] : []
+          })
+        }
+        localStorage.setItem('icoa_todo_states_migrated', 'yes')
+      } catch {
+        ElMessage.warning('本地待办处理记录迁移失败，请稍后重新进入智能待办')
+      }
     }
 
     async function loadCertifications() {
@@ -851,6 +1994,16 @@ const App = {
       paperSummary.value = summaryRes.data.data
     }
 
+    async function loadTrademarks() {
+      if (isDemoToken(token.value)) return
+      const [listRes, summaryRes] = await Promise.all([
+        api.get('/trademarks', { params: { keyword: keyword.value } }),
+        api.get('/trademarks/summary')
+      ])
+      trademarks.value = listRes.data.data
+      trademarkSummary.value = summaryRes.data.data
+    }
+
     async function loadExcelStaging() {
       if (isDemoToken(token.value)) return
       if (!can('projects:sync')) return
@@ -873,15 +2026,14 @@ const App = {
       }
     }
 
-    function downloadProjectReport() {
+    async function downloadProjectReport() {
       const params = new URLSearchParams()
       if (keyword.value) params.set('keyword', keyword.value)
       if (projectType.value) params.set('projectType', projectType.value)
       Object.entries(dashboardPeriodParams(dashboardPeriod.value)).forEach(([key, value]) => {
         params.set(key, value)
       })
-      params.set('token', token.value)
-      window.open(`${apiBase}/projects/export?${params.toString()}`, '_blank')
+      await downloadBlob(`/projects/export?${params.toString()}`, `项目台账_${new Date().toISOString().slice(0, 10)}.xlsx`)
     }
 
     async function syncExcelFile(row) {
@@ -895,8 +2047,9 @@ const App = {
       }
     }
 
-    function downloadStagingFile(row) {
-      window.open(`${apiBase}/excel-staging/download/${row.id}?token=${encodeURIComponent(token.value)}`, '_blank')
+    async function downloadStagingFile(row) {
+      if (!row?.id) return
+      await downloadBlob(`/excel-staging/download/${row.id}`, row.file_name || row.fileName || '中转Excel文件.xlsx')
     }
 
     async function uploadStagingExcel(option) {
@@ -920,10 +2073,13 @@ const App = {
         const form = new FormData()
         form.append('file', file)
         const uploadRes = await api.post('/excel-staging/upload', form)
-        const syncRes = await api.post('/excel-staging/sync-latest')
+        const uploaded = uploadRes.data.data || {}
+        const syncRes = uploaded.id
+          ? await api.post(`/excel-staging/sync/${uploaded.id}`)
+          : await api.post('/excel-staging/sync-latest')
         lastExcelName.value = file.name
         localStorage.setItem('icoa_last_excel_name', file.name)
-        ElMessage.success(`已上传并同步：${uploadRes.data.data.fileName}，新增 ${syncRes.data.data.inserted || 0}，更新 ${syncRes.data.data.updated || 0}，跳过 ${syncRes.data.data.skipped || 0}`)
+        ElMessage.success(`已上传并同步：${uploaded.fileName || file.name}，新增 ${syncRes.data.data.inserted || 0}，更新 ${syncRes.data.data.updated || 0}，跳过 ${syncRes.data.data.skipped || 0}`)
         dashboardPeriod.value = { ...dashboardPeriod.value, mode: 'all' }
         await refreshAll()
       } catch (error) {
@@ -1141,6 +2297,12 @@ const App = {
       systemPermissions.value = (await api.get('/system/permissions')).data.data
     }
 
+    async function loadSystemLoginLogs() {
+      if (isDemoToken(token.value)) return
+      const res = await api.get('/system/login-logs', { params: { keyword: keyword.value } })
+      if (res.data.code === 200) systemLoginLogs.value = Array.isArray(res.data.data) ? res.data.data : (res.data.data.records || [])
+    }
+
     function openUser(row) {
       Object.assign(userForm, row ? { id: row.id, username: row.username, password: '', realName: row.real_name, phone: row.phone, email: row.email, roleCode: row.role_code, status: row.status } : { id: '', username: '', password: '', realName: '', phone: '', email: '', roleCode: 'viewer', status: 'enabled' })
       userDialog.value = true
@@ -1222,7 +2384,7 @@ const App = {
 
     async function saveTask() {
       if (isDemoToken(token.value)) {
-        ElMessage.success('原型已保存：待办已加入智能待办中心')
+        ElMessage.success('原型已保存：待办已加入智能待办')
       } else {
         await api.post('/tasks', taskForm)
         ElMessage.success('待办已保存')
@@ -1319,8 +2481,15 @@ const App = {
       await loadOperatorPatents()
     }
 
-    function openFileUrl(url) {
-      if (url) window.open(/^https?:\/\//.test(url) ? url : `${appOrigin}${url}`, '_blank')
+    async function openFileUrl(url) {
+      if (!url) return
+      const path = apiDownloadPath(url)
+      if (!path) {
+        window.open(/^https?:\/\//.test(url) ? url : `${appOrigin}${url}`, '_blank')
+        return
+      }
+      const fallback = decodeURIComponent(String(url).split('/').pop()?.split('?')[0] || '附件下载')
+      await downloadBlob(path, fallback)
     }
 
     async function deleteOperatorPatent(row) {
@@ -1346,6 +2515,7 @@ const App = {
         ElMessage.success('已保存，可继续上传合同档案')
       }
       await loadContracts()
+      await loadOpportunities()
     }
 
     async function deleteContract(row) {
@@ -1429,6 +2599,14 @@ const App = {
     const uploadCertRectification = option => uploadBusinessFile(option, 'CERT', certForm.id, certFiles, '整改资料')
     const uploadCertOther = option => uploadBusinessFile(option, 'CERT', certForm.id, certFiles, '其他资料')
     const deleteCertFile = file => deleteBusinessFile(file, 'CERT', certForm.id, certFiles)
+    const uploadTrademarkEntrust = option => uploadBusinessFile(option, 'TRADEMARK', trademarkForm.id, trademarkFiles, '委托资料')
+    const uploadTrademarkLicense = option => uploadBusinessFile(option, 'TRADEMARK', trademarkForm.id, trademarkFiles, '营业执照')
+    const uploadTrademarkPattern = option => uploadBusinessFile(option, 'TRADEMARK', trademarkForm.id, trademarkFiles, '商标图样')
+    const uploadTrademarkReceipt = option => uploadBusinessFile(option, 'TRADEMARK', trademarkForm.id, trademarkFiles, '申请回执')
+    const uploadTrademarkAcceptance = option => uploadBusinessFile(option, 'TRADEMARK', trademarkForm.id, trademarkFiles, '受理通知')
+    const uploadTrademarkCertificate = option => uploadBusinessFile(option, 'TRADEMARK', trademarkForm.id, trademarkFiles, '证书/完成文件')
+    const uploadTrademarkOther = option => uploadBusinessFile(option, 'TRADEMARK', trademarkForm.id, trademarkFiles, '其他资料')
+    const deleteTrademarkFile = file => deleteBusinessFile(file, 'TRADEMARK', trademarkForm.id, trademarkFiles)
 
     async function openPaper(row) {
       Object.assign(paperForm, defaultPaper(), row ? fromPaper(row) : {})
@@ -1451,6 +2629,32 @@ const App = {
 
     async function deletePaper(row) {
       await api.delete(`/papers/${row.id}`)
+      await refreshAll()
+    }
+
+    async function openTrademark(row) {
+      Object.assign(trademarkForm, defaultTrademark(), row ? fromTrademark(row) : {})
+      trademarkFiles.value = []
+      trademarkDialog.value = true
+      if (trademarkForm.id) await loadBusinessFiles('TRADEMARK', trademarkForm.id, trademarkFiles)
+    }
+
+    async function saveTrademark() {
+      if (trademarkForm.id) {
+        await api.put(`/trademarks/${trademarkForm.id}`, trademarkForm)
+        trademarkDialog.value = false
+      } else {
+        const res = await api.post('/trademarks', trademarkForm)
+        trademarkForm.id = res.data?.data?.id || ''
+        trademarkForm.trademarkNo = res.data?.data?.trademarkNo || trademarkForm.trademarkNo
+        trademarkForm.projectId = res.data?.data?.projectId || trademarkForm.projectId
+        ElMessage.success('已保存，可继续上传商标资料')
+      }
+      await refreshAll()
+    }
+
+    async function deleteTrademark(row) {
+      await api.delete(`/trademarks/${row.id}`)
       await refreshAll()
     }
 
@@ -1535,7 +2739,7 @@ const App = {
     }
 
     function closeTopDialog() {
-      const dialogs = [permissionDialog, roleDialog, userDialog, paperDialog, contractDialog, operatorPatentDialog, certDialog, projectDialog, taskDialog, periodDialog, costDialog]
+      const dialogs = [opportunityDialog, announcementDialog, permissionDialog, roleDialog, userDialog, paperDialog, trademarkDialog, contractDialog, operatorPatentDialog, certDialog, projectDialog, taskDialog, periodDialog, costDialog]
       const visible = dialogs.find(dialog => dialog.value)
       if (!visible) return false
       visible.value = false
@@ -1580,7 +2784,7 @@ const App = {
         const notifications = []
         if (mobileReviewAlerts.value.length) notifications.push({ id: 1, title: '认证年审提醒', body: `${mobileReviewAlerts.value.length} 项认证需在 60 天内处理`, schedule: { at: new Date(Date.now() + 5000) } })
         if (Number(dashboard.value.unpaidAmount || 0) > 0) notifications.push({ id: 2, title: '未回款事项', body: `当前未回款 ${money(dashboard.value.unpaidAmount)} 元`, schedule: { at: new Date(Date.now() + 8000) } })
-        if (mobileTasks.value.length) notifications.push({ id: 3, title: '待办提醒', body: `您有 ${mobileTasks.value.length} 项待处理任务`, schedule: { at: new Date(Date.now() + 11000) } })
+        if (mobileTasks.value.length) notifications.push({ id: 3, title: '智能待办', body: `您有 ${mobileTasks.value.length} 项待处理任务`, schedule: { at: new Date(Date.now() + 11000) } })
         if (notifications.length) {
           await LocalNotifications.schedule({ notifications })
           localStorage.setItem('icoa_alert_schedule_date', scheduleDate)
@@ -1611,6 +2815,7 @@ const App = {
     function updateLoginTime() {
       const now = new Date()
       const pad = n => String(n).padStart(2, '0')
+      dashboardNow.value = now
       loginTimeText.value = `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
     }
 
@@ -1633,11 +2838,17 @@ const App = {
         })
       }).catch(() => {})
       } else if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', event => {
+          if (event.data?.type === 'ICOA_CACHE_PURGED' && !sessionStorage.getItem('icoa_cache_refresh_done')) {
+            sessionStorage.setItem('icoa_cache_refresh_done', 'yes')
+            window.location.reload()
+          }
+        })
         navigator.serviceWorker.register('/icoa/sw.js').catch(() => {})
       }
     })
 
-    return { token, user, permissions, can, canUseAi, active, appLogo, aiAssistantIcon, appVersions, appDownloadUrl, showMobileGuide, guidePage, finishGuide, nextGuide, biometricEnabled, biometricAvailable, biometricLogin, enableBiometricLogin, disableBiometricLogin, mobilePageTitle, mobileCanBack, mobileSlideDirection, mobileTrendBars, mobileContractFilter, filteredMobileContracts, notificationsEnabled, mobileTasks, desktopTodoRows, mobileReviewAlerts, unpaidProjects, dashboardPeriod, dashboardPeriodDraft, dashboardYears, quarterOptions, monthOptions, dashboardPeriodText, periodDialog, summaryFilters, activeSummaryType, overviewDrilldownType, overviewDrilldownTitle, overviewSubjectRows, overviewDetailRows, categoryChartMax, categoryChartScale, filteredSummaryCards, desktopSummaryCards, desktopPatentRows, filteredDrilldownRows, aiOpen, assistantVisible, aiQuestion, aiSending, aiMessages, aiSuggestions, reportMode, aiReportDraftVisible, reportScope, intelligentTodoStats, intelligentTodos, reportDraftSections, reports, filteredReports, reportViewDialog, reportEditDialog, selectedReport, reportEditForm, knowledgeKeyword, knowledgeCategories, knowledgeCategory, knowledgeFiles, filteredKnowledgeFiles, knowledgeUploadDialog, knowledgePreviewDialog, selectedKnowledgeFile, knowledgeUploadFile, knowledgeUploadForm, isSystemAdmin, projectType, projectTypes, certificationSubjectOptions, splitCertificationSubjects, loading, loginForm, loginTimeText, dashboard, projects, projectSummary, tasks, certifications, operatorPatents, operatorPatentSummary, operatorPatentFiles, contracts, contractSummary, contractFiles, papers, paperSummary, projectFiles, paperFiles, certFiles, stagingFiles, syncLogs, showSyncLogs, costs, files, systemUsers, systemRoles, systemPermissions, selectedRolePermissions, keyword, lastExcelName, projectDialog, taskDialog, taskLedgerDrawer, taskAiDialog, taskHandleDialog, selectedTodo, certDialog, operatorPatentDialog, contractDialog, paperDialog, costDialog, userDialog, roleDialog, permissionDialog, projectForm, taskForm, taskAiForm, taskHandleForm, certForm, operatorPatentForm, contractForm, paperForm, costForm, userForm, roleForm, projectOptions, login, logout, selectMenu, openMobilePage, goMobileBack, onMobileTouchStart, onMobileTouchMove, onMobileTouchEnd, enableNotifications, shareOverview, callPhone, refreshAll, loadProjects, loadCertifications, loadOperatorPatents, loadContracts, loadPapers, loadExcelStaging, loadSystemUsers, loadSystemRoles, loadSystemPermissions, openPeriodDialog, confirmDashboardPeriod, sendAiQuestion, generateAiReportDraft, saveReportDraft, submitReport, viewReport, editReport, saveReportEdit, deleteReport, previewCurrentReport, openKnowledgeUpload, handleKnowledgeFileChange, saveKnowledgeUpload, previewKnowledge, downloadKnowledge, canDeleteKnowledge, deleteKnowledge, changeDashboardPeriod, syncLatestExcel, syncExcelFile, downloadProjectReport, downloadStagingFile, uploadStagingExcel, uploadAndSyncStagingExcel, chooseLocalExcelAndSync, syncLastLocalExcel, money, progressTagType, selectSummaryType, clearSummaryType, openOverviewDrilldown, toggleSummaryType, drilldownRows, barWidth, reviewTagType, reviewClass, daysLeftText, openProject, saveProject, deleteProject, saveTask, finishTask, openTaskLedger, openTaskAiReply, openTaskHandle, confirmTaskPrototype, openCert, saveCert, deleteCert, openOperatorPatent, saveOperatorPatent, deleteOperatorPatent, loadOperatorPatentFiles, uploadOperatorPatentFile, uploadDisclosureFile, uploadSearchReportFile, uploadOtherPatentFile, deleteOperatorPatentFile, openContract, saveContract, deleteContract, loadContractFiles, uploadContractScan, uploadContractOrder, uploadContractInvoice, uploadContractPayment, uploadContractAcceptance, uploadContractOther, deleteContractFile, loadBusinessFiles, uploadProjectApply, uploadProjectSource, uploadProjectManual, uploadProjectDisclosure, uploadProjectSearch, uploadProjectDelivery, uploadProjectAcceptance, uploadProjectOther, deleteProjectFile, uploadPaperDraft, uploadPaperAcceptance, uploadPaperPublication, uploadPaperIndex, uploadPaperOther, deletePaperFile, uploadCertOrder, uploadCertApply, uploadCertPlan, uploadCertCertificate, uploadCertReview, uploadCertRectification, uploadCertOther, deleteCertFile, openFileUrl, openPaper, savePaper, deletePaper, saveCost, uploadFile, importExcel, openUser, saveUser, disableUser, resetUserPassword, openRole, saveRole, editRolePermissions, saveRolePermissions }
+    return { token, user, permissions, can, canUseAi, active, appLogo, aiAssistantIcon, appVersions, appDownloadUrl, showMobileGuide, guidePage, finishGuide, nextGuide, biometricEnabled, biometricAvailable, biometricLogin, enableBiometricLogin, disableBiometricLogin, mobilePageTitle, mobileCanBack, mobileSlideDirection, mobileTrendBars, mobileContractFilter, filteredMobileContracts, notificationsEnabled, mobileTasks, handledMobileTasks, archivedMobileTasks, desktopTodoRows, mobileReviewAlerts, unpaidProjects, dashboardPeriod, dashboardPeriodDraft, dashboardYears, quarterOptions, monthOptions, dashboardPeriodText, periodDialog, summaryFilters, activeSummaryType, overviewDrilldownType, overviewDrilldownTitle, overviewSubjectRows, overviewDetailRows, categoryChartMax, categoryChartScale, filteredSummaryCards, desktopSummaryCards, useUnifiedProjectChart, unifiedProjectChartRows, projectOverviewTotal, projectOverviewActiveTypes, projectOverviewDonutStyle, activeSummaryChartRows, desktopPatentRows, filteredDrilldownRows, dashboardClockInfo, dashboardWeather, aiOpen, assistantVisible, aiQuestion, aiSending, aiMessages, aiSuggestions, reportMode, aiReportDraftVisible, reportScope, intelligentTodoStats, activeIntelligentTodoStats, intelligentTodos, activeIntelligentTodos, handledIntelligentTodos, archivedIntelligentTodos, dashboardIntelligentTodos, reportDraftSections, reportCenterTab, operationReportKind, workReportVisible, nextWeekPlanVisible, reportDataSources, weekDays, workDailyRows, workWeekLabel, workDayMetas, changeWorkWeek, resetWorkWeek, nextWeekPlanRows, canManageOperationReports, operationReportTitle, operationStats, opportunityStageReportRows, operatorPatentCarrierRows, operationReportSections, workReportSections, nextWeekPlanSections, activeGeneratedTitle, generateOperationReport, generateWorkReport, generateNextWeekPlan, addWorkDailyRow, removeWorkDailyRow, addNextWeekPlanRow, removeNextWeekPlanRow, saveWorkDailyRows, saveNextWeekPlanRows, saveGeneratedReport, previewGeneratedReport, exportGeneratedReport, exportSavedReport, reports, filteredReports, reportArchiveRows, reportViewDialog, reportEditDialog, selectedReport, reportEditForm, knowledgeKeyword, knowledgeCategories, knowledgeCategory, knowledgeFiles, filteredKnowledgeFiles, knowledgeUploadDialog, knowledgePreviewDialog, selectedKnowledgeFile, knowledgeUploadFile, knowledgeUploadForm, isSystemAdmin, canManageAnnouncements, announcements, announcementDialog, announcementForm, selectedAnnouncement, publishedAnnouncements, dashboardAnnouncementRows, openAnnouncement, saveAnnouncement, deleteAnnouncement, viewAnnouncement, crmCustomerKeyword, privateCustomers, publicCustomers, crmCustomerDialog, crmCustomerPool, crmCustomerForm, crmReleaseDialog, crmReleaseTarget, crmReleaseForm, crmImportDialog, crmImportLoading, crmImportBatch, crmImportBatches, crmImportStrategy, crmCustomerStats, crmTodayFollowRows, crmHighIntentRows, crmOverdueReleaseRows, loadCrmCustomers, loadCrmAll, openCrmCustomer, saveCrmCustomer, claimCrmCustomer, openReleaseCrmCustomer, releaseCrmCustomer, autoReleaseOverdueCustomers, openCrmImport, downloadCrmImportTemplate, previewCrmImport, viewCrmImportBatch, confirmCrmImport, opportunityKeyword, opportunityStageFilter, opportunityView, opportunityDialog, opportunityStages, opportunities, opportunityForm, opportunityStats, opportunityFunnel, opportunityQuoteRows, opportunityNegotiationRows, filteredOpportunities, dashboardOpportunityRows, openOpportunity, saveOpportunity, convertOpportunity, convertOpportunityToContract, deleteOpportunity, handleOpportunityAttachmentChange, downloadOpportunityAttachments, removeOpportunityAttachment, persistLocalRows, todoStatus, todoProcessRows, isTodoHandled, isTodoArchived, markTodoHandled, archiveTodo, restoreTodo, projectType, projectTypes, certificationSubjectOptions, splitCertificationSubjects, loading, loginForm, loginTimeText, dashboard, projects, projectSummary, tasks, certifications, operatorPatents, operatorPatentSummary, operatorPatentFiles, trademarks, trademarkSummary, trademarkFiles, contracts, contractSummary, contractFiles, papers, paperSummary, projectFiles, paperFiles, certFiles, stagingFiles, syncLogs, showSyncLogs, costs, files, systemUsers, systemRoles, systemPermissions, systemLoginLogs, selectedRolePermissions, keyword, lastExcelName, projectDialog, taskDialog, taskLedgerDrawer, taskAiDialog, taskHandleDialog, selectedTodo, certDialog, operatorPatentDialog, trademarkDialog, contractDialog, paperDialog, costDialog, userDialog, roleDialog, permissionDialog, projectForm, taskForm, taskAiForm, taskHandleForm, certForm, operatorPatentForm, trademarkForm, contractForm, paperForm, costForm, userForm, roleForm, projectOptions, login, logout, selectMenu, openMobilePage, goMobileBack, onMobileTouchStart, onMobileTouchMove, onMobileTouchEnd, enableNotifications, shareOverview, callPhone, refreshAll, loadOpportunities, loadProjects, loadCertifications, loadOperatorPatents, loadTrademarks, loadContracts, loadPapers, loadExcelStaging, loadSystemUsers, loadSystemRoles, loadSystemPermissions, loadSystemLoginLogs, openPeriodDialog, confirmDashboardPeriod, sendAiQuestion, generateAiReportDraft, saveReportDraft, submitReport, viewReport, editReport, saveReportEdit, deleteReport, previewCurrentReport, openKnowledgeUpload, handleKnowledgeFileChange, saveKnowledgeUpload, previewKnowledge, downloadKnowledge, canDeleteKnowledge, deleteKnowledge, changeDashboardPeriod, syncLatestExcel, syncExcelFile, downloadProjectReport, downloadStagingFile, uploadStagingExcel, uploadAndSyncStagingExcel, chooseLocalExcelAndSync, syncLastLocalExcel, money, progressTagType, selectSummaryType, clearSummaryType, openOverviewDrilldown, toggleSummaryType, drilldownRows, barWidth, reviewTagType, reviewClass, daysLeftText, openProject, saveProject, deleteProject, saveTask, finishTask, openTaskLedger, openTaskAiReply, openTaskHandle, confirmTaskPrototype, confirmTaskHandle, openCert, saveCert, deleteCert, openOperatorPatent, saveOperatorPatent, deleteOperatorPatent, loadOperatorPatentFiles, uploadOperatorPatentFile, uploadDisclosureFile, uploadSearchReportFile, uploadOtherPatentFile, deleteOperatorPatentFile, openTrademark, saveTrademark, deleteTrademark, uploadTrademarkEntrust, uploadTrademarkLicense, uploadTrademarkPattern, uploadTrademarkReceipt, uploadTrademarkAcceptance, uploadTrademarkCertificate, uploadTrademarkOther, deleteTrademarkFile, openContract, saveContract, deleteContract, loadContractFiles, uploadContractScan, uploadContractOrder, uploadContractInvoice, uploadContractPayment, uploadContractAcceptance, uploadContractOther, deleteContractFile, loadBusinessFiles, uploadProjectApply, uploadProjectSource, uploadProjectManual, uploadProjectDisclosure, uploadProjectSearch, uploadProjectDelivery, uploadProjectAcceptance, uploadProjectOther, deleteProjectFile, uploadPaperDraft, uploadPaperPublication, uploadPaperIndex, uploadPaperOther, deletePaperFile, uploadCertOrder, uploadPaperAcceptance, uploadPaperPublication, uploadPaperIndex, uploadPaperOther, deletePaperFile, uploadCertOrder, uploadCertApply, uploadCertPlan, uploadCertCertificate, uploadCertReview, uploadCertRectification, uploadCertOther, deleteCertFile, openFileUrl, openPaper, savePaper, deletePaper, saveCost, uploadFile, importExcel, openUser, saveUser, disableUser, resetUserPassword, openRole, saveRole, editRolePermissions, saveRolePermissions }
   },
   template: `
   <section v-if="showMobileGuide" class="mobile-guide mobile-only">
@@ -1699,7 +2910,7 @@ const App = {
       <template v-if="active==='dashboard'">
         <img :src="appLogo" alt="亿动优创" />
         <div><strong>亿动优创</strong><span>运营管理平台</span></div>
-        <button class="mobile-notice" type="button" title="待办提醒" @click="openMobilePage('mobileTasks')"><el-icon><Bell /></el-icon><em v-if="mobileTasks.length">{{ mobileTasks.length }}</em></button>
+        <button class="mobile-notice" type="button" title="智能待办" @click="openMobilePage('mobileTasks')"><el-icon><Bell /></el-icon><em v-if="mobileTasks.length">{{ mobileTasks.length }}</em></button>
       </template>
       <strong v-else class="mobile-current-title">{{ mobilePageTitle }}</strong>
     </header>
@@ -1713,12 +2924,20 @@ const App = {
       </div>
         <el-menu :default-active="active" @select="selectMenu">
         <el-menu-item v-if="can('dashboard:view')" index="dashboard"><el-icon><DataBoard /></el-icon>运营大屏</el-menu-item>
+        <el-sub-menu v-if="isSystemAdmin || can('crm:view') || can('opportunities:view')" index="crmManage">
+          <template #title><el-icon><TrendCharts /></el-icon>商机管理</template>
+          <el-menu-item v-if="isSystemAdmin || can('crm:view')" index="crmWorkbench">电销行动台</el-menu-item>
+          <el-menu-item v-if="isSystemAdmin || can('crm:view')" index="privateCustomers">私域客户档案</el-menu-item>
+          <el-menu-item v-if="isSystemAdmin || can('crm:view')" index="publicCustomers">公海客户池</el-menu-item>
+          <el-menu-item v-if="isSystemAdmin || can('opportunities:view')" index="opportunities">商机管理</el-menu-item>
+        </el-sub-menu>
         <el-sub-menu index="projectTrack">
           <template #title><el-icon><FolderOpened /></el-icon>项目跟踪</template>
           <el-menu-item v-if="can('projects:view')" index="projects">项目台账</el-menu-item>
           <el-menu-item v-if="can('projects:view')" index="softTrack">软著跟踪</el-menu-item>
           <el-menu-item v-if="can('paper:view')" index="paperTrack">论文跟踪</el-menu-item>
           <el-menu-item v-if="can('projects:view')" index="patentTrack">专利跟踪</el-menu-item>
+          <el-menu-item v-if="can('trademark:view') || can('projects:view')" index="trademarkTrack">商标跟踪</el-menu-item>
           <el-menu-item v-if="can('cert:view')" index="certifications">认证跟踪</el-menu-item>
           <el-menu-item v-if="can('projects:view')" index="otherTrack">其他项目跟踪</el-menu-item>
         </el-sub-menu>
@@ -1728,9 +2947,10 @@ const App = {
         </el-sub-menu>
         <el-sub-menu index="operationTrack">
           <template #title><el-icon><Tickets /></el-icon>运营事务</template>
-          <el-menu-item index="mobileTasks">任务待办</el-menu-item>
+          <el-menu-item index="announcements">运营事务通知</el-menu-item>
+          <el-menu-item v-if="can('operationTracking:view') || can('reports:view') || isSystemAdmin" index="operationTracking">运营事务跟踪</el-menu-item>
+          <el-menu-item index="mobileTasks">智能待办</el-menu-item>
           <el-menu-item v-if="can('contracts:view')" index="contracts">合同管理</el-menu-item>
-          <el-menu-item index="reports">周报/月报管理</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="knowledgeManage">
           <template #title><el-icon><Collection /></el-icon>知识管理</template>
@@ -1742,6 +2962,7 @@ const App = {
           <el-menu-item index="systemUsers">用户管理</el-menu-item>
           <el-menu-item index="systemRoles">角色管理</el-menu-item>
           <el-menu-item index="systemPermissions">权限管理</el-menu-item>
+          <el-menu-item index="systemLoginLogs">登录日志</el-menu-item>
         </el-sub-menu>
       </el-menu>
     </el-aside>
@@ -1752,12 +2973,31 @@ const App = {
           <span>项目台账 · 成果资产 · 合同回款 · 年审预警</span>
         </div>
         <div class="header-spacer"></div>
+        <div class="dashboard-header-clock">
+          <div class="dashboard-time-copy">
+            <strong>{{ dashboardClockInfo.time }}</strong>
+            <span>{{ dashboardClockInfo.date }}</span>
+          </div>
+          <i class="dashboard-status-divider"></i>
+          <div class="dashboard-weather-copy">
+            <div class="weather-symbol">☁</div>
+            <div>
+              <strong>多云 <span>28°C</span></strong>
+              <em>{{ dashboardClockInfo.weekday }} · {{ dashboardWeather.city || '中国陕西省西安市雁塔区' }}</em>
+            </div>
+          </div>
+        </div>
+        <button class="header-notice-btn" type="button" title="运营提醒">
+          <el-icon><Bell /></el-icon>
+          <span>{{ activeIntelligentTodos.length || 0 }}</span>
+        </button>
         <div class="user-chip">
           <div class="user-avatar">{{ (user?.real_name || user?.username || '管').slice(0, 1) }}</div>
           <div>
             <strong>{{ user?.real_name || user?.username }}</strong>
             <span>{{ user?.role_code || 'admin' }}</span>
           </div>
+          <el-icon class="user-chip-arrow"><ArrowDown /></el-icon>
         </div>
         <el-button class="logout-btn" @click="logout"><el-icon><SwitchButton /></el-icon>退出</el-button>
       </el-header>
@@ -1803,6 +3043,7 @@ const App = {
             <div class="overview-card clickable" :class="{active:overviewDrilldownType==='purchaseTotal'}" @click="openOverviewDrilldown('purchaseTotal')"><label>采购额</label><b>{{ money(dashboard.purchaseAmount) }}</b><small>按项目采购成本汇总</small></div>
             <div class="overview-card clickable" :class="{active:overviewDrilldownType==='netSalesTotal'}" @click="openOverviewDrilldown('netSalesTotal')"><label>净销售额</label><b>{{ money(dashboard.netSalesAmount) }}</b><small>销售总额 - 采购额</small></div>
             <div class="overview-card clickable warn" :class="{active:overviewDrilldownType==='unpaidTotal'}" @click="openOverviewDrilldown('unpaidTotal')"><label>未回款额</label><b>{{ money(dashboard.unpaidAmount) }}</b><small>销售总额 - 已回款</small></div>
+            <div class="overview-card clickable opportunity" @click="selectMenu('opportunities')"><label>商机线索</label><b>{{ opportunityStats.leads || 0 }}</b><small>跟进中商机 {{ opportunityStats.active || 0 }} 项</small></div>
           </div>
           <section v-if="overviewDrilldownType" class="panel overview-drill-panel desktop-only">
             <div class="panel-title-row"><div><h2>{{ overviewDrilldownTitle }}</h2><span class="muted-text">按论文、软著、认证、专利、其他科目钻取，保留当前筛选周期</span></div><el-button text @click="overviewDrilldownType=''">收起</el-button></div>
@@ -1869,56 +3110,106 @@ const App = {
             <button type="button" @click="openMobilePage('operatorPatents')"><el-icon><Document /></el-icon><span>专利动态</span></button>
             <button type="button" @click="openMobilePage('mobileTasks')"><el-icon><List /></el-icon><span>全部待办</span></button>
           </div>
-          <div class="dashboard-main-grid desktop-only" :class="{'has-summary-drill': activeSummaryType}">
+          <div class="dashboard-top-info-grid desktop-only">
+            <section class="panel dashboard-announcement-panel top-info-panel">
+              <div class="panel-title-row"><div><h2>运营事务通知</h2><span class="muted-text">规范日常运营管理，保障业务有序开展</span></div><el-button v-if="canManageAnnouncements" text @click="selectMenu('announcements')">通知管理</el-button></div>
+              <div class="opportunity-mini-kpis todo-mini-kpis">
+                <article class="primary"><label>已发布</label><b>{{ publishedAnnouncements.length }}</b></article>
+                <article class="warning"><label>置顶通知</label><b>{{ publishedAnnouncements.filter(row => row.pinned).length }}</b></article>
+                <article class="danger"><label>草稿</label><b>{{ announcements.filter(row => row.status==='草稿').length }}</b></article>
+              </div>
+              <div class="dashboard-announcement-list todo-preview-list">
+                <article v-for="row in dashboardAnnouncementRows" :key="'dash-top-ann-' + row.title" class="announcement-row" @click="viewAnnouncement(row)">
+                  <div><strong>{{ row.title }}</strong><span>{{ row.summary }}</span></div><el-tag v-if="row.pinned" size="small" type="warning">置顶</el-tag>
+                </article>
+                <div v-if="!dashboardAnnouncementRows.length" class="empty-state">暂无已发布运营事务通知</div>
+              </div>
+            </section>
+            <section class="panel dashboard-opportunity-panel top-info-panel">
+              <div class="panel-title-row"><div><h2>商机中心</h2><span class="muted-text">商机线索、近期跟进和预计金额</span></div><el-button text @click="selectMenu('opportunities')">进入</el-button></div>
+              <div class="opportunity-mini-kpis">
+                <article><label>商机线索</label><b>{{ opportunityStats.leads }}</b></article>
+                <article><label>跟进中</label><b>{{ opportunityStats.active }}</b></article>
+                <article><label>预测金额</label><b>{{ money(opportunityStats.weighted) }}</b></article>
+              </div>
+              <div class="dashboard-opportunity-list">
+                <article v-for="row in dashboardOpportunityRows" :key="'dash-top-opp-' + row.code" @click="openOpportunity(row)">
+                  <div><strong>{{ row.title }}</strong><span>{{ row.customer }} · {{ row.stage }} · {{ row.nextDate || '未设置跟进日' }}</span></div><b>{{ money(row.amount) }}</b>
+                </article>
+                <div v-if="!dashboardOpportunityRows.length" class="empty-state">暂无跟进中商机</div>
+              </div>
+            </section>
+            <section class="panel todo-panel compact-todo-panel top-info-panel" @click="openMobilePage('mobileTasks')">
+              <div class="panel-title-row"><div><h2>智能待办</h2><span class="muted-text">自动采集台账、合同、回款和材料风险</span></div><el-button text @click.stop="openMobilePage('mobileTasks')">全部</el-button></div>
+              <div class="todo-ai-note">
+                <strong>AI分析摘要</strong>
+                <span>本周期新增7项待办，其中回款异常2项、交付临期3项。建议优先处理年审逾期和已交付未回款事项。</span>
+              </div>
+              <div class="todo-risk-grid">
+                <article v-for="item in activeIntelligentTodoStats" :key="'top-' + item.name" :class="item.level"><strong>{{ item.count }}</strong><span>{{ item.name }}</span></article>
+              </div>
+              <div class="smart-todo-list">
+                <article v-for="row in dashboardIntelligentTodos" :key="'top-' + row.title">
+                  <header><strong>{{ row.title }}</strong><el-tag size="small" :type="row.priority==='高' ? 'danger' : 'warning'">{{ row.priority }}</el-tag></header>
+                  <p>{{ row.project }}</p>
+                  <div><span>{{ row.source }}</span><b>{{ row.due }}</b></div>
+                </article>
+                <div v-if="!dashboardIntelligentTodos.length" class="empty-state">暂无待处理智能待办</div>
+              </div>
+            </section>
+          </div>
+          <div class="dashboard-main-grid full-summary-layout desktop-only">
           <section class="panel dashboard-section">
             <div class="panel-title-row">
-              <h2>论文、软著、认证、专利、其他项目实时汇总</h2>
-              <span class="muted-text">分类标签与卡片实时联动</span>
+              <h2>论文、软著、认证、专利、商标、其他项目总览</h2>
+              <span class="muted-text">仅统计项目数量，Y轴单位为项</span>
             </div>
             <div class="summary-filter-tags">
               <el-tag :effect="activeSummaryType === '' ? 'dark' : 'plain'" class="summary-filter-tag" @click="clearSummaryType">全部</el-tag>
               <el-tag v-for="type in projectTypes" :key="type" :effect="activeSummaryType === type ? 'dark' : 'plain'" class="summary-filter-tag" @click="selectSummaryType(type)">{{ type }}</el-tag>
             </div>
-            <div class="summary-cards">
-              <div v-for="item in desktopSummaryCards" :key="item.name" class="summary-drill-card" :class="{active: activeSummaryType===item.name}" @click="toggleSummaryType(item.name)">
-                <div class="summary-card-title"><strong>{{ item.name }}</strong><el-tag size="small">{{ item.projectCount || 0 }}项</el-tag></div>
-                <div class="summary-card-money"><label>项目金额</label><b>{{ money(item.projectAmount) }}</b></div>
-                <div class="summary-mini-grid">
-                  <span>净销售额 {{ money(item.netSalesAmount) }}</span>
-                  <span>回款 {{ money(item.paymentAmount) }}</span>
-                  <span>未回款{{ money(item.unpaidAmount) }}</span>
-                  <span>进行中{{ item.runningCount || 0 }}</span>
+            <div class="project-overview-visual desktop-only" aria-label="六类项目数量图形总览">
+              <div class="project-overview-donut-card">
+                <div class="project-overview-donut" :style="projectOverviewDonutStyle">
+                  <div>
+                    <strong>{{ projectOverviewTotal }}</strong>
+                    <span>六类项目总数</span>
+                  </div>
+                </div>
+                <div class="project-overview-kpis">
+                  <article><label>项目总数</label><b>{{ projectOverviewTotal }} 项</b></article>
+                  <article><label>有数据分类</label><b>{{ projectOverviewActiveTypes }} 类</b></article>
+                </div>
+                <div class="project-overview-legend">
+                  <span v-for="item in unifiedProjectChartRows" :key="'overview-legend-' + item.name" :class="'tone-' + item.tone"><i></i>{{ item.name }} {{ item.projectCount || 0 }}项</span>
+                </div>
+              </div>
+              <div class="project-overview-bars">
+                <div class="overview-chart-legend">
+                  <span><i class="count"></i>项目数量</span>
+                </div>
+                <div class="overview-chart-grid">
+                  <div v-for="tick in categoryChartScale" :key="'overview-tick-' + tick" class="overview-y-tick"><span>{{ tick }}</span></div>
+                  <button
+                    v-for="item in unifiedProjectChartRows"
+                    :key="'overview-bar-' + item.name"
+                    class="overview-bar-item"
+                    :class="['tone-' + item.tone, {active: activeSummaryType===item.name, empty: item.isEmpty}]"
+                    :style="{'--count-height': item.barHeight}"
+                    :title="item.name + ': ' + (item.projectCount || 0) + '项'"
+                    @click="toggleSummaryType(item.name)"
+                  >
+                    <div class="overview-bar-stack">
+                      <span class="count-bar"><b>{{ item.projectCount || 0 }}</b></span>
+                    </div>
+                    <strong>{{ item.name }}</strong>
+                  </button>
                 </div>
               </div>
             </div>
-            <div class="desktop-category-chart desktop-only" aria-label="项目数柱状图">
-              <div class="chart-scale"><span v-for="tick in categoryChartScale" :key="'chart-tick-' + tick">{{ tick }}</span></div>
-              <div class="category-columns">
-                <div v-for="item in desktopSummaryCards" :key="'column-' + item.name" :style="{'--bar-height': (Number(item.projectCount || 0) > 0 ? Math.min(100, Math.max(6, Number(item.projectCount || 0) / categoryChartMax * 100)) : 0) + '%'}"><b>{{ item.projectCount || 0 }}</b><i :style="{height: 'var(--bar-height)'}"></i><span>{{ item.name }}</span></div>
-              </div>
-            </div>
-            <el-collapse-transition>
-              <div v-if="activeSummaryType" class="drilldown-panel">
-                <div class="panel-title-row"><h2>{{ activeSummaryType }}项目明细</h2><el-button text @click="activeSummaryType=''">收起</el-button></div>
-                <el-table :data="filteredDrilldownRows" stripe>
-                  <el-table-column prop="excel_seq" label="序号" width="90" />
-                  <el-table-column prop="customer_name" label="客户名称" width="150" show-overflow-tooltip />
-                  <el-table-column prop="project_name" label="项目名称" show-overflow-tooltip />
-                  <el-table-column prop="business_time" label="商机时间" width="115" />
-                  <el-table-column prop="order_time" label="落单时间" width="115" />
-                  <el-table-column prop="project_amount" label="项目金额" width="120" align="right"><template #default="{row}">{{ money(row.project_amount) }}</template></el-table-column>
-                  <el-table-column prop="net_sales_amount" label="净销售额" width="120" align="right"><template #default="{row}">{{ money(row.net_sales_amount) }}</template></el-table-column>
-                  <el-table-column prop="payment_amount" label="回款金额" width="120" align="right"><template #default="{row}">{{ money(row.payment_amount) }}</template></el-table-column>
-                  <el-table-column prop="unpaid_amount" label="未回款" width="120" align="right"><template #default="{row}">{{ money(row.unpaid_amount) }}</template></el-table-column>
-                  <el-table-column prop="current_stage" label="项目进度" width="120"><template #default="{row}"><el-tag :type="progressTagType(row.current_stage)" round>{{ row.current_stage || '未填写' }}</el-tag></template></el-table-column>
-                  <el-table-column prop="owner_name" label="负责人" width="100" />
-                </el-table>
-                <div v-if="filteredDrilldownRows.length===0" class="empty-state">当前时间范围内暂无{{ activeSummaryType }}项目</div>
-              </div>
-            </el-collapse-transition>
           </section>
           <section class="panel todo-panel compact-todo-panel">
-            <div class="panel-title-row"><div><h2>智能待办中心</h2><span class="muted-text">自动采集台账、合同、回款和材料风险</span></div><el-button text @click="openMobilePage('mobileTasks')">全部</el-button></div>
+            <div class="panel-title-row"><div><h2>智能待办</h2><span class="muted-text">自动采集台账、合同、回款和材料风险</span></div><el-button text @click="openMobilePage('mobileTasks')">全部</el-button></div>
             <div class="todo-ai-note">
               <strong>AI分析摘要</strong>
               <span>本周期新增7项待办，其中回款异常2项、交付临期3项。建议优先处理年审逾期和已交付未回款事项。</span>
@@ -1927,7 +3218,7 @@ const App = {
               <article v-for="item in intelligentTodoStats" :key="item.name" :class="item.level"><strong>{{ item.count }}</strong><span>{{ item.name }}</span></article>
             </div>
             <div class="smart-todo-list">
-              <article v-for="row in intelligentTodos" :key="row.title">
+              <article v-for="row in activeIntelligentTodos" :key="row.title">
                 <header><strong>{{ row.title }}</strong><el-tag size="small" :type="row.priority==='高' ? 'danger' : 'warning'">{{ row.priority }}</el-tag></header>
                 <p>{{ row.project }}</p>
                 <div><span>{{ row.source }}</span><b>{{ row.due }}</b></div>
@@ -1935,7 +3226,35 @@ const App = {
                 <footer><small>建议：{{ row.action }}</small><button type="button">处理</button></footer>
               </article>
             </div>
-            <button class="todo-answer-btn" type="button" @click="openMobilePage('mobileTasks')">进入待办中心并回填台账</button>
+            <button class="todo-answer-btn" type="button" @click="openMobilePage('mobileTasks')">进入智能待办并回填台账</button>
+          </section>
+          <section class="panel dashboard-announcement-panel top-info-panel">
+            <div class="panel-title-row"><div><h2>运营事务通知</h2><span class="muted-text">规范日常运营管理，保障业务有序开展</span></div><el-button v-if="canManageAnnouncements" text @click="selectMenu('announcements')">通知管理</el-button></div>
+            <div class="opportunity-mini-kpis todo-mini-kpis">
+              <article class="primary"><label>已发布</label><b>{{ publishedAnnouncements.length }}</b></article>
+              <article class="warning"><label>置顶通知</label><b>{{ publishedAnnouncements.filter(row => row.pinned).length }}</b></article>
+              <article class="danger"><label>草稿</label><b>{{ announcements.filter(row => row.status==='草稿').length }}</b></article>
+            </div>
+            <div class="dashboard-announcement-list todo-preview-list">
+              <article v-for="row in dashboardAnnouncementRows" :key="'dash-ann-' + row.title" class="announcement-row" @click="viewAnnouncement(row)">
+                <div><strong>{{ row.title }}</strong><span>{{ row.summary }}</span></div><el-tag v-if="row.pinned" size="small" type="warning">置顶</el-tag>
+              </article>
+              <div v-if="!dashboardAnnouncementRows.length" class="empty-state">暂无已发布运营事务通知</div>
+            </div>
+          </section>
+          <section class="panel dashboard-opportunity-panel top-info-panel">
+            <div class="panel-title-row"><div><h2>商机中心</h2><span class="muted-text">商机线索、近期跟进和预计金额</span></div><el-button text @click="selectMenu('opportunities')">进入</el-button></div>
+            <div class="opportunity-mini-kpis">
+              <article><label>商机线索</label><b>{{ opportunityStats.leads }}</b></article>
+              <article><label>跟进中</label><b>{{ opportunityStats.active }}</b></article>
+              <article><label>预测金额</label><b>{{ money(opportunityStats.weighted) }}</b></article>
+            </div>
+            <div class="dashboard-opportunity-list">
+              <article v-for="row in dashboardOpportunityRows" :key="'dash-opp-' + row.code" @click="openOpportunity(row)">
+                <div><strong>{{ row.title }}</strong><span>{{ row.customer }} · {{ row.stage }} · {{ row.nextDate || '未设置跟进日' }}</span></div><b>{{ money(row.amount) }}</b>
+              </article>
+              <div v-if="!dashboardOpportunityRows.length" class="empty-state">暂无跟进中商机</div>
+            </div>
           </section>
           </div>
           <div class="dashboard-secondary-grid desktop-only">
@@ -1990,10 +3309,6 @@ const App = {
               <article v-for="row in filteredReports.slice(0, 2)" :key="row.title" class="report-row"><div><strong>{{ row.title }}</strong><span>提交人：{{ row.owner }} · {{ row.updated }}</span></div><el-tag :type="row.status==='已提交' ? 'success' : row.status==='草稿' ? 'warning' : 'info'">{{ row.status }}</el-tag></article>
             </section>
           </div>
-          <section class="panel knowledge-snapshot desktop-only">
-            <div class="panel-title-row"><h2>知识库更新</h2><el-button text @click="selectMenu('knowledgeHome')">进入知识库</el-button></div>
-            <div class="knowledge-strip"><article v-for="row in knowledgeFiles.slice(0, 3)" :key="'recent-' + row.title" class="knowledge-row"><el-tag size="small" effect="plain">{{ row.type }}</el-tag><div><strong>{{ row.title }}</strong><span>{{ row.category }} · {{ row.updated }}</span></div></article></div>
-          </section>
           <footer class="dashboard-footer desktop-only">
             <span>©2022-2026 西安亿动优创企业管理咨询有限公司</span>
             <span>www.9001iso.cn</span>
@@ -2042,6 +3357,53 @@ const App = {
               <template #default="{row}">
                 <el-button text @click="openPaper(row)">编辑</el-button>
                 <el-button text type="danger" @click="deletePaper(row)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </section>
+
+        <section v-if="active==='trademarkTrack'">
+          <div class="metric-grid">
+            <div class="metric"><label>商标总数</label><b>{{ trademarkSummary.total || 0 }}</b></div>
+            <div class="metric"><label>资料收集中</label><b>{{ trademarkSummary.collecting || 0 }}</b></div>
+            <div class="metric"><label>已提交</label><b>{{ trademarkSummary.submitted || 0 }}</b></div>
+            <div class="metric"><label>受理中</label><b>{{ trademarkSummary.accepted || 0 }}</b></div>
+            <div class="metric"><label>已完成</label><b>{{ trademarkSummary.finished || 0 }}</b></div>
+            <div class="metric warn"><label>待归档</label><b>{{ trademarkSummary.archivePending || 0 }}</b></div>
+          </div>
+          <div class="toolbar">
+            <el-input v-model="keyword" placeholder="搜索客户、商标名称、申请主体、类别、代理机构、申请号" clearable @keyup.enter="loadTrademarks" />
+            <el-button @click="loadTrademarks">搜索</el-button>
+            <el-button type="primary" @click="openTrademark()">新增商标</el-button>
+          </div>
+          <div class="mobile-card-list mobile-only">
+            <article v-for="row in trademarks" :key="row.id" @click="openTrademark(row)">
+              <header><strong>{{ row.trademark_name || '未填写商标' }}</strong><el-tag size="small">{{ row.current_progress }}</el-tag></header>
+              <p>{{ row.customer_name || '未填写客户' }} · {{ row.trademark_class || '未填写类别' }}</p>
+              <div class="mobile-money"><span>报价 {{ money(row.order_amount) }}</span><span class="warn">回款 {{ money(row.payment_amount) }}</span></div>
+            </article>
+          </div>
+          <el-table class="desktop-data-table" :data="trademarks" stripe>
+            <el-table-column prop="trademark_no" label="编号" width="120" />
+            <el-table-column prop="customer_name" label="客户名称" min-width="170" />
+            <el-table-column prop="trademark_name" label="商标名称" min-width="180" />
+            <el-table-column prop="trademark_class" label="类别" width="120" />
+            <el-table-column prop="trademark_type" label="类型" width="100" />
+            <el-table-column prop="applicant_name" label="申请主体" min-width="170" />
+            <el-table-column prop="agency_name" label="代理机构" min-width="160" />
+            <el-table-column prop="application_no" label="申请号" min-width="140" />
+            <el-table-column prop="order_amount" label="报价" width="110" align="right"><template #default="{row}">{{ money(row.order_amount) }}</template></el-table-column>
+            <el-table-column prop="purchase_amount" label="成本" width="110" align="right"><template #default="{row}">{{ money(row.purchase_amount) }}</template></el-table-column>
+            <el-table-column prop="payment_amount" label="回款" width="110" align="right"><template #default="{row}">{{ money(row.payment_amount) }}</template></el-table-column>
+            <el-table-column prop="current_progress" label="当前进度" width="120" />
+            <el-table-column prop="archive_status" label="归档状态" width="110">
+              <template #default="{row}"><el-tag :type="row.certificate_file_count > 0 || row.archive_status === '已归档' ? 'success' : 'warning'">{{ row.archive_status || '未上传' }}</el-tag></template>
+            </el-table-column>
+            <el-table-column prop="owner_name" label="负责人" width="100" />
+            <el-table-column label="操作" width="150" fixed="right">
+              <template #default="{row}">
+                <el-button text @click="openTrademark(row)">编辑</el-button>
+                <el-button text type="danger" @click="deleteTrademark(row)">删除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -2235,6 +3597,188 @@ const App = {
           </el-table>
         </section>
 
+        <section v-if="active==='announcements'" class="announcement-page">
+          <div class="screen-title"><div><h1>运营事务通知</h1><p>运营事务通知公开阅读，管理员可发布、编辑、删除</p></div><el-button v-if="canManageAnnouncements" type="primary" @click="openAnnouncement()">发布通知</el-button></div>
+          <section class="panel announcement-admin-panel">
+            <el-table :data="canManageAnnouncements ? announcements : publishedAnnouncements" stripe>
+              <el-table-column prop="title" label="通知标题" min-width="260" show-overflow-tooltip />
+              <el-table-column prop="scope" label="发布范围" width="140" />
+              <el-table-column prop="publisher" label="发布人" width="110" />
+              <el-table-column prop="publishDate" label="发布日期" width="120" />
+              <el-table-column prop="expireDate" label="有效期至" width="120" />
+              <el-table-column prop="status" label="状态" width="100"><template #default="{row}"><el-tag :type="row.status==='已发布' ? 'success' : 'warning'">{{ row.status }}</el-tag></template></el-table-column>
+              <el-table-column label="置顶" width="80"><template #default="{row}"><el-tag v-if="row.pinned" type="warning" size="small">置顶</el-tag><span v-else class="muted-text">否</span></template></el-table-column>
+              <el-table-column label="操作" width="220" fixed="right"><template #default="{row}"><el-button text @click="viewAnnouncement(row)">打开</el-button><el-button v-if="canManageAnnouncements" text @click="openAnnouncement(row)">编辑</el-button><el-button v-if="canManageAnnouncements" text type="danger" @click="deleteAnnouncement(row)">删除</el-button></template></el-table-column>
+            </el-table>
+          </section>
+          <section class="panel">
+            <div class="panel-title-row"><h2>通知摘要</h2><span class="muted-text">运营大屏同步展示已发布通知</span></div>
+            <div class="announcement-strip">
+              <article v-for="row in publishedAnnouncements" :key="'ann-card-' + row.title" class="announcement-row" @click="viewAnnouncement(row)">
+                <div><strong>{{ row.title }}</strong><span>{{ row.summary }}</span></div><el-tag v-if="row.pinned" type="warning" size="small">置顶</el-tag>
+              </article>
+            </div>
+          </section>
+        </section>
+
+        <section v-if="active==='crmWorkbench'" class="opportunity-page">
+          <div class="screen-title"><div><h1>电销行动工作台</h1><p>只展示今日待跟、高意向、待报价和合同谈判事项，全部统计来自数据库</p></div><el-button type="primary" @click="openCrmCustomer('private')">新增私域客户</el-button></div>
+          <div class="metric-grid opportunity-metrics">
+            <div class="metric"><label>私域客户</label><b>{{ crmCustomerStats.privateTotal }}</b></div>
+            <div class="metric"><label>公海客户</label><b>{{ crmCustomerStats.publicTotal }}</b></div>
+            <div class="metric warn"><label>今日/逾期待跟</label><b>{{ crmCustomerStats.todayFollow }}</b></div>
+            <div class="metric"><label>高意向客户</label><b>{{ crmCustomerStats.highIntent }}</b></div>
+            <div class="metric warn"><label>超期未成交</label><b>{{ crmCustomerStats.overdueRelease }}</b></div>
+            <div class="metric"><label>跟进中商机</label><b>{{ opportunityStats.active }}</b></div>
+          </div>
+          <section class="panel opportunity-flow-panel">
+            <div class="panel-title-row"><h2>电销转化流程</h2><span class="muted-text">公海领取、私域跟进、创建商机、成交后转项目/合同</span></div>
+            <div class="opportunity-flow">
+              <article><strong>公海客户池</strong><span>批量沉淀未分配客户，支持销售领取到私域。</span></article>
+              <article><strong>私域客户档案</strong><span>维护客户档案、意向标签、下次跟进日期和沟通备注。</span></article>
+              <article><strong>商机管理</strong><span>明确需求后创建认证、软著、专利、论文、商标商机。</span></article>
+            </div>
+          </section>
+          <section class="panel opportunity-follow-panel">
+            <div class="panel-title-row"><h2>今日行动</h2><span class="muted-text">工作台只呈现需要推进的事项，客户全量档案维护在私域客户档案中完成</span></div>
+            <div class="report-chart-grid">
+              <article>
+                <h3>今日/逾期待跟客户</h3>
+                <div class="dashboard-opportunity-list">
+                  <div v-for="row in crmTodayFollowRows" :key="'today-crm-' + row.id" @click="openCrmCustomer('private', row)"><strong>{{ row.customerName }}</strong><span>{{ row.contactName || '未填联系人' }} · {{ row.nextFollowDate }}</span></div>
+                  <div v-if="!crmTodayFollowRows.length" class="muted-text">暂无待跟客户</div>
+                </div>
+              </article>
+              <article>
+                <h3>高意向客户</h3>
+                <div class="dashboard-opportunity-list">
+                  <div v-for="row in crmHighIntentRows" :key="'intent-crm-' + row.id" @click="openOpportunity({ crmCustomerId: row.id, sourceCustomerPool: row.poolType || 'private', customer: row.customerName, contact: row.contactName, phone: row.contactPhone, type: row.serviceInterest || '认证', title: row.customerName + '-' + (row.serviceInterest || '业务咨询'), source: row.source || '私域客户', owner: row.ownerName || user?.real_name })"><strong>{{ row.customerName }}</strong><span>{{ row.serviceInterest || '未填意向业务' }} · {{ row.customerLevel }}</span></div>
+                  <div v-if="!crmHighIntentRows.length" class="muted-text">暂无高意向客户</div>
+                </div>
+              </article>
+              <article>
+                <h3>待报价商机</h3>
+                <div class="dashboard-opportunity-list">
+                  <div v-for="row in opportunityQuoteRows" :key="'quote-op-' + row.id" @click="openOpportunity(row)"><strong>{{ row.title }}</strong><span>{{ row.customer }} · {{ row.stage }}</span></div>
+                  <div v-if="!opportunityQuoteRows.length" class="muted-text">暂无待报价商机</div>
+                </div>
+              </article>
+              <article>
+                <h3>合同谈判商机</h3>
+                <div class="dashboard-opportunity-list">
+                  <div v-for="row in opportunityNegotiationRows" :key="'nego-op-' + row.id" @click="openOpportunity(row)"><strong>{{ row.title }}</strong><span>{{ row.customer }} · {{ money(row.amount) }}</span></div>
+                  <div v-if="!opportunityNegotiationRows.length" class="muted-text">暂无合同谈判商机</div>
+                </div>
+              </article>
+              <article>
+                <h3>超期未成交客户</h3>
+                <div class="dashboard-opportunity-list">
+                  <div v-for="row in crmOverdueReleaseRows" :key="'overdue-crm-' + row.id" @click="openReleaseCrmCustomer(row)"><strong>{{ row.customerName }}</strong><span>私域 {{ row.privateHeldDays || 0 }} 天 · 点击释放</span></div>
+                  <div v-if="!crmOverdueReleaseRows.length" class="muted-text">暂无超期客户</div>
+                </div>
+              </article>
+            </div>
+          </section>
+        </section>
+
+        <section v-if="active==='privateCustomers'" class="opportunity-page">
+          <div class="screen-title"><div><h1>私域客户档案管理</h1><p>专注客户资料、归属、意向业务和下次跟进日期维护；行动事项统一进入电销行动工作台</p></div><div><el-button @click="autoReleaseOverdueCustomers">自动释放超期客户</el-button><el-button type="primary" @click="openCrmCustomer('private')">新增客户</el-button></div></div>
+          <div class="toolbar project-toolbar"><el-input v-model="crmCustomerKeyword" placeholder="搜索客户、联系人、电话、意向业务、标签" clearable /><el-button @click="loadCrmCustomers('private')">查询</el-button></div>
+          <el-table class="project-ledger-table" :data="privateCustomers" stripe height="calc(100vh - 290px)">
+            <el-table-column prop="customerName" label="客户名称" min-width="210" fixed="left" show-overflow-tooltip />
+            <el-table-column prop="contactName" label="联系人" width="110" />
+            <el-table-column prop="contactPhone" label="电话" width="140" />
+            <el-table-column prop="serviceInterest" label="意向业务" width="150" />
+            <el-table-column prop="customerLevel" label="等级" width="90" />
+            <el-table-column prop="status" label="状态" width="110" />
+            <el-table-column prop="dealStatus" label="成交" width="90" />
+            <el-table-column prop="privateHeldDays" label="持有天数" width="100" />
+            <el-table-column prop="nextFollowDate" label="下次跟进" width="120" />
+            <el-table-column prop="tags" label="标签" min-width="160" show-overflow-tooltip />
+            <el-table-column label="操作" width="220" fixed="right"><template #default="{row}"><el-button text @click="openCrmCustomer('private', row)">编辑</el-button><el-button text @click="openReleaseCrmCustomer(row)">释放公海</el-button><el-button text @click="openOpportunity({ crmCustomerId: row.id, sourceCustomerPool: row.poolType || 'private', customer: row.customerName, contact: row.contactName, phone: row.contactPhone, type: row.serviceInterest || '认证', title: row.customerName + '-' + (row.serviceInterest || '业务咨询'), source: row.source || '私域客户', owner: row.ownerName || user?.real_name })">转商机</el-button></template></el-table-column>
+          </el-table>
+        </section>
+
+        <section v-if="active==='publicCustomers'" class="opportunity-page">
+          <div class="screen-title"><div><h1>公海客户池</h1><p>未分配、释放或待开发客户，领取后进入个人私域客户档案；保留来源私域人用于成交业绩结算</p></div><div><el-button @click="openCrmImport">导入客户</el-button><el-button type="primary" @click="openCrmCustomer('public')">新增公海客户</el-button></div></div>
+          <div class="toolbar project-toolbar"><el-input v-model="crmCustomerKeyword" placeholder="搜索客户、联系人、电话、意向业务、标签" clearable /><el-button @click="loadCrmCustomers('public')">查询</el-button></div>
+          <el-table class="project-ledger-table" :data="publicCustomers" stripe height="calc(100vh - 290px)">
+            <el-table-column prop="customerName" label="客户名称" min-width="210" fixed="left" show-overflow-tooltip />
+            <el-table-column prop="contactName" label="联系人" width="110" />
+            <el-table-column prop="contactPhone" label="电话" width="140" />
+            <el-table-column prop="region" label="地区" width="120" />
+            <el-table-column prop="industry" label="行业" width="130" />
+            <el-table-column prop="serviceInterest" label="意向业务" width="150" />
+            <el-table-column prop="source" label="来源" width="120" />
+            <el-table-column prop="publicSourceOwnerName" label="来源私域人" width="120" />
+            <el-table-column prop="publicSourceAt" label="转入公海" width="150" />
+            <el-table-column prop="releaseReason" label="释放原因" min-width="180" show-overflow-tooltip />
+            <el-table-column prop="tags" label="标签" min-width="160" show-overflow-tooltip />
+            <el-table-column label="操作" width="160" fixed="right"><template #default="{row}"><el-button text @click="openCrmCustomer('public', row)">编辑</el-button><el-button text type="primary" @click="claimCrmCustomer(row)">领取</el-button></template></el-table-column>
+          </el-table>
+        </section>
+
+        <section v-if="active==='opportunities'" class="opportunity-page">
+          <div class="screen-title"><div><h1>商机管理</h1><p>从线索、需求、报价到合同谈判的全流程商机池，赢单后衔接项目台账</p></div><el-button type="primary" @click="openOpportunity()">新增商机</el-button></div>
+          <div class="metric-grid opportunity-metrics">
+            <div class="metric"><label>商机总数</label><b>{{ opportunityStats.total }}</b></div>
+            <div class="metric"><label>跟进中</label><b>{{ opportunityStats.active }}</b></div>
+            <div class="metric"><label>预计金额</label><b>{{ money(opportunityStats.amount) }}</b></div>
+            <div class="metric warn"><label>加权预测</label><b>{{ money(opportunityStats.weighted) }}</b></div>
+            <div class="metric"><label>本月赢单</label><b>{{ opportunityStats.win }}</b></div>
+          </div>
+          <section class="panel opportunity-flow-panel">
+            <div class="panel-title-row"><h2>商机流程</h2><span class="muted-text">线索、需求确认、方案报价、合同谈判、赢单归档</span></div>
+            <div class="opportunity-flow">
+              <article><strong>1. 线索进入</strong><span>记录客户、联系人、来源和初步需求</span></article>
+              <article><strong>2. 方案报价</strong><span>沉淀报价单、沟通记录、会议纪要等附件</span></article>
+              <article><strong>3. 赢单归档</strong><span>归档后可转入项目台账，继续交付跟踪</span></article>
+            </div>
+          </section>
+          <section class="panel opportunity-funnel">
+            <div class="panel-title-row"><h2>阶段漏斗</h2><span class="muted-text">点击阶段可快速筛选</span></div>
+            <div class="report-chart-grid">
+              <article v-for="item in opportunityFunnel" :key="item.stage" :class="{active: opportunityStageFilter===item.stage}" @click="opportunityStageFilter=item.stage">
+                <h3>{{ item.stage }}</h3>
+                <div class="report-bar-row"><span>数量</span><i><em :style="{width: barWidth(item.count, opportunityFunnel, 'count')}"></em></i><b>{{ item.count }}</b></div>
+                <small>预计金额 {{ money(item.amount) }}</small>
+              </article>
+            </div>
+          </section>
+          <div class="toolbar">
+            <el-input v-model="opportunityKeyword" placeholder="搜索商机编号、客户、联系人、业务类型、负责人" clearable />
+            <el-select v-model="opportunityStageFilter" class="period-inline-select"><el-option label="全部阶段" value="全部" /><el-option v-for="stage in opportunityStages" :key="stage" :label="stage" :value="stage" /></el-select>
+            <el-radio-group v-model="opportunityView">
+              <el-radio-button label="active">跟进中</el-radio-button>
+              <el-radio-button label="archived">已归档</el-radio-button>
+              <el-radio-button label="all">全部</el-radio-button>
+            </el-radio-group>
+            <el-button @click="opportunityStageFilter='全部'; opportunityKeyword=''">重置</el-button>
+          </div>
+          <section class="panel opportunity-follow-panel">
+            <div class="panel-title-row"><h2>近期跟进</h2><span class="muted-text">按下次跟进日期与阶段推进</span></div>
+            <div class="opportunity-follow-list">
+              <article v-for="row in filteredOpportunities.slice(0, 5)" :key="'follow-' + row.code">
+                <div><strong>{{ row.title }}</strong><span>{{ row.customer }} · {{ row.nextAction || '未填写下一步动作' }}</span></div><el-tag>{{ row.nextDate || '待定' }}</el-tag>
+              </article>
+            </div>
+          </section>
+          <section class="panel">
+            <el-table :data="filteredOpportunities" stripe>
+              <el-table-column prop="code" label="商机编号" width="140" />
+              <el-table-column prop="customer" label="客户名称" min-width="170" show-overflow-tooltip />
+              <el-table-column prop="title" label="商机名称" min-width="220" show-overflow-tooltip />
+              <el-table-column prop="type" label="业务类型" width="100" />
+              <el-table-column prop="stage" label="阶段" width="120"><template #default="{row}"><el-tag>{{ row.stage }}</el-tag></template></el-table-column>
+              <el-table-column prop="amount" label="预计金额" width="120" align="right"><template #default="{row}">{{ money(row.amount) }}</template></el-table-column>
+              <el-table-column prop="probability" label="赢率" width="90"><template #default="{row}">{{ row.probability }}%</template></el-table-column>
+              <el-table-column prop="owner" label="负责人" width="100" />
+              <el-table-column prop="nextDate" label="下次跟进" width="120" />
+              <el-table-column label="操作" width="390" fixed="right"><template #default="{row}"><el-button text @click="openOpportunity(row)">编辑</el-button><el-button text @click="downloadOpportunityAttachments(row)">附件下载</el-button><el-button v-if="!row.convertedContractId" text @click="convertOpportunityToContract(row)">转合同</el-button><el-button v-if="!row.archived" text @click="convertOpportunity(row)">归档并转项目</el-button><el-button v-else text @click="projectType=row.type; active='projects'">查看项目</el-button><el-button text type="danger" @click="deleteOpportunity(row)">删除</el-button></template></el-table-column>
+            </el-table>
+          </section>
+        </section>
+
         <section v-if="active==='contracts'" class="mobile-single-page contracts-page">
           <div class="screen-title mobile-only mobile-root-heading">
             <div><h1>合同回款</h1><p>重点合同、回款状态与即将到期事项</p></div>
@@ -2288,44 +3832,132 @@ const App = {
           </el-table>
         </section>
 
-        <section v-if="active==='reports'" class="report-management">
-          <div class="screen-title"><div><h1>周报/月报管理</h1><p>选择周期后自动汇总运营数据，AI生成初稿，人工补充后提交留存</p></div><el-button type="primary" @click="generateAiReportDraft">AI生成{{ reportMode }}初稿</el-button></div>
-          <section class="panel report-generator-panel">
-            <div class="report-generator-form">
-              <label>报告类型</label>
-              <div class="segmented"><button :class="{active:reportMode==='周报'}" @click="reportMode='周报'">周报</button><button :class="{active:reportMode==='月报'}" @click="reportMode='月报'">月报</button></div>
-              <label>数据范围</label>
-              <el-select v-model="reportScope"><el-option label="全部项目" value="全部项目" /><el-option label="仅回款风险项目" value="仅回款风险项目" /><el-option label="仅交付临期项目" value="仅交付临期项目" /></el-select>
-              <label>生成内容</label>
-              <div class="report-include-tags"><span>项目进展</span><span>合同金额</span><span>采购额</span><span>回款风险</span><span>待办事项</span><span>专题进展</span></div>
+        <section v-if="active==='operationTracking'" class="report-management operation-tracking-page">
+          <div class="screen-title">
+            <div>
+              <h1>运营事务跟踪</h1>
+              <p>围绕运营周报/月报、工作日报、工作周报、公司下周计划和报告归档进行统一跟踪</p>
             </div>
-          </section>
-          <div class="report-feature-grid">
-            <article><el-icon><DataAnalysis /></el-icon><strong>数据自动带入</strong><span>项目总数、销售总额、采购额、净销售额、回款、未回款、逾期待办自动填入。</span></article>
-            <article><el-icon><EditPen /></el-icon><strong>栏目化补充</strong><span>内置本期完成、重点进展、风险问题、下期计划、需协调事项五个编辑区。</span></article>
-            <article><el-icon><Collection /></el-icon><strong>提交与复用</strong><span>保存草稿、提交、查看、编辑、导出；提交后无需审批，可继续维护内容。</span></article>
-          </div>
-          <div class="report-workflow">
-            <span>选择周期</span><i></i><span>AI汇总数据</span><i></i><span>人工补充</span><i></i><span>预览导出</span><i></i><span>提交留存</span>
-          </div>
-          <section v-if="aiReportDraftVisible" class="panel report-draft-panel">
-            <div class="panel-title-row"><div><h2>{{ reportMode }}AI初稿</h2><span class="muted-text">{{ dashboardPeriodText }} · {{ reportScope }} · 无审批，提交后仍可查看和编辑</span></div><div><el-button @click="saveReportDraft">保存草稿</el-button><el-button @click="previewCurrentReport">预览</el-button><el-button type="success" @click="submitReport">提交</el-button><el-button type="primary">导出Word</el-button></div></div>
-            <div class="draft-section-grid">
-              <article v-for="section in reportDraftSections" :key="section.title">
-                <header><strong>{{ section.title }}</strong><button type="button">单段重生成</button></header>
-                <p contenteditable="true">{{ section.content }}</p>
-              </article>
+            <div class="report-title-actions">
+              <el-button @click="exportGeneratedReport('word')">导出 Word</el-button>
+              <el-button @click="exportGeneratedReport('pdf')">导出 PDF</el-button>
             </div>
+          </div>
+          <div class="report-tabs page-tabs">
+            <button :class="{active:reportCenterTab==='operation'}" @click="reportCenterTab='operation'">运营周报/月报</button>
+            <button :class="{active:reportCenterTab==='work'}" @click="reportCenterTab='work'">工作周报</button>
+            <button :class="{active:reportCenterTab==='plan'}" @click="reportCenterTab='plan'">下周计划</button>
+          </div>
+
+          <section v-if="reportCenterTab==='operation'" class="report-module">
+            <section class="panel report-generator-panel">
+              <div class="report-module-head">
+                <div>
+                  <h2>运营周报/月报</h2>
+                  <p>仅运营主管和系统管理员可生成，数据来源为项目台账、运营大屏、专题跟踪、合同管理。</p>
+                </div>
+                <div class="report-action-row">
+                  <div class="segmented"><button :class="{active:operationReportKind==='weekly'}" @click="operationReportKind='weekly'">周报</button><button :class="{active:operationReportKind==='monthly'}" @click="operationReportKind='monthly'">月报</button></div>
+                  <el-button type="primary" :disabled="!canManageOperationReports" @click="generateOperationReport">AI生成运营报告</el-button>
+                </div>
+              </div>
+              <div v-if="!canManageOperationReports" class="report-permission-note">当前账号仅可查看，运营报告生成权限限定为运营主管和系统管理员。</div>
+              <div class="report-stat-grid">
+                <article v-for="item in operationStats" :key="item.label" :class="item.tone">
+                  <label>{{ item.label }}</label>
+                  <b>{{ item.value }}</b>
+                  <span>{{ item.hint }}</span>
+                </article>
+              </div>
+              <div class="report-source-grid">
+                <article v-for="item in reportDataSources" :key="item.module">
+                  <strong>{{ item.module }}</strong>
+                  <span>{{ item.content }}</span>
+                  <el-tag size="small" type="success">{{ item.status }}</el-tag>
+                </article>
+              </div>
+            </section>
+            <section class="panel report-chart-panel">
+              <div class="panel-title-row"><h2>图表统计</h2><span class="muted-text">所有数字均来自当前系统数据，空数据不虚构</span></div>
+              <div class="report-chart-grid">
+                <article>
+                  <h3>运营商专利跟进</h3>
+                  <div v-for="row in operatorPatentCarrierRows" :key="row.name" class="report-bar-row"><span>{{ row.name }}</span><i><em :style="{width: barWidth(row.count, operatorPatentCarrierRows, 'count')}"></em></i><b>{{ row.count }}</b></div>
+                </article>
+              </div>
+            </section>
+            <section v-if="aiReportDraftVisible" class="panel report-draft-panel">
+              <div class="panel-title-row"><div><h2>{{ operationReportTitle }}</h2><span class="muted-text">AI基于业务模块关键数据生成，可人工编辑后保存和导出</span></div><div><el-button @click="saveGeneratedReport('草稿')">保存草稿</el-button><el-button @click="previewGeneratedReport">预览</el-button><el-button type="success" @click="saveGeneratedReport('已提交')">提交</el-button></div></div>
+              <div class="draft-section-grid"><article v-for="section in operationReportSections" :key="section.title"><header><strong>{{ section.title }}</strong></header><p contenteditable="true">{{ section.content }}</p></article></div>
+            </section>
           </section>
+
+          <section v-if="reportCenterTab==='work'" class="report-module">
+            <section class="panel report-generator-panel">
+              <div class="report-module-head">
+                <div><h2>工作周报</h2><p>{{ workWeekLabel }}，按周一至周日记录每日工作，AI仅根据日报表格生成图文工作周报。</p></div>
+                <div class="report-action-row work-week-actions">
+                  <el-button @click="changeWorkWeek(-1)">上一周</el-button>
+                  <el-button @click="resetWorkWeek">本周</el-button>
+                  <el-button @click="changeWorkWeek(1)">下一周</el-button>
+                  <el-button @click="saveWorkDailyRows">保存日报</el-button>
+                  <el-button type="primary" @click="generateWorkReport">AI生成工作周报</el-button>
+                </div>
+              </div>
+              <div class="daily-work-grid">
+                <article v-for="day in weekDays" :key="day" :class="{ 'is-today': workDayMetas[day].isToday }">
+                  <header>
+                    <div class="daily-work-title" :class="{ 'is-today': workDayMetas[day].isToday }">
+                      <strong>{{ workDayMetas[day].title }}</strong>
+                      <em v-if="workDayMetas[day].isToday">今天</em>
+                      <span>{{ workDayMetas[day].city }} · {{ workDayMetas[day].weather }}<template v-if="workDayMetas[day].temperature"> · {{ workDayMetas[day].temperature }}</template></span>
+                    </div>
+                    <el-button text @click="addWorkDailyRow(day)">新增一行</el-button>
+                  </header>
+                  <el-table :data="workDailyRows[day]" size="small" border>
+                    <el-table-column prop="no" label="序号" width="60" />
+                    <el-table-column label="项目" min-width="130"><template #default="{row}"><el-input v-model="row.project" /></template></el-table-column>
+                    <el-table-column label="完成内容" min-width="220"><template #default="{row}"><el-input v-model="row.content" /></template></el-table-column>
+                    <el-table-column label="计划完成时间" width="150"><template #default="{row}"><el-date-picker v-model="row.due" value-format="YYYY-MM-DD" /></template></el-table-column>
+                    <el-table-column label="操作" width="70"><template #default="scope"><el-button text type="danger" @click="removeWorkDailyRow(day, scope.$index)">删除</el-button></template></el-table-column>
+                  </el-table>
+                </article>
+              </div>
+            </section>
+            <section v-if="workReportVisible" class="panel report-draft-panel">
+              <div class="panel-title-row"><div><h2>{{ activeGeneratedTitle() }}</h2><span class="muted-text">由每日工作日报汇总生成</span></div><div><el-button @click="saveGeneratedReport('草稿')">保存草稿</el-button><el-button @click="previewGeneratedReport">预览</el-button><el-button type="success" @click="saveGeneratedReport('已提交')">提交</el-button></div></div>
+              <div class="draft-section-grid"><article v-for="section in workReportSections" :key="section.title"><header><strong>{{ section.title }}</strong></header><p contenteditable="true">{{ section.content }}</p></article></div>
+            </section>
+          </section>
+
+          <section v-if="reportCenterTab==='plan'" class="report-module">
+            <section class="panel report-generator-panel">
+              <div class="report-module-head"><div><h2>公司下周计划</h2><p>公司级统一计划，由运营主管或系统管理员维护，AI根据计划表生成图文计划报告。</p></div><div class="report-action-row"><el-button @click="addNextWeekPlanRow">新增一行</el-button><el-button :disabled="!canManageOperationReports" @click="saveNextWeekPlanRows">保存计划</el-button><el-button type="primary" :disabled="!canManageOperationReports" @click="generateNextWeekPlan">AI生成下周计划</el-button></div></div>
+              <el-table :data="nextWeekPlanRows" border>
+                <el-table-column prop="no" label="序号" width="70" />
+                <el-table-column label="项目" min-width="150"><template #default="{row}"><el-input v-model="row.project" :disabled="!canManageOperationReports" /></template></el-table-column>
+                <el-table-column label="计划任务" min-width="230"><template #default="{row}"><el-input v-model="row.task" :disabled="!canManageOperationReports" /></template></el-table-column>
+                <el-table-column label="预期结束时间" width="160"><template #default="{row}"><el-date-picker v-model="row.due" value-format="YYYY-MM-DD" :disabled="!canManageOperationReports" /></template></el-table-column>
+                <el-table-column label="项目描述" min-width="260"><template #default="{row}"><el-input v-model="row.description" :disabled="!canManageOperationReports" /></template></el-table-column>
+                <el-table-column label="操作" width="80"><template #default="scope"><el-button text type="danger" :disabled="!canManageOperationReports" @click="removeNextWeekPlanRow(scope.$index)">删除</el-button></template></el-table-column>
+              </el-table>
+            </section>
+            <section v-if="nextWeekPlanVisible" class="panel report-draft-panel">
+              <div class="panel-title-row"><div><h2>{{ activeGeneratedTitle() }}</h2><span class="muted-text">由公司计划表汇总生成</span></div><div><el-button @click="saveGeneratedReport('草稿')">保存草稿</el-button><el-button @click="previewGeneratedReport">预览</el-button><el-button type="success" @click="saveGeneratedReport('已提交')">提交</el-button></div></div>
+              <div class="draft-section-grid"><article v-for="section in nextWeekPlanSections" :key="section.title"><header><strong>{{ section.title }}</strong></header><p contenteditable="true">{{ section.content }}</p></article></div>
+            </section>
+          </section>
+
           <section class="panel">
-            <div class="report-tabs page-tabs"><button :class="{active:reportMode==='周报'}" @click="reportMode='周报'">周报</button><button :class="{active:reportMode==='月报'}" @click="reportMode='月报'">月报</button></div>
-            <el-table :data="filteredReports" stripe>
+            <div class="panel-title-row"><h2>报告留存</h2><span class="muted-text">仅展示新报告中心保存后的记录，旧周报/月报业务入口已废弃</span></div>
+            <el-table :data="reportArchiveRows" stripe>
               <el-table-column prop="title" label="报告名称" min-width="260" />
+              <el-table-column prop="type" label="报告类型" width="120" />
               <el-table-column prop="period" label="统计周期" width="180" />
               <el-table-column prop="owner" label="提交人" width="110" />
               <el-table-column prop="updated" label="更新时间" width="180" />
               <el-table-column prop="status" label="状态" width="110"><template #default="{row}"><el-tag :type="row.status==='已提交' ? 'success' : row.status==='草稿' ? 'warning' : 'info'">{{ row.status }}</el-tag></template></el-table-column>
-              <el-table-column label="操作" width="220"><template #default="{row}"><el-button text @click="viewReport(row)">查看</el-button><el-button text @click="editReport(row)">编辑</el-button><el-button v-if="isSystemAdmin" text type="danger" @click="deleteReport(row)">删除</el-button></template></el-table-column>
+            <el-table-column label="操作" width="280"><template #default="{row}"><el-button text @click="viewReport(row)">查看</el-button><el-button text @click="editReport(row)">编辑</el-button><el-button text @click="exportSavedReport(row)">导出Word</el-button><el-button v-if="isSystemAdmin" text type="danger" @click="deleteReport(row)">删除</el-button></template></el-table-column>
             </el-table>
           </section>
         </section>
@@ -2410,6 +4042,23 @@ const App = {
           </el-table>
         </section>
 
+        <section v-if="active==='systemLoginLogs'">
+          <div class="screen-title"><div><h1>登录日志</h1><p>记录账号登录时间、IP、位置、设备和状态</p></div></div>
+          <div class="toolbar"><el-input v-model="keyword" placeholder="搜索账号、姓名或IP" clearable @keyup.enter="loadSystemLoginLogs" /><el-button @click="loadSystemLoginLogs">搜索</el-button></div>
+          <el-table :data="systemLoginLogs" stripe>
+            <el-table-column prop="username" label="账号" width="130" />
+            <el-table-column prop="real_name" label="姓名" width="120" />
+            <el-table-column prop="role_code" label="角色" width="110" />
+            <el-table-column prop="login_ip" label="登录IP" width="150" />
+            <el-table-column prop="login_location" label="登录位置" min-width="180" show-overflow-tooltip />
+            <el-table-column prop="device_type" label="设备" width="100" />
+            <el-table-column prop="browser" label="浏览器" width="140" />
+            <el-table-column prop="login_status" label="状态" width="100"><template #default="{row}"><el-tag :type="row.login_status==='成功' ? 'success' : 'danger'">{{ row.login_status }}</el-tag></template></el-table-column>
+            <el-table-column prop="fail_reason" label="失败原因" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="login_time" label="登录时间" width="180" />
+          </el-table>
+        </section>
+
         <section v-if="active==='costs'">
           <div class="toolbar"><el-button type="primary" @click="costDialog=true">新增费用</el-button></div>
           <el-table :data="costs" stripe>
@@ -2422,32 +4071,67 @@ const App = {
           </el-table>
         </section>
         <section v-if="active==='mobileTasks'" class="mobile-work-page">
-          <div class="screen-title"><div><h1>智能待办中心</h1><p>自动采集项目台账、合同、回款、材料和周期填报风险</p></div><el-button type="primary" @click="taskDialog=true">新建</el-button></div>
+          <div class="screen-title"><div><h1>智能待办</h1><p>自动采集项目台账、合同、回款、材料和周期填报风险</p></div><el-button type="primary" @click="taskDialog=true">新建</el-button></div>
           <section class="task-center desktop-only">
             <div class="task-kpi-row">
-              <article v-for="item in intelligentTodoStats" :key="'page-' + item.name" :class="item.level"><strong>{{ item.count }}</strong><span>{{ item.name }}</span></article>
+              <article v-for="item in activeIntelligentTodoStats" :key="'page-' + item.name" :class="item.level"><strong>{{ item.count }}</strong><span>{{ item.name }}</span></article>
             </div>
             <section class="panel task-ai-summary">
               <div><strong>AI分析摘要</strong><span>本周期新增7项待办，其中回款异常2项、交付临期3项。建议优先处理年审逾期、已交付未回款和补正材料临期事项。</span></div>
               <div class="task-filter-bar"><button class="active">全部</button><button>逾期</button><button>回款异常</button><button>资料缺失</button><button>周期填报</button></div>
             </section>
+            <div class="panel-title-row task-section-title"><h2>待处理事项</h2><span class="muted-text">待处理事项会同步展示在运营大屏</span></div>
             <section class="task-board">
-              <article v-for="row in intelligentTodos" :key="'page-task-' + row.title" class="task-card">
+              <article v-for="row in activeIntelligentTodos" :key="'page-task-' + row.title" class="task-card">
                 <header><div><strong>{{ row.title }}</strong><span>{{ row.project }}</span></div><el-tag size="small" :type="row.priority==='高' ? 'danger' : 'warning'">{{ row.priority }}</el-tag></header>
                 <div class="task-meta"><span>{{ row.source }}</span><span>{{ row.due }}</span><span>负责人：系统识别</span></div>
                 <p><b>原因：</b>{{ row.reason }}</p>
                 <p><b>建议：</b>{{ row.action }}</p>
-                <footer><el-button @click="openTaskLedger(row)">查看台账</el-button><el-button @click="openTaskAiReply(row)">AI建议回复</el-button><el-button type="primary" @click="openTaskHandle(row)">处理并回填</el-button></footer>
+                <footer><el-button @click="openTaskLedger(row)">查看台账</el-button><el-button @click="openTaskAiReply(row)">AI建议回复</el-button><el-button type="primary" @click="openTaskHandle(row)">处理过程</el-button><el-button @click="archiveTodo(row)">归档</el-button></footer>
               </article>
+              <div v-if="!activeIntelligentTodos.length" class="empty-state">暂无待处理事项</div>
+            </section>
+            <div class="panel-title-row task-section-title"><h2>已处理待归档</h2><span class="muted-text">确认无需继续展示后可归档</span></div>
+            <section class="task-board handled-task-board">
+              <article v-for="row in handledIntelligentTodos" :key="'handled-task-' + row.title" class="task-card handled">
+                <header><div><strong>{{ row.title }}</strong><span>{{ row.project }}</span></div><el-tag size="small" type="success">已处理</el-tag></header>
+                <div class="task-meta"><span>{{ row.source }}</span><span>{{ row.due }}</span></div>
+                <div v-if="todoProcessRows(row).length" class="task-process-log"><strong>最近处理</strong><span>{{ todoProcessRows(row)[0].handledAt }} · {{ todoProcessRows(row)[0].result }}</span><p>{{ todoProcessRows(row)[0].remark }}</p></div>
+                <p><b>建议：</b>{{ row.action }}</p>
+                <footer><el-button @click="openTaskHandle(row)">处理过程</el-button><el-button type="primary" @click="archiveTodo(row)">归档</el-button><el-button @click="restoreTodo(row)">恢复待处理</el-button></footer>
+              </article>
+              <div v-if="!handledIntelligentTodos.length" class="empty-state">暂无已处理待归档事项</div>
+            </section>
+            <div class="panel-title-row task-section-title archive-title"><h2>已归档事项</h2><span class="muted-text">已归档事项不再在运营大屏展示</span></div>
+            <section class="task-board archived-task-board">
+              <article v-for="row in archivedIntelligentTodos" :key="'archived-task-' + row.title" class="task-card archived">
+                <header><div><strong>{{ row.title }}</strong><span>{{ row.project }}</span></div><el-tag size="small" type="info">已归档</el-tag></header>
+                <div class="task-meta"><span>{{ row.source }}</span><span>{{ row.due }}</span></div>
+                <div v-if="todoProcessRows(row).length" class="task-process-log"><strong>归档前处理</strong><span>{{ todoProcessRows(row)[0].handledAt }} · {{ todoProcessRows(row)[0].result }}</span><p>{{ todoProcessRows(row)[0].remark }}</p></div>
+                <p><b>原因：</b>{{ row.reason }}</p>
+                <footer><el-button @click="restoreTodo(row)">恢复待处理</el-button></footer>
+              </article>
+              <div v-if="!archivedIntelligentTodos.length" class="empty-state">暂无已归档事项</div>
             </section>
           </section>
           <div class="mobile-card-list mobile-only">
             <article v-for="row in mobileTasks" :key="'task-' + row.id">
               <header><strong>{{ row.task_name }}</strong><el-tag size="small" :type="row.priority==='高' ? 'danger' : 'warning'">{{ row.priority }}</el-tag></header>
               <p>{{ row.project_name || '通用事项' }} · {{ row.assignee_name || '未指定处理人' }}</p>
-              <div class="mobile-task-foot"><span>截止 {{ row.due_date || '未设置' }}</span><el-button text type="primary" @click.stop="finishTask(row)">完成</el-button></div>
+              <div class="mobile-task-foot"><span>截止 {{ row.due_date || '未设置' }}</span><el-button text type="primary" @click.stop="openTaskHandle(row)">处理过程</el-button><el-button text @click.stop="archiveTodo(row)">归档</el-button></div>
             </article>
             <div v-if="!mobileTasks.length" class="mobile-empty">暂无待处理任务</div>
+            <article v-for="row in handledMobileTasks" :key="'handled-mobile-' + row.id">
+              <header><strong>{{ row.task_name }}</strong><el-tag size="small" type="success">已处理</el-tag></header>
+              <p>{{ row.project_name || '通用事项' }} · {{ row.assignee_name || '未指定处理人' }}</p>
+              <div class="mobile-task-foot"><span>待归档</span><el-button text @click.stop="openTaskHandle(row)">处理过程</el-button><el-button text type="primary" @click.stop="archiveTodo(row)">归档</el-button><el-button text @click.stop="restoreTodo(row)">恢复</el-button></div>
+            </article>
+            <div class="mobile-archive-title">已归档事项</div>
+            <article v-for="row in archivedMobileTasks" :key="'archive-mobile-' + row.id" class="archived">
+              <header><strong>{{ row.task_name }}</strong><el-tag size="small" type="info">已归档</el-tag></header>
+              <p>{{ row.project_name || '通用事项' }} · {{ row.assignee_name || '未指定处理人' }}</p>
+              <div class="mobile-task-foot"><span>不再展示在运营大屏</span><el-button text @click.stop="restoreTodo(row)">恢复</el-button></div>
+            </article>
           </div>
         </section>
         <section v-if="active==='mobileAi' && canUseAi" class="mobile-ai-page">
@@ -2559,10 +4243,10 @@ const App = {
     </div>
     <template #footer><el-button @click="reportViewDialog=false">关闭</el-button><el-button type="primary" @click="reportViewDialog=false; editReport(selectedReport)">编辑</el-button></template>
   </el-dialog>
-  <el-dialog v-model="reportEditDialog" title="编辑周报/月报" width="820px">
+  <el-dialog v-model="reportEditDialog" title="编辑报告" width="820px">
     <el-form :model="reportEditForm" label-width="92px" class="report-edit-form">
       <el-form-item label="报告名称"><el-input v-model="reportEditForm.title" /></el-form-item>
-      <el-form-item label="报告类型"><el-select v-model="reportEditForm.type"><el-option label="周报" value="周报"/><el-option label="月报" value="月报"/></el-select></el-form-item>
+      <el-form-item label="报告类型"><el-select v-model="reportEditForm.type" disabled><el-option label="运营周报" value="运营周报"/><el-option label="运营月报" value="运营月报"/><el-option label="工作周报" value="工作周报"/><el-option label="下周计划" value="下周计划"/></el-select></el-form-item>
       <el-form-item label="统计周期"><el-input v-model="reportEditForm.period" /></el-form-item>
       <el-form-item label="提交人"><el-input v-model="reportEditForm.owner" /></el-form-item>
       <el-form-item label="状态"><el-select v-model="reportEditForm.status"><el-option label="草稿" value="草稿"/><el-option label="待完善" value="待完善"/><el-option label="已提交" value="已提交"/></el-select></el-form-item>
@@ -2597,6 +4281,144 @@ const App = {
     </div>
     <template #footer><el-button @click="knowledgePreviewDialog=false">关闭</el-button><el-button type="primary" @click="downloadKnowledge(selectedKnowledgeFile)">下载</el-button></template>
   </el-dialog>
+  <el-dialog v-model="announcementDialog" title="运营事务通知" width="760px">
+    <el-form :model="announcementForm" label-width="90px" class="project-form">
+      <el-form-item label="通知标题" class="full"><el-input v-model="announcementForm.title" placeholder="请输入通知标题" :disabled="!canManageAnnouncements" /></el-form-item>
+      <el-form-item label="发布范围"><el-input v-model="announcementForm.scope" placeholder="例如：全员、认证组、商务组" :disabled="!canManageAnnouncements" /></el-form-item>
+      <el-form-item label="发布人"><el-input v-model="announcementForm.publisher" :disabled="!canManageAnnouncements" /></el-form-item>
+      <el-form-item label="发布日期"><el-date-picker v-model="announcementForm.publishDate" value-format="YYYY-MM-DD" :disabled="!canManageAnnouncements" /></el-form-item>
+      <el-form-item label="有效期至"><el-date-picker v-model="announcementForm.expireDate" value-format="YYYY-MM-DD" :disabled="!canManageAnnouncements" /></el-form-item>
+      <el-form-item label="状态"><el-select v-model="announcementForm.status" :disabled="!canManageAnnouncements"><el-option label="草稿" value="草稿" /><el-option label="已发布" value="已发布" /></el-select></el-form-item>
+      <el-form-item label="置顶"><el-switch v-model="announcementForm.pinned" :disabled="!canManageAnnouncements" /></el-form-item>
+      <el-form-item label="通知内容" class="full"><el-input v-model="announcementForm.summary" type="textarea" :rows="5" placeholder="填写运营事务通知正文或摘要，运营大屏展示摘要信息" :disabled="!canManageAnnouncements" /></el-form-item>
+    </el-form>
+    <template #footer><el-button @click="announcementDialog=false">{{ canManageAnnouncements ? '取消' : '关闭' }}</el-button><el-button v-if="canManageAnnouncements" type="primary" @click="saveAnnouncement">{{ announcementForm.status === '已发布' ? '发布通知' : '保存草稿' }}</el-button></template>
+  </el-dialog>
+
+  <el-dialog v-model="crmCustomerDialog" :title="crmCustomerPool==='public' ? '公海客户' : '私域客户'" width="860px">
+    <el-form :model="crmCustomerForm" label-width="104px" class="project-form">
+      <el-form-item label="客户名称"><el-input v-model="crmCustomerForm.customerName" /></el-form-item>
+      <el-form-item label="信用代码"><el-input v-model="crmCustomerForm.creditCode" /></el-form-item>
+      <el-form-item label="联系人"><el-input v-model="crmCustomerForm.contactName" /></el-form-item>
+      <el-form-item label="联系电话"><el-input v-model="crmCustomerForm.contactPhone" /></el-form-item>
+      <el-form-item label="微信"><el-input v-model="crmCustomerForm.wechat" /></el-form-item>
+      <el-form-item label="地区"><el-input v-model="crmCustomerForm.region" /></el-form-item>
+      <el-form-item label="行业"><el-input v-model="crmCustomerForm.industry" /></el-form-item>
+      <el-form-item label="来源"><el-input v-model="crmCustomerForm.source" /></el-form-item>
+      <el-form-item label="意向业务"><el-select v-model="crmCustomerForm.serviceInterest"><el-option label="认证" value="认证" /><el-option label="软著" value="软著" /><el-option label="专利" value="专利" /><el-option label="论文" value="论文" /><el-option label="商标" value="商标" /><el-option label="组合服务" value="组合服务" /></el-select></el-form-item>
+      <el-form-item label="客户等级"><el-select v-model="crmCustomerForm.customerLevel"><el-option label="A" value="A" /><el-option label="B" value="B" /><el-option label="C" value="C" /><el-option label="高意向" value="高意向" /><el-option label="重点" value="重点" /></el-select></el-form-item>
+      <el-form-item label="客户状态"><el-select v-model="crmCustomerForm.status"><el-option label="新客户" value="新客户" /><el-option label="已接通" value="已接通" /><el-option label="有需求" value="有需求" /><el-option label="已报价" value="已报价" /><el-option label="待回访" value="待回访" /><el-option label="无效" value="无效" /></el-select></el-form-item>
+      <el-form-item label="成交状态"><el-select v-model="crmCustomerForm.dealStatus"><el-option label="未成交" value="未成交" /><el-option label="已成交" value="已成交" /></el-select></el-form-item>
+      <el-form-item label="下次跟进"><el-date-picker v-model="crmCustomerForm.nextFollowDate" value-format="YYYY-MM-DD" /></el-form-item>
+      <el-form-item label="保护截止"><el-date-picker v-model="crmCustomerForm.protectedUntil" value-format="YYYY-MM-DD" clearable /></el-form-item>
+      <el-form-item label="保护原因"><el-input v-model="crmCustomerForm.protectedReason" /></el-form-item>
+      <el-form-item label="客户标签" class="full"><el-input v-model="crmCustomerForm.tags" placeholder="例如：ISO27001、高企、软著、发明专利、高意向" /></el-form-item>
+      <el-form-item label="备注" class="full"><el-input v-model="crmCustomerForm.remark" type="textarea" :rows="4" /></el-form-item>
+    </el-form>
+    <template #footer><el-button @click="crmCustomerDialog=false">取消</el-button><el-button type="primary" @click="saveCrmCustomer">保存到数据库</el-button></template>
+  </el-dialog>
+
+  <el-dialog v-model="crmImportDialog" title="导入公海客户" width="1180px" top="5vh">
+    <div class="crm-import-toolbar">
+      <el-button @click="downloadCrmImportTemplate">下载导入模板</el-button>
+      <el-upload :http-request="previewCrmImport" accept=".xlsx,.xls" :show-file-list="false" :disabled="crmImportLoading">
+        <el-button type="primary" :loading="crmImportLoading">选择Excel并校验</el-button>
+      </el-upload>
+      <span class="muted-text">上传后先写入数据库导入批次，确认同步后进入公海客户池。</span>
+    </div>
+
+    <div v-if="crmImportBatch" class="crm-import-result">
+      <div class="metric-grid crm-import-metrics">
+        <div class="metric"><label>总行数</label><b>{{ crmImportBatch.totalCount || 0 }}</b></div>
+        <div class="metric"><label>可新增</label><b>{{ crmImportBatch.validCount || 0 }}</b></div>
+        <div class="metric warn"><label>公海重复</label><b>{{ crmImportBatch.duplicateCount || 0 }}</b></div>
+        <div class="metric danger"><label>错误/私域冲突</label><b>{{ crmImportBatch.errorCount || 0 }}</b></div>
+      </div>
+      <div class="toolbar project-toolbar crm-import-confirm">
+        <strong>{{ crmImportBatch.fileName }} · {{ crmImportBatch.batchNo }}</strong>
+        <div v-if="crmImportBatch.status==='PREVIEW'">
+          <el-select v-model="crmImportStrategy" style="width:190px">
+            <el-option label="跳过公海重复客户" value="SKIP" />
+            <el-option label="更新公海重复客户" value="UPDATE" />
+            <el-option label="合并非空字段" value="MERGE" />
+          </el-select>
+          <el-button type="primary" :loading="crmImportLoading" @click="confirmCrmImport">确认同步到公海</el-button>
+        </div>
+        <el-tag v-else type="success">已同步数据库</el-tag>
+      </div>
+      <el-table :data="crmImportBatch.rows || []" stripe height="360">
+        <el-table-column prop="rowNo" label="行号" width="70" />
+        <el-table-column prop="customerName" label="客户名称" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="contactName" label="联系人" width="100" />
+        <el-table-column prop="contactPhone" label="联系电话" width="140" />
+        <el-table-column prop="serviceInterest" label="意向业务" width="100" />
+        <el-table-column prop="source" label="客户来源" width="120" />
+        <el-table-column prop="sourcePrivateOwner" label="原私域负责人" width="120" />
+        <el-table-column label="校验结果" width="130">
+          <template #default="{row}">
+            <el-tag v-if="row.validationStatus==='VALID'" type="success">可导入</el-tag>
+            <el-tag v-else-if="row.validationStatus==='DUPLICATE'" type="warning">公海重复</el-tag>
+            <el-tag v-else-if="row.validationStatus==='PRIVATE_DUPLICATE'" type="danger">私域冲突</el-tag>
+            <el-tag v-else type="danger">数据错误</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="errorMessage" label="说明" min-width="230" show-overflow-tooltip />
+      </el-table>
+    </div>
+
+    <div class="crm-import-history">
+      <h3>最近导入批次</h3>
+      <el-table :data="crmImportBatches" size="small" height="190">
+        <el-table-column prop="fileName" label="文件" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="createdByName" label="导入人" width="100" />
+        <el-table-column prop="createdAt" label="上传时间" width="150" />
+        <el-table-column prop="totalCount" label="总数" width="70" />
+        <el-table-column prop="successCount" label="成功" width="70" />
+        <el-table-column prop="status" label="状态" width="100"><template #default="{row}"><el-tag :type="row.status==='CONFIRMED' ? 'success' : 'warning'">{{ row.status==='CONFIRMED' ? '已同步' : '待确认' }}</el-tag></template></el-table-column>
+        <el-table-column label="操作" width="90"><template #default="{row}"><el-button text @click="viewCrmImportBatch(row)">查看</el-button></template></el-table-column>
+      </el-table>
+    </div>
+    <template #footer><el-button @click="crmImportDialog=false">关闭</el-button></template>
+  </el-dialog>
+
+  <el-dialog v-model="crmReleaseDialog" title="释放到公海客户池" width="520px">
+    <el-form :model="crmReleaseForm" label-width="92px">
+      <el-form-item label="客户"><strong>{{ crmReleaseTarget?.customerName }}</strong></el-form-item>
+      <el-form-item label="释放原因"><el-select v-model="crmReleaseForm.reason"><el-option label="暂无需求" value="暂无需求" /><el-option label="多次未接通" value="多次未接通" /><el-option label="客户暂缓" value="客户暂缓" /><el-option label="价格不合适" value="价格不合适" /><el-option label="重复客户" value="重复客户" /><el-option label="其他" value="其他" /></el-select></el-form-item>
+      <el-form-item label="补充说明"><el-input v-model="crmReleaseForm.remark" type="textarea" :rows="4" /></el-form-item>
+      <div class="muted-text">释放后将进入公海客户池，并保留来源私域人用于后续成交业绩结算。</div>
+    </el-form>
+    <template #footer><el-button @click="crmReleaseDialog=false">取消</el-button><el-button type="primary" @click="releaseCrmCustomer()">确认释放</el-button></template>
+  </el-dialog>
+
+  <el-dialog v-model="opportunityDialog" title="商机信息" width="900px">
+    <el-form :model="opportunityForm" label-width="96px" class="opportunity-form">
+      <el-form-item label="商机编号"><el-input v-model="opportunityForm.code" /></el-form-item>
+      <el-form-item label="客户名称"><el-input v-model="opportunityForm.customer" /></el-form-item>
+      <el-form-item label="联系人"><el-input v-model="opportunityForm.contact" /></el-form-item>
+      <el-form-item label="联系电话"><el-input v-model="opportunityForm.phone" /></el-form-item>
+      <el-form-item label="业务类型"><el-select v-model="opportunityForm.type"><el-option v-for="type in projectTypes" :key="type" :label="type" :value="type" /></el-select></el-form-item>
+      <el-form-item label="商机名称"><el-input v-model="opportunityForm.title" /></el-form-item>
+      <el-form-item label="来源"><el-input v-model="opportunityForm.source" /></el-form-item>
+      <el-form-item label="阶段"><el-select v-model="opportunityForm.stage"><el-option v-for="stage in opportunityStages" :key="stage" :label="stage" :value="stage" /></el-select></el-form-item>
+      <el-form-item label="预计金额"><el-input-number v-model="opportunityForm.amount" :min="0" :step="1000" /></el-form-item>
+      <el-form-item label="赢率"><el-slider v-model="opportunityForm.probability" :min="0" :max="100" /></el-form-item>
+      <el-form-item label="负责人"><el-input v-model="opportunityForm.owner" /></el-form-item>
+      <el-form-item label="下次跟进"><el-date-picker v-model="opportunityForm.nextDate" value-format="YYYY-MM-DD" /></el-form-item>
+      <el-form-item label="下一步动作" class="form-wide"><el-input v-model="opportunityForm.nextAction" /></el-form-item>
+      <el-form-item label="跟进记录" class="form-wide"><el-input v-model="opportunityForm.lastFollow" type="textarea" :rows="4" /></el-form-item>
+      <el-form-item label="商机附件" class="form-wide">
+        <div class="opportunity-attachment-box">
+          <input type="file" multiple @change="handleOpportunityAttachmentChange" />
+          <div class="muted-text">可上传方案报价单、需求沟通记录单、会议纪要、合同草案、客户需求资料等售前业务附件</div>
+          <div v-if="opportunityForm.attachments && opportunityForm.attachments.length" class="opportunity-attachment-list">
+            <article v-for="(file,index) in opportunityForm.attachments" :key="file.name + index"><span>{{ file.category || '商机附件' }}</span><strong>{{ file.name }}</strong><small>{{ file.size ? Math.ceil(file.size / 1024) + 'KB' : '已归档' }}</small><el-button text type="danger" @click="removeOpportunityAttachment(index)">移除</el-button></article>
+          </div>
+        </div>
+      </el-form-item>
+    </el-form>
+    <template #footer><el-button @click="opportunityDialog=false">取消</el-button><el-button type="primary" @click="saveOpportunity">保存商机</el-button></template>
+  </el-dialog>
   <el-dialog v-model="taskDialog" title="新建智能待办" width="860px" class="task-dialog">
     <el-form :model="taskForm" label-width="104px" class="task-form">
       <section class="task-dialog-section">
@@ -2613,7 +4435,7 @@ const App = {
       <section class="task-dialog-section">
         <h3>关联信息</h3>
         <div class="task-form-grid">
-          <el-form-item label="来源模块"><el-select v-model="taskForm.sourceModule"><el-option label="项目台账" value="项目台账"/><el-option label="合同管理" value="合同管理"/><el-option label="论文跟踪" value="论文跟踪"/><el-option label="软著跟踪" value="软著跟踪"/><el-option label="认证跟踪" value="认证跟踪"/><el-option label="专利跟踪" value="专利跟踪"/><el-option label="其他项目" value="其他项目"/></el-select></el-form-item>
+          <el-form-item label="来源模块"><el-select v-model="taskForm.sourceModule"><el-option label="项目台账" value="项目台账"/><el-option label="合同管理" value="合同管理"/><el-option label="论文跟踪" value="论文跟踪"/><el-option label="软著跟踪" value="软著跟踪"/><el-option label="认证跟踪" value="认证跟踪"/><el-option label="专利跟踪" value="专利跟踪"/><el-option label="商标跟踪" value="商标跟踪"/><el-option label="其他项目" value="其他项目"/></el-select></el-form-item>
           <el-form-item label="关联编号"><el-input v-model="taskForm.relatedNo" placeholder="合同号、项目编号或专题编号" /></el-form-item>
           <el-form-item label="客户名称"><el-input v-model="taskForm.customerName" placeholder="客户/委托单位" /></el-form-item>
           <el-form-item label="下次提醒"><el-date-picker v-model="taskForm.nextReminderDate" type="date" value-format="YYYY-MM-DD" /></el-form-item>
@@ -2652,14 +4474,21 @@ const App = {
   </el-dialog>
   <el-dialog v-model="taskHandleDialog" title="处理并回填" width="760px">
     <el-form :model="taskHandleForm" label-width="112px" v-if="selectedTodo">
-      <div class="task-handle-summary"><strong>{{ selectedTodo.title }}</strong><span>{{ selectedTodo.company }} · {{ selectedTodo.source }}</span></div>
+      <div class="task-handle-summary"><strong>{{ selectedTodo.title || selectedTodo.task_name }}</strong><span>{{ selectedTodo.project || selectedTodo.project_name || selectedTodo.company || '通用事项' }} · {{ selectedTodo.source || selectedTodo.source_module || '智能待办' }}</span></div>
       <el-form-item label="处理结果"><el-select v-model="taskHandleForm.result"><el-option label="已处理" value="已处理"/><el-option label="继续跟进" value="继续跟进"/><el-option label="转他人处理" value="转他人处理"/></el-select></el-form-item>
       <el-form-item label="回填说明"><el-input v-model="taskHandleForm.remark" type="textarea" :rows="4" /></el-form-item>
       <el-form-item label="下次提醒"><el-date-picker v-model="taskHandleForm.nextReminderDate" type="date" value-format="YYYY-MM-DD" clearable /></el-form-item>
       <div class="task-rule-row"><el-switch v-model="taskHandleForm.finishTask" active-text="完成当前待办" /><el-switch v-model="taskHandleForm.fillLedger" active-text="回填项目台账" /><el-switch v-model="taskHandleForm.syncModule" active-text="同步关联模块" /></div>
       <div class="task-backfill-preview"><strong>将更新字段</strong><span>最新进展、风险说明、预计完成时间、回款说明、处理日志</span></div>
+      <div v-if="todoProcessRows(selectedTodo).length" class="task-process-history">
+        <strong>历史处理过程</strong>
+        <article v-for="(item,index) in todoProcessRows(selectedTodo)" :key="'process-' + index">
+          <span>{{ item.handledAt }} · {{ item.result }}</span>
+          <p>{{ item.remark || '未填写处理说明' }}</p>
+        </article>
+      </div>
     </el-form>
-    <template #footer><el-button @click="taskHandleDialog=false">取消</el-button><el-button type="primary" @click="confirmTaskPrototype('处理结果已模拟回填项目台账，并同步关联模块')">确认处理</el-button></template>
+    <template #footer><el-button @click="taskHandleDialog=false">取消</el-button><el-button type="primary" @click="confirmTaskHandle">确认处理</el-button></template>
   </el-dialog>  <el-dialog v-model="periodDialog" title="选择统计周期" width="460px">
     <div class="period-dialog-body">
       <el-radio-group v-model="dashboardPeriodDraft.mode" class="period-picker">
@@ -2973,6 +4802,62 @@ const App = {
     <template #footer><el-button @click="paperDialog=false">取消</el-button><el-button type="primary" @click="savePaper">保存</el-button></template>
   </el-dialog>
 
+  <el-dialog v-model="trademarkDialog" title="商标跟踪" width="900px">
+    <el-form :model="trademarkForm" label-width="104px" class="project-form">
+      <div class="form-section full">基础信息</div>
+      <el-form-item label="客户名称"><el-input v-model="trademarkForm.customerName" /></el-form-item>
+      <el-form-item label="归属公司"><el-input v-model="trademarkForm.belongCompany" /></el-form-item>
+      <el-form-item label="商标名称"><el-input v-model="trademarkForm.trademarkName" /></el-form-item>
+      <el-form-item label="商标类别"><el-input v-model="trademarkForm.trademarkClass" placeholder="例如：第9类、第35类" /></el-form-item>
+      <el-form-item label="商标类型"><el-select v-model="trademarkForm.trademarkType"><el-option label="文字" value="文字" /><el-option label="图形" value="图形" /><el-option label="组合" value="组合" /><el-option label="其他" value="其他" /></el-select></el-form-item>
+      <el-form-item label="申请主体"><el-input v-model="trademarkForm.applicantName" /></el-form-item>
+      <el-form-item label="代理机构"><el-input v-model="trademarkForm.agencyName" /></el-form-item>
+      <el-form-item label="客户联系人"><el-input v-model="trademarkForm.customerContact" /></el-form-item>
+      <el-form-item label="联系方式"><el-input v-model="trademarkForm.customerPhone" /></el-form-item>
+
+      <div class="form-section full">费用与进度</div>
+      <el-form-item label="商标报价"><el-input-number v-model="trademarkForm.orderAmount" :min="0" :step="1000" /></el-form-item>
+      <el-form-item label="采购成本"><el-input-number v-model="trademarkForm.purchaseAmount" :min="0" :step="1000" /></el-form-item>
+      <el-form-item label="回款金额"><el-input-number v-model="trademarkForm.paymentAmount" :min="0" :step="1000" /></el-form-item>
+      <el-form-item label="申请号"><el-input v-model="trademarkForm.applicationNo" /></el-form-item>
+      <el-form-item label="注册号"><el-input v-model="trademarkForm.registrationNo" /></el-form-item>
+      <el-form-item label="提交日期"><el-date-picker v-model="trademarkForm.submitDate" value-format="YYYY-MM-DD" /></el-form-item>
+      <el-form-item label="受理日期"><el-date-picker v-model="trademarkForm.acceptanceDate" value-format="YYYY-MM-DD" /></el-form-item>
+      <el-form-item label="完成日期"><el-date-picker v-model="trademarkForm.finishDate" value-format="YYYY-MM-DD" /></el-form-item>
+      <el-form-item label="当前进度"><el-select v-model="trademarkForm.currentProgress"><el-option label="需求确认" value="需求确认" /><el-option label="资料收集" value="资料收集" /><el-option label="代理确认" value="代理确认" /><el-option label="提交申请" value="提交申请" /><el-option label="受理中" value="受理中" /><el-option label="注册证下发" value="注册证下发" /><el-option label="已完成" value="已完成" /><el-option label="已归档" value="已归档" /><el-option label="待补资料" value="待补资料" /><el-option label="驳回/异常" value="驳回/异常" /></el-select></el-form-item>
+      <el-form-item label="项目状态"><el-select v-model="trademarkForm.status"><el-option label="进行中" value="进行中" /><el-option label="待补资料" value="待补资料" /><el-option label="已完成" value="已完成" /><el-option label="暂停" value="暂停" /><el-option label="终止" value="终止" /></el-select></el-form-item>
+      <el-form-item label="归档状态"><el-select v-model="trademarkForm.archiveStatus"><el-option label="未上传" value="未上传" /><el-option label="部分上传" value="部分上传" /><el-option label="已归档" value="已归档" /></el-select></el-form-item>
+      <el-form-item label="负责人"><el-input v-model="trademarkForm.ownerName" /></el-form-item>
+      <el-form-item label="备注" class="full"><el-input v-model="trademarkForm.remark" type="textarea" :rows="3" /></el-form-item>
+
+      <div class="form-section full">资料上传</div>
+      <el-form-item label="商标资料" class="full">
+        <div class="archive-panel">
+          <div class="archive-actions">
+            <el-upload :http-request="uploadTrademarkEntrust" :show-file-list="false"><el-button>上传委托资料</el-button></el-upload>
+            <el-upload :http-request="uploadTrademarkLicense" :show-file-list="false"><el-button>上传营业执照</el-button></el-upload>
+            <el-upload :http-request="uploadTrademarkPattern" :show-file-list="false"><el-button>上传商标图样</el-button></el-upload>
+            <el-upload :http-request="uploadTrademarkReceipt" :show-file-list="false"><el-button>上传申请回执</el-button></el-upload>
+            <el-upload :http-request="uploadTrademarkAcceptance" :show-file-list="false"><el-button>上传受理通知</el-button></el-upload>
+            <el-upload :http-request="uploadTrademarkCertificate" :show-file-list="false"><el-button>上传证书/完成文件</el-button></el-upload>
+            <el-upload :http-request="uploadTrademarkOther" :show-file-list="false"><el-button>上传其他资料</el-button></el-upload>
+          </div>
+          <el-table class="dialog-file-table" :data="trademarkFiles" size="small" empty-text="保存后可上传商标资料">
+            <el-table-column prop="file_category" label="资料类型" width="130" />
+            <el-table-column prop="file_name" label="文件名" min-width="240" />
+            <el-table-column label="操作" width="140">
+              <template #default="{row}">
+                <el-button text @click="openFileUrl(row.file_url)">下载</el-button>
+                <el-button text type="danger" @click="deleteTrademarkFile(row)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </el-form-item>
+    </el-form>
+    <template #footer><el-button @click="trademarkDialog=false">取消</el-button><el-button type="primary" @click="saveTrademark">保存</el-button></template>
+  </el-dialog>
+
   <el-dialog v-model="userDialog" title="用户信息" width="720px">
     <el-form :model="userForm" label-width="90px" class="project-form">
       <el-form-item label="用户名"><el-input v-model="userForm.username" :disabled="!!userForm.id" /></el-form-item>
@@ -3015,7 +4900,125 @@ const App = {
 }
 
 function defaultProject() {
-  return { id: '', excelSeq: '', projectName: '', projectType: '软著', customerName: '', businessTime: '', orderTime: '', projectAmount: 0, purchaseUnit: '', purchaseAmount: 0, netSalesAmount: 0, paymentTime: '', paymentAmount: 0, unpaidAmount: 0, companyName: '', departmentName: '', ownerName: '', status: '进行中', currentStage: '', priority: '中', startDate: '', plannedFinishDate: '', actualFinishDate: '', latestProgress: '', riskNote: '', remark: '' }
+  return { id: '', excelSeq: '', sourceOpportunityId: '', projectName: '', projectType: '软著', customerName: '', businessTime: '', orderTime: '', projectAmount: 0, purchaseUnit: '', purchaseAmount: 0, netSalesAmount: 0, paymentTime: '', paymentAmount: 0, unpaidAmount: 0, companyName: '', departmentName: '', ownerName: '', status: '进行中', currentStage: '', priority: '中', startDate: '', plannedFinishDate: '', actualFinishDate: '', latestProgress: '', riskNote: '', remark: '' }
+}
+
+function loadLocalRows(key, fallback) {
+  try {
+    const rows = JSON.parse(localStorage.getItem(key) || '[]')
+    return Array.isArray(rows) && rows.length ? rows : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function loadLocalObject(key, fallback = {}) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || '{}')
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function parseTodoProcess(value) {
+  if (Array.isArray(value)) return value
+  try {
+    const rows = JSON.parse(value || '[]')
+    return Array.isArray(rows) ? rows : []
+  } catch {
+    return []
+  }
+}
+
+function defaultAnnouncement() {
+  return { title: '', scope: '全员', publisher: '运营部', publishDate: new Date().toISOString().slice(0, 10), expireDate: '', status: '草稿', pinned: false, summary: '' }
+}
+
+function defaultOpportunity() {
+  return { id: '', code: '', crmCustomerId: '', sourceCustomerPool: '', convertedProjectId: '', convertedContractId: '', customer: '', contact: '', phone: '', type: '认证', title: '', source: '官网咨询', stage: '线索', amount: 0, probability: 30, owner: '商务部', nextAction: '', nextDate: '', lastFollow: '', createdAt: new Date().toISOString().slice(0, 10), archived: false, attachments: [] }
+}
+
+function defaultCrmCustomer() {
+  return { id: '', customerName: '', creditCode: '', contactName: '', contactPhone: '', wechat: '', region: '', industry: '', source: '电销开发', serviceInterest: '认证', tags: '', customerLevel: 'B', status: '新客户', dealStatus: '未成交', poolType: 'private', protectedUntil: '', protectedReason: '', nextFollowDate: '', remark: '' }
+}
+
+function fromCrmCustomer(row) {
+  return {
+    id: row.id,
+    customerName: row.customerName || row.customer_name || '',
+    creditCode: row.creditCode || row.credit_code || '',
+    contactName: row.contactName || row.contact_name || '',
+    contactPhone: row.contactPhone || row.contact_phone || '',
+    wechat: row.wechat || '',
+    region: row.region || '',
+    industry: row.industry || '',
+    source: row.source || '',
+    serviceInterest: row.serviceInterest || row.service_interest || '',
+    tags: row.tags || '',
+    customerLevel: row.customerLevel || row.customer_level || 'B',
+    status: row.status || '新客户',
+    dealStatus: row.dealStatus || row.deal_status || '未成交',
+    poolType: row.poolType || row.pool_type || 'public',
+    ownerId: row.ownerId || row.owner_id || '',
+    ownerName: row.ownerName || row.owner_name || '',
+    privateStartedAt: row.privateStartedAt || row.private_started_at || '',
+    privateHeldDays: row.privateHeldDays ?? row.private_held_days ?? '',
+    lastPrivateOwnerName: row.lastPrivateOwnerName || row.last_private_owner_name || '',
+    publicSourceOwnerName: row.publicSourceOwnerName || row.public_source_owner_name || '',
+    publicSourceAt: row.publicSourceAt || row.public_source_at || '',
+    releaseReason: row.releaseReason || row.release_reason || '',
+    protectedUntil: row.protectedUntil || row.protected_until || '',
+    protectedReason: row.protectedReason || row.protected_reason || '',
+    nextFollowDate: row.nextFollowDate || row.next_follow_date || '',
+    lastFollowAt: row.lastFollowAt || row.last_follow_at || '',
+    remark: row.remark || '',
+    updatedAt: row.updatedAt || row.updated_at || ''
+  }
+}
+
+function nextOpportunityCode() {
+  const now = new Date()
+  const month = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`
+  const suffix = String(Date.now()).slice(-3)
+  return `SJ-${month}-${suffix}`
+}
+
+function parseOpportunityAttachments(value) {
+  if (Array.isArray(value)) return value
+  try {
+    const rows = JSON.parse(value || '[]')
+    return Array.isArray(rows) ? rows : []
+  } catch {
+    return []
+  }
+}
+
+function fromOpportunity(row) {
+  return {
+    id: row.id,
+    code: row.code,
+    customer: row.customer,
+    contact: row.contact,
+    phone: row.phone,
+    type: row.type || '其他',
+    title: row.title,
+    source: row.source || '',
+    stage: row.stage || '线索',
+    crmCustomerId: row.crmCustomerId || row.crm_customer_id || '',
+    sourceCustomerPool: row.sourceCustomerPool || row.source_customer_pool || '',
+    convertedProjectId: row.convertedProjectId || row.converted_project_id || '',
+    convertedContractId: row.convertedContractId || row.converted_contract_id || '',
+    amount: row.amount || 0,
+    probability: row.probability || 0,
+    owner: row.owner || row.owner_name || '',
+    nextAction: row.nextAction || row.next_action || '',
+    nextDate: row.nextDate || row.next_date || '',
+    lastFollow: row.lastFollow || row.last_follow || '',
+    createdAt: row.createdAt || row.business_date || row.created_at || '',
+    archived: row.archived === true || row.archived === 1,
+    attachments: parseOpportunityAttachments(row.attachments || row.attachmentsJson || row.attachments_json)
+  }
 }
 
 function defaultCert() {
@@ -3036,11 +5039,11 @@ function fromOperatorPatent(row) {
 }
 
 function defaultContract() {
-  return { id: '', contractNo: '', contractName: '', contractType: '其他项目', customerName: '', clientCompany: '', contactName: '', contactPhone: '', relatedBizType: '', relatedBizNo: '', relatedBizName: '', contractAmount: 0, purchaseAmount: 0, paymentAmount: 0, invoiceAmount: 0, contractStatus: '草拟中', signDate: '', effectiveDate: '', expiryDate: '', nextPaymentDate: '', riskNote: '', remark: '' }
+  return { id: '', contractNo: '', sourceOpportunityId: '', contractName: '', contractType: '其他项目', customerName: '', clientCompany: '', contactName: '', contactPhone: '', relatedBizType: '', relatedBizNo: '', relatedBizName: '', contractAmount: 0, purchaseAmount: 0, paymentAmount: 0, invoiceAmount: 0, contractStatus: '草拟中', signDate: '', effectiveDate: '', expiryDate: '', nextPaymentDate: '', riskNote: '', remark: '' }
 }
 
 function fromContract(row) {
-  return { id: row.id, contractNo: row.contract_no, contractName: row.contract_name, contractType: row.contract_type || '其他项目', customerName: row.customer_name, clientCompany: row.client_company, contactName: row.contact_name, contactPhone: row.contact_phone, relatedBizType: row.related_biz_type, relatedBizNo: row.related_biz_no, relatedBizName: row.related_biz_name, contractAmount: row.contract_amount || 0, purchaseAmount: row.purchase_amount || 0, paymentAmount: row.payment_amount || 0, invoiceAmount: row.invoice_amount || 0, contractStatus: row.contract_status || '草拟中', signDate: row.sign_date, effectiveDate: row.effective_date, expiryDate: row.expiry_date, nextPaymentDate: row.next_payment_date, riskNote: row.risk_note, remark: row.remark }
+  return { id: row.id, contractNo: row.contract_no, sourceOpportunityId: row.source_opportunity_id || '', contractName: row.contract_name, contractType: row.contract_type || '其他项目', customerName: row.customer_name, clientCompany: row.client_company, contactName: row.contact_name, contactPhone: row.contact_phone, relatedBizType: row.related_biz_type, relatedBizNo: row.related_biz_no, relatedBizName: row.related_biz_name, contractAmount: row.contract_amount || 0, purchaseAmount: row.purchase_amount || 0, paymentAmount: row.payment_amount || 0, invoiceAmount: row.invoice_amount || 0, contractStatus: row.contract_status || '草拟中', signDate: row.sign_date, effectiveDate: row.effective_date, expiryDate: row.expiry_date, nextPaymentDate: row.next_payment_date, riskNote: row.risk_note, remark: row.remark }
 }
 
 function defaultPaper() {
@@ -3051,10 +5054,19 @@ function fromPaper(row) {
   return { id: row.id, customerName: row.customer_name, businessTime: row.business_time, orderTime: row.order_time, paperTitle: row.paper_title, authorInfo: row.author_info, journalName: row.journal_name, journalLevel: row.journal_level, acceptanceStatus: row.acceptance_status, publishDate: row.publish_date, indexedStatus: row.indexed_status, currentProgress: row.current_progress, ownerName: row.owner_name, remark: row.remark }
 }
 
+function defaultTrademark() {
+  return { id: '', trademarkNo: '', projectId: '', customerName: '', belongCompany: '', applicantName: '', trademarkName: '', trademarkType: '文字', trademarkClass: '', agencyName: '', customerContact: '', customerPhone: '', applicationNo: '', registrationNo: '', orderAmount: 0, purchaseAmount: 0, paymentAmount: 0, currentProgress: '资料收集', status: '进行中', archiveStatus: '未上传', submitDate: '', acceptanceDate: '', finishDate: '', ownerName: '', remark: '' }
+}
+
+function fromTrademark(row) {
+  return { id: row.id, trademarkNo: row.trademark_no, projectId: row.project_id, customerName: row.customer_name, belongCompany: row.belong_company, applicantName: row.applicant_name, trademarkName: row.trademark_name, trademarkType: row.trademark_type || '文字', trademarkClass: row.trademark_class, agencyName: row.agency_name, customerContact: row.customer_contact, customerPhone: row.customer_phone, applicationNo: row.application_no, registrationNo: row.registration_no, orderAmount: row.order_amount || 0, purchaseAmount: row.purchase_amount || 0, paymentAmount: row.payment_amount || 0, currentProgress: row.current_progress || '资料收集', status: row.status || '进行中', archiveStatus: row.archive_status || '未上传', submitDate: row.submit_date, acceptanceDate: row.acceptance_date, finishDate: row.finish_date, ownerName: row.owner_name, remark: row.remark }
+}
+
 function fromProject(row) {
   return {
     id: row.id,
     excelSeq: row.excel_seq,
+    sourceOpportunityId: row.source_opportunity_id || '',
     projectName: row.project_name,
     projectType: row.project_type,
     customerName: row.customer_name,

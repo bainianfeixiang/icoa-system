@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>工作周报格式原型</title>
+  <style>
+    :root {
+      --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --line: #e5eaf2;
+      --text: #0f172a;
+      --muted: #64748b;
+      --bg: #f6f8fc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, "Microsoft YaHei", sans-serif;
+      color: var(--text);
+      background: var(--bg);
+    }
+    .topbar {
+      height: 72px;
+      padding: 0 24px;
+      display: grid;
+      grid-template-columns: minmax(320px, 1fr) auto auto;
+      align-items: center;
+      gap: 20px;
+      background: rgba(255,255,255,.96);
+      border-bottom: 1px solid var(--line);
+    }
+    .brand strong { display: block; font-size: 18px; }
+    .brand span { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+    .time-strip {
+      min-width: 360px;
+      height: 44px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      border: 1px solid #dbeafe;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #fff, #f8fbff);
+    }
+    .time-strip b { font-size: 20px; letter-spacing: .5px; font-variant-numeric: tabular-nums; }
+    .time-strip span { color: var(--muted); font-size: 12px; }
+    .time-strip em { color: var(--blue); font-style: normal; font-size: 12px; }
+    .user-chip {
+      height: 44px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border: 1px solid #dbeafe;
+      border-radius: 8px;
+      background: var(--blue-soft);
+      font-size: 12px;
+    }
+    .avatar {
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      color: #fff;
+      background: var(--blue);
+      font-weight: 700;
+    }
+    main { padding: 24px; }
+    .screen-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-bottom: 14px;
+    }
+    h1 { margin: 0; font-size: 24px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab {
+      padding: 8px 18px;
+      border: 1px solid #d8e0ec;
+      border-radius: 6px;
+      background: #fff;
+      color: #334155;
+      font-size: 13px;
+    }
+    .tab.active { color: #fff; background: var(--blue); border-color: var(--blue); }
+    .panel {
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+    }
+    .report-head {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 16px;
+      align-items: center;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 16px;
+    }
+    .week-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .week-title h2 { margin: 0; font-size: 20px; }
+    .week-badge {
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .week-sub { margin-top: 6px; color: var(--muted); font-size: 13px; }
+    .actions { display: flex; gap: 8px; }
+    button {
+      height: 32px;
+      padding: 0 14px;
+      border: 1px solid #d8e0ec;
+      border-radius: 6px;
+      background: #fff;
+      color: #334155;
+      cursor: pointer;
+    }
+    button.primary { color: #fff; background: var(--blue); border-color: var(--blue); }
+    .day-list { display: grid; gap: 12px; }
+    .day-card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .day-head {
+      min-height: 54px;
+      padding: 10px 14px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+      background: #fafcff;
+      border-bottom: 1px solid var(--line);
+    }
+    .date-line { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+    .date-line strong { font-size: 16px; }
+    .date-line span { color: var(--muted); font-size: 13px; }
+    .weather-line {
+      margin-top: 5px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .pill {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #f1f5f9;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid #eef2f7; text-align: left; }
+    th { color: var(--muted); background: #fff; font-weight: 600; }
+    td input {
+      width: 100%;
+      height: 28px;
+      border: 1px solid #d8e0ec;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <strong>公司项目运营与成果资产管理系统</strong>
+      <span>项目台账 · 成果资产 · 合同回款 · 年审预警</span>
+    </div>
+    <div class="time-strip">
+      <b>18:40:15</b>
+      <span>2026年06月04日 · 星期四</span>
+      <em>深圳 · 多云 30℃</em>
+    </div>
+    <div class="user-chip">
+      <div class="avatar">系</div>
+      <div><strong>系统管理员</strong><br><span>admin</span></div>
+    </div>
+  </header>
+
+  <main>
+    <div class="screen-title">
+      <div>
+        <h1>运营事务跟踪</h1>
+        <p class="week-sub">围绕运营周报/月报、工作日报、工作周报、公司下周计划和报告归档进行统一跟踪</p>
+      </div>
+      <div class="actions">
+        <button>导出 Word</button>
+        <button>导出 PDF</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab">运营周报/月报</div>
+      <div class="tab active">工作周报</div>
+      <div class="tab">下周计划</div>
+    </div>
+
+    <section class="panel">
+      <div class="report-head">
+        <div>
+          <div class="week-title">
+            <h2>2026年第23周工作周报</h2>
+            <span class="week-badge">06月01日 - 06月07日</span>
+          </div>
+          <div class="week-sub">按周一至周日记录每日工作，AI仅根据日报表格生成图文工作周报。</div>
+        </div>
+        <div class="actions">
+          <button>上一周</button>
+          <button>本周</button>
+          <button>下一周</button>
+          <button>保存日报</button>
+          <button class="primary">AI生成工作周报</button>
+        </div>
+      </div>
+
+      <div class="day-list">
+        <article class="day-card">
+          <header class="day-head">
+            <div>
+              <div class="date-line">
+                <strong>2026年06月01日</strong>
+                <span>星期一</span>
+              </div>
+              <div class="weather-line">
+                <span class="pill">深圳</span>
+                <span class="pill">多云</span>
+                <span class="pill">26℃ - 31℃</span>
+              </div>
+            </div>
+            <button>新增一行</button>
+          </header>
+          <table>
+            <thead><tr><th style="width:60px">序号</th><th>项目</th><th>完成内容</th><th style="width:150px">计划完成时间</th><th style="width:80px">操作</th></tr></thead>
+            <tbody><tr><td>1</td><td><input></td><td><input></td><td><input></td><td>删除</td></tr></tbody>
+          </table>
+        </article>
+
+        <article class="day-card">
+          <header class="day-head">
+            <div>
+              <div class="date-line">
+                <strong>2026年06月02日</strong>
+                <span>星期二</span>
+              </div>
+              <div class="weather-line">
+                <span class="pill">深圳</span>
+                <span class="pill">暂无天气</span>
+              </div>
+            </div>
+            <button>新增一行</button>
+          </header>
+          <table>
+            <thead><tr><th style="width:60px">序号</th><th>项目</th><th>完成内容</th><th style="width:150px">计划完成时间</th><th style="width:80px">操作</th></tr></thead>
+            <tbody><tr><td>1</td><td><input></td><td><input></td><td><input></td><td>删除</td></tr></tbody>
+          </table>
+        </article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

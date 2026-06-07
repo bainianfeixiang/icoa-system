@@ -25,7 +25,15 @@ public class FileController {
 
     @GetMapping
     public ApiResponse<List<Map<String, Object>>> list() {
-        return ApiResponse.ok(jdbcTemplate.queryForList("select f.*, p.project_name from biz_file f left join biz_project p on p.id=f.project_id where f.deleted=0 order by f.uploaded_at desc limit 200"));
+        return ApiResponse.ok(jdbcTemplate.queryForList("""
+                select f.id, f.project_id, f.task_id, f.file_name, f.file_type, f.file_url, f.file_size,
+                       f.version_no, f.uploader_id, f.uploaded_at, f.remark, f.deleted, p.project_name,
+                       concat('/icoa/api/files/download/', f.id) download_url
+                from biz_file f left join biz_project p on p.id=f.project_id
+                where f.deleted=0
+                order by f.uploaded_at desc
+                limit 200
+                """));
     }
 
     @PostMapping("/upload")

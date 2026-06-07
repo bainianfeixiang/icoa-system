@@ -1,7 +1,7 @@
 {
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build",
+    "build": "vite build && node ../scripts/verify-front-features.cjs",
     "build:android": "vite build --mode android --base ./",
     "android:sync": "npm run build:android && npx cap sync android",
     "android:open": "npx cap open android"

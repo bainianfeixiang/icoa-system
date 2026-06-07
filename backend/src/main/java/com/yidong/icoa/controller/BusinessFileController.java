@@ -22,7 +22,7 @@ import java.util.Set;
 @RestController
 @RequestMapping("/api/business-files")
 public class BusinessFileController {
-    private static final Set<String> ALLOWED_TYPES = Set.of("PROJECT", "PAPER", "CERT", "CONTRACT");
+    private static final Set<String> ALLOWED_TYPES = Set.of("PROJECT", "PAPER", "CERT", "CONTRACT", "TRADEMARK", "OPPORTUNITY");
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -68,7 +68,8 @@ public class BusinessFileController {
     public ApiResponse<List<Map<String, Object>>> list(@PathVariable String bizType, @PathVariable Long bizId) {
         String type = normalizeType(bizType);
         return ApiResponse.ok(jdbcTemplate.queryForList("""
-                select id, biz_type, biz_id, file_category, file_name, file_type, file_url, file_size, uploaded_at
+                select id, biz_type, biz_id, file_category, file_name, file_type, file_url, file_size, uploaded_at,
+                       concat('/icoa/api/business-files/download/', id) download_url
                 from biz_business_file
                 where deleted=0 and biz_type=? and biz_id=?
                 order by uploaded_at desc

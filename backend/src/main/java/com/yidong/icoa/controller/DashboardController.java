@@ -19,7 +19,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/dashboard")
 public class DashboardController {
-    private static final List<String> PROJECT_TYPE_ORDER = List.of("论文", "软著", "认证", "专利", "其他");
+    private static final List<String> PROJECT_TYPE_ORDER = List.of("论文", "软著", "认证", "专利", "商标", "其他");
 
     private final JdbcTemplate jdbcTemplate;
     private final DataScopeService dataScopeService;
@@ -55,7 +55,7 @@ public class DashboardController {
                     select count(*)
                     from biz_task t
                     join biz_project p on p.id=t.project_id
-                    where t.deleted=0 and p.deleted=0 and t.finished_at is null and
+                    where t.deleted=0 and p.deleted=0 and t.finished_at is null and ifnull(t.archived,0)=0 and
                     """ + projectJoinFilter));
             data.put("costTotal", money("""
                     select ifnull(sum(c.amount),0)

@@ -44,6 +44,26 @@ CREATE TABLE IF NOT EXISTS sys_role_permission (
   UNIQUE KEY uk_role_perm (role_code, perm_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS sys_login_log (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT DEFAULT NULL,
+  username VARCHAR(64) DEFAULT NULL,
+  real_name VARCHAR(64) DEFAULT NULL,
+  role_code VARCHAR(64) DEFAULT NULL,
+  login_ip VARCHAR(64) NOT NULL,
+  login_location VARCHAR(200) DEFAULT NULL,
+  login_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  login_status VARCHAR(16) NOT NULL,
+  fail_reason VARCHAR(200) DEFAULT NULL,
+  device_type VARCHAR(32) DEFAULT NULL,
+  browser VARCHAR(100) DEFAULT NULL,
+  user_agent VARCHAR(500) DEFAULT NULL,
+  INDEX idx_login_time (login_time),
+  INDEX idx_login_user (username),
+  INDEX idx_login_ip (login_ip),
+  INDEX idx_login_status (login_status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS biz_project (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   project_no VARCHAR(64) NOT NULL UNIQUE,
@@ -86,26 +106,112 @@ CREATE TABLE IF NOT EXISTS biz_project (
   INDEX idx_project_source_sheet (source_sheet)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS biz_opportunity (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  code VARCHAR(64) NOT NULL UNIQUE,
+  customer VARCHAR(200) NOT NULL,
+  contact VARCHAR(100) DEFAULT NULL,
+  phone VARCHAR(100) DEFAULT NULL,
+  type VARCHAR(64) DEFAULT NULL,
+  title VARCHAR(200) NOT NULL,
+  source VARCHAR(100) DEFAULT NULL,
+  stage VARCHAR(64) DEFAULT NULL,
+  amount DECIMAL(12,2) DEFAULT 0,
+  probability INT DEFAULT 0,
+  owner_name VARCHAR(100) DEFAULT NULL,
+  next_action VARCHAR(1000) DEFAULT NULL,
+  next_date DATE DEFAULT NULL,
+  last_follow TEXT DEFAULT NULL,
+  business_date DATE DEFAULT NULL,
+  archived TINYINT NOT NULL DEFAULT 0,
+  crm_customer_id BIGINT DEFAULT NULL,
+  source_customer_pool VARCHAR(32) DEFAULT NULL,
+  converted_project_id BIGINT DEFAULT NULL,
+  converted_contract_id BIGINT DEFAULT NULL,
+  attachments_json TEXT DEFAULT NULL,
+  created_by BIGINT DEFAULT NULL,
+  created_by_name VARCHAR(100) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted TINYINT NOT NULL DEFAULT 0,
+  INDEX idx_opportunity_code (code),
+  INDEX idx_opportunity_customer (customer),
+  INDEX idx_opportunity_stage (stage),
+  INDEX idx_opportunity_owner (owner_name),
+  INDEX idx_opportunity_next_date (next_date),
+  INDEX idx_opportunity_archived (archived),
+  INDEX idx_opportunity_customer_ref (crm_customer_id),
+  INDEX idx_opportunity_project_ref (converted_project_id),
+  INDEX idx_opportunity_contract_ref (converted_contract_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS biz_announcement (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  title VARCHAR(200) NOT NULL,
+  publish_scope VARCHAR(200) DEFAULT NULL,
+  publisher VARCHAR(100) DEFAULT NULL,
+  publish_date DATE DEFAULT NULL,
+  expire_date DATE DEFAULT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT '草稿',
+  pinned TINYINT NOT NULL DEFAULT 0,
+  summary TEXT DEFAULT NULL,
+  created_by BIGINT DEFAULT NULL,
+  created_by_name VARCHAR(100) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted TINYINT NOT NULL DEFAULT 0,
+  INDEX idx_announcement_status (status),
+  INDEX idx_announcement_pinned (pinned),
+  INDEX idx_announcement_publish_date (publish_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS biz_task (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   project_id BIGINT NOT NULL,
   task_name VARCHAR(200) NOT NULL,
+  task_type VARCHAR(64) DEFAULT NULL,
+  source_module VARCHAR(64) DEFAULT NULL,
+  related_no VARCHAR(100) DEFAULT NULL,
+  customer_name VARCHAR(200) DEFAULT NULL,
   assignee_id BIGINT DEFAULT NULL,
   assignee_name VARCHAR(64) DEFAULT NULL,
   status VARCHAR(32) NOT NULL DEFAULT '待处理',
   priority VARCHAR(16) NOT NULL DEFAULT '中',
   due_date DATE DEFAULT NULL,
+  next_reminder_date DATE DEFAULT NULL,
   finished_at DATETIME DEFAULT NULL,
+  handle_result VARCHAR(32) DEFAULT NULL,
+  handle_note VARCHAR(1000) DEFAULT NULL,
+  handled_at DATETIME DEFAULT NULL,
+  handled_by BIGINT DEFAULT NULL,
+  handled_by_name VARCHAR(64) DEFAULT NULL,
+  transfer_to_name VARCHAR(64) DEFAULT NULL,
   result_note VARCHAR(1000) DEFAULT NULL,
   remark VARCHAR(1000) DEFAULT NULL,
   created_by BIGINT DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  archived TINYINT NOT NULL DEFAULT 0,
+  archived_at DATETIME DEFAULT NULL,
   deleted TINYINT NOT NULL DEFAULT 0,
   INDEX idx_task_project (project_id),
   INDEX idx_task_assignee (assignee_id),
   INDEX idx_task_status (status),
+  INDEX idx_task_archived (archived),
   INDEX idx_task_due_date (due_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS biz_todo_state (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  todo_key VARCHAR(255) NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT '待处理',
+  process_json TEXT DEFAULT NULL,
+  created_by BIGINT DEFAULT NULL,
+  created_by_name VARCHAR(100) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_todo_state_key_user (todo_key, created_by),
+  INDEX idx_todo_state_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS biz_file (
@@ -300,10 +406,12 @@ INSERT IGNORE INTO sys_permission (perm_code, perm_name, perm_type, parent_code,
 ('cert:write','认证维护','button','cert:view','POST:/api/certifications/**;PUT:/api/certifications/**;DELETE:/api/certifications/**',41),
 ('operatorPatent:view','运营商专利','menu',NULL,'GET:/api/operator-patents/**',50),
 ('operatorPatent:write','运营商专利维护','button','operatorPatent:view','POST:/api/operator-patents/**;PUT:/api/operator-patents/**;DELETE:/api/operator-patents/**',51),
-('files:view','材料归档','menu',NULL,'GET:/api/files/**',60),
-('files:write','材料上传','button','files:view','POST:/api/files/**',61),
-('costs:view','费用管理','menu',NULL,'GET:/api/costs/**',70),
-('costs:write','费用维护','button','costs:view','POST:/api/costs/**',71),
+('trademark:view','商标跟踪','menu',NULL,'GET:/api/trademarks/**',60),
+('trademark:write','商标维护','button','trademark:view','POST:/api/trademarks/**;PUT:/api/trademarks/**;DELETE:/api/trademarks/**',61),
+('files:view','材料归档','menu',NULL,'GET:/api/files/**',70),
+('files:write','材料上传','button','files:view','POST:/api/files/**',71),
+('costs:view','费用管理','menu',NULL,'GET:/api/costs/**',80),
+('costs:write','费用维护','button','costs:view','POST:/api/costs/**',81),
 ('system:view','系统管理','menu',NULL,'GET:/api/system/**',900),
 ('system:write','系统维护','button','system:view','POST:/api/system/**;PUT:/api/system/**;DELETE:/api/system/**',901);
 
@@ -312,8 +420,27 @@ SELECT 'admin', perm_code FROM sys_permission;
 INSERT IGNORE INTO sys_role_permission (role_code, perm_code) VALUES
 ('operator','dashboard:view'),('operator','projects:view'),('operator','projects:write'),('operator','projects:sync'),('operator','projects:export'),
 ('operator','paper:view'),('operator','paper:write'),('operator','cert:view'),('operator','cert:write'),('operator','operatorPatent:view'),('operator','operatorPatent:write'),
+('operator','trademark:view'),('operator','trademark:write'),
 ('operator','files:view'),('operator','files:write'),('operator','costs:view'),('operator','costs:write'),
-('viewer','dashboard:view'),('viewer','projects:view'),('viewer','projects:export'),('viewer','paper:view'),('viewer','cert:view'),('viewer','operatorPatent:view'),('viewer','files:view'),('viewer','costs:view');
+('viewer','dashboard:view'),('viewer','projects:view'),('viewer','projects:export'),('viewer','paper:view'),('viewer','cert:view'),('viewer','operatorPatent:view'),('viewer','trademark:view'),('viewer','files:view'),('viewer','costs:view');
+
+INSERT IGNORE INTO sys_permission (perm_code, perm_name, perm_type, parent_code, path_pattern, sort_no) VALUES
+('opportunities:view','商机管理','menu',NULL,'GET:/api/opportunities/**',65),
+('opportunities:write','商机维护','button','opportunities:view','POST:/api/opportunities/**;PUT:/api/opportunities/**;DELETE:/api/opportunities/**',66),
+('announcements:view','运营事务通知','menu',NULL,'GET:/api/announcements/**',67),
+('announcements:write','运营事务通知维护','button','announcements:view','POST:/api/announcements/**;PUT:/api/announcements/**;DELETE:/api/announcements/**',68);
+
+INSERT IGNORE INTO sys_role_permission (role_code, perm_code)
+SELECT 'admin', perm_code FROM sys_permission WHERE perm_code IN ('opportunities:view','opportunities:write','announcements:view','announcements:write');
+INSERT IGNORE INTO sys_role_permission (role_code, perm_code) VALUES
+('operator','opportunities:view'),('operator','opportunities:write'),
+('ops_manager','opportunities:view'),('ops_manager','opportunities:write'),
+('ops_staff','opportunities:view'),('ops_staff','opportunities:write'),
+('viewer','opportunities:view'),
+('operator','announcements:view'),('operator','announcements:write'),
+('ops_manager','announcements:view'),('ops_manager','announcements:write'),
+('ops_staff','announcements:view'),('ops_staff','announcements:write'),
+('viewer','announcements:view');
 
 INSERT INTO biz_project (project_no, project_name, project_type, company_name, owner_name, status, current_stage, priority, planned_finish_date, latest_progress)
 SELECT 'P20260001', '公司项目运营与成果资产管理系统', '软著', '亿动优创', '系统管理员', '进行中', '系统开发', '高', DATE_ADD(CURDATE(), INTERVAL 30 DAY), '系统已完成基础环境配置，进入开发阶段'
