@@ -3,12 +3,21 @@ package com.yidong.icoa.controller;
 import com.yidong.icoa.dto.ApiResponse;
 import com.yidong.icoa.service.AuthService;
 import com.yidong.icoa.service.AiChatService;
+import com.yidong.icoa.service.OperationReportService;
+import com.yidong.icoa.service.OperationReportService.PeriodRange;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.poi.xwpf.usermodel.ParagraphAlignment;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
 import org.apache.poi.xwpf.usermodel.XWPFRun;
+import org.apache.poi.xwpf.usermodel.XWPFTable;
+import org.apache.poi.xwpf.usermodel.XWPFTableRow;
+import org.apache.poi.xwpf.usermodel.XWPFTableCell;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTShd;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTcPr;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTblWidth;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.STTblWidth;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -22,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.security.MessageDigest;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -31,27 +41,31 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 @RestController
 @RequestMapping({"/api/reports", "/api/operation-tracking"})
 public class OperationReportController {
-    private static final Set<String> SUPPORTED_REPORT_TYPES = Set.of("周报", "月报", "运营周报", "运营月报", "工作周报", "下周计划");
+    private static final Set<String> SUPPORTED_REPORT_TYPES = new java.util.LinkedHashSet<>(java.util.Arrays.asList("周报", "月报", "运营周报", "运营月报", "工作周报", "公司规划", "周计划", "月计划", "公司运营周报", "公司运营月报", "公司工作周报", "公司运营规划"));
     private static final DateTimeFormatter EXPORT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final long WEATHER_CACHE_TTL_MS = 30L * 60L * 1000L;
 
     private final JdbcTemplate jdbcTemplate;
     private final AuthService authService;
     private final AiChatService aiChatService;
+    private final OperationReportService reportService;
     private final ObjectMapper objectMapper;
     private final Map<String, CachedWeather> weatherCache = new ConcurrentHashMap<>();
 
     public OperationReportController(JdbcTemplate jdbcTemplate, AuthService authService,
-                                     AiChatService aiChatService, ObjectMapper objectMapper) {
+                                     AiChatService aiChatService, ObjectMapper objectMapper,
+                                     OperationReportService reportService) {
         this.jdbcTemplate = jdbcTemplate;
         this.authService = authService;
         this.aiChatService = aiChatService;
         this.objectMapper = objectMapper;
+        this.reportService = reportService;
     }
 
     @PostConstruct
@@ -64,7 +78,7 @@ public class OperationReportController {
                   period_label varchar(100) not null,
                   report_scope varchar(100) default null,
                   content text,
-                  status varchar(32) not null default '草稿',
+                  status varchar(32) not null default '鑽夌',
                   owner_id bigint default null,
                   owner_name varchar(100) default null,
                   source_label varchar(255) default null,
@@ -84,6 +98,7 @@ public class OperationReportController {
                   index idx_report_period (period_label)
                 ) engine=InnoDB default charset=utf8mb4
                 """);
+        addColumn("biz_operation_report", "sub_category", "varchar(32) default null");
         addColumn("biz_operation_report", "source_label", "varchar(255) default null");
         addColumn("biz_operation_report", "source_snapshot_json", "text default null");
         addColumn("biz_operation_report", "ai_analysis", "text default null");
@@ -93,6 +108,21 @@ public class OperationReportController {
         addColumn("biz_operation_report", "generated_at", "datetime default null");
         addColumn("biz_operation_report", "generated_by", "bigint default null");
         addColumn("biz_operation_report", "generated_by_name", "varchar(100) default null");
+        jdbcTemplate.execute("""
+                create table if not exists biz_operation_report_stat_snapshot (
+                  id bigint primary key auto_increment,
+                  report_type varchar(32) not null,
+                  period_label varchar(100) not null,
+                  period_start date not null,
+                  period_end date not null,
+                  generated_by bigint default null,
+                  generated_by_name varchar(100) default null,
+                  snapshot_json mediumtext not null,
+                  created_at datetime not null default current_timestamp,
+                  index idx_report_stat_type_period (report_type, period_label),
+                  index idx_report_stat_time (created_at)
+                ) engine=InnoDB default charset=utf8mb4
+                """);
         jdbcTemplate.execute("""
                 create table if not exists biz_operation_report_regeneration (
                   id bigint primary key auto_increment,
@@ -132,7 +162,11 @@ public class OperationReportController {
                   work_day varchar(32) not null,
                   row_no int not null default 1,
                   project varchar(255) default null,
+                  target_count int default null,
+                  actual_count int default null,
+                  connected_count int default null,
                   completed_content text,
+                  remark text,
                   plan_finish_date date default null,
                   owner_id bigint default null,
                   owner_name varchar(100) default null,
@@ -144,6 +178,10 @@ public class OperationReportController {
                   index idx_work_daily_day (work_day)
                 ) engine=InnoDB default charset=utf8mb4
                 """);
+        addColumn("biz_work_daily", "target_count", "int default null");
+        addColumn("biz_work_daily", "actual_count", "int default null");
+        addColumn("biz_work_daily", "connected_count", "int default null");
+        addColumn("biz_work_daily", "remark", "text");
         jdbcTemplate.execute("""
                 create table if not exists biz_next_week_plan_item (
                   id bigint primary key auto_increment,
@@ -164,34 +202,134 @@ public class OperationReportController {
         jdbcTemplate.update("""
                 insert ignore into sys_permission(perm_code, perm_name, perm_type, parent_code, path_pattern, sort_no)
                 values
-                ('reports:view','周报月报查看','menu',null,'GET:/api/reports/**',87),
-                ('reports:write','周报月报维护','button','reports:view','POST:/api/reports/**;PUT:/api/reports/**;DELETE:/api/reports/**',88),
-                ('reports:export','报告导出','button','reports:view','GET:/api/reports/**/export/word',89),
-                ('operationTracking:view','运营事务跟踪查看','menu',null,'GET:/api/operation-tracking/**',90),
-                ('operationTracking:write','运营事务跟踪维护','button','operationTracking:view','POST:/api/operation-tracking/**;PUT:/api/operation-tracking/**;DELETE:/api/operation-tracking/**',91),
-                ('operationTracking:export','运营事务跟踪导出','button','operationTracking:view','GET:/api/operation-tracking/**/export/**',92)
+                ('reports:view','鍛ㄦ姤鏈堟姤鏌ョ湅','menu',null,'GET:/api/reports/**',87),
+                ('reports:write','鍛ㄦ姤鏈堟姤缁存姢','button','reports:view','POST:/api/reports/**;PUT:/api/reports/**;DELETE:/api/reports/**',88),
+                ('reports:export','鎶ュ憡瀵煎嚭','button','reports:view','GET:/api/reports/**/export/word',89),
+                ('operationTracking:view','杩愯惀浜嬪姟璺熻釜鏌ョ湅','menu',null,'GET:/api/operation-tracking/**',90),
+                ('operationTracking:write','杩愯惀浜嬪姟璺熻釜缁存姢','button','operationTracking:view','POST:/api/operation-tracking/**;PUT:/api/operation-tracking/**;DELETE:/api/operation-tracking/**',91),
+                ('operationTracking:export','杩愯惀浜嬪姟璺熻釜瀵煎嚭','button','operationTracking:view','GET:/api/operation-tracking/**/export/**',92)
                 """);
         jdbcTemplate.update("""
                 insert ignore into sys_role_permission(role_code, perm_code)
                 values
-                ('operator','reports:view'),('operator','reports:write'),('operator','reports:export'),
-                ('viewer','reports:view'),('viewer','reports:export'),
-                ('staff','reports:view'),('staff','reports:write'),('staff','reports:export'),
-                ('operator','operationTracking:view'),('operator','operationTracking:write'),('operator','operationTracking:export'),
-                ('viewer','operationTracking:view'),('viewer','operationTracking:export'),
-                ('staff','operationTracking:view'),('staff','operationTracking:write'),('staff','operationTracking:export')
+                ('super_admin','reports:view'),('super_admin','reports:write'),('super_admin','reports:export'),
+                ('operation_manager','reports:view'),('operation_manager','reports:write'),('operation_manager','reports:export'),
+                ('super_admin','operationTracking:view'),('super_admin','operationTracking:write'),('super_admin','operationTracking:export'),
+                ('operation_manager','operationTracking:view'),('operation_manager','operationTracking:write'),('operation_manager','operationTracking:export')
                 """);
-        jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) select 'admin', perm_code from sys_permission where perm_code like 'reports:%'");
-        jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) select 'admin', perm_code from sys_permission where perm_code like 'operationTracking:%'");
+        jdbcTemplate.update("""
+                insert ignore into sys_role_permission(role_code, perm_code)
+                values
+                ('sales_consultant','operationTracking:view'),
+                ('sales_consultant','operationTracking:write'),
+                ('sales_consultant','operationTracking:export')
+                """);
+        jdbcTemplate.update("""
+                delete from sys_role_permission
+                where role_code='sales_consultant'
+                  and perm_code in ('reports:view','reports:write','reports:export','reports:create','reports:update','reports:delete')
+                """);
+        jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) select 'system_admin', perm_code from sys_permission where perm_code like 'reports:%'");
+        jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) select 'system_admin', perm_code from sys_permission where perm_code like 'operationTracking:%'");
+        // 鎵归噺鎿嶄綔澶囦唤涓庨獙璇佺浉鍏宠〃
+        jdbcTemplate.execute("""
+                create table if not exists report_backups (
+                  id bigint primary key auto_increment,
+                  backup_batch_id varchar(64) not null,
+                  report_id bigint not null,
+                  report_data longtext not null,
+                  report_name varchar(255) not null,
+                  backup_reason varchar(50) not null default 'BATCH_DELETE',
+                  operator_id bigint not null,
+                  operator_name varchar(100) not null,
+                  admin_id bigint not null,
+                  admin_name varchar(100) not null,
+                  data_size int not null default 0,
+                  created_at datetime not null default current_timestamp,
+                  index idx_batch (backup_batch_id),
+                  index idx_report (report_id),
+                  index idx_name (report_name),
+                  index idx_time (created_at)
+                ) engine=InnoDB default charset=utf8mb4
+                """);
+        addColumn("report_backups", "target_type", "varchar(50) not null default 'REPORT'");
+        jdbcTemplate.execute("""
+                create table if not exists admin_verify_tokens (
+                  id bigint primary key auto_increment,
+                  token varchar(128) not null,
+                  admin_id bigint not null,
+                  admin_name varchar(100) not null,
+                  operator_id bigint not null,
+                  used tinyint not null default 0,
+                  expires_at datetime not null,
+                  created_at datetime not null default current_timestamp,
+                  unique index uk_token (token),
+                  index idx_expires (expires_at),
+                  index idx_used (used)
+                ) engine=InnoDB default charset=utf8mb4
+                """);
+        addColumn("admin_verify_tokens", "operation_type", "varchar(80) default null");
+        addColumn("admin_verify_tokens", "target_type", "varchar(50) default null");
+        addColumn("admin_verify_tokens", "target_ids_hash", "varchar(64) default null");
+        jdbcTemplate.execute("""
+                create table if not exists sys_audit_log (
+                  id bigint primary key auto_increment,
+                  action varchar(50) not null,
+                  target_type varchar(50) not null,
+                  target_ids text,
+                  backup_batch_id varchar(64) default null,
+                  operator_id bigint not null,
+                  operator_name varchar(100) not null,
+                  admin_id bigint default null,
+                  admin_name varchar(100) default null,
+                  summary varchar(500) not null,
+                  result varchar(20) not null default 'SUCCESS',
+                  error_message text default null,
+                  ip_address varchar(45) default null,
+                  user_agent varchar(500) default null,
+                  created_at datetime not null default current_timestamp,
+                  index idx_action (action),
+                  index idx_time (created_at),
+                  index idx_operator (operator_id)
+                ) engine=InnoDB default charset=utf8mb4
+                """);
+        // 鎵归噺鎿嶄綔鏉冮檺
+        jdbcTemplate.update("""
+                insert ignore into sys_permission(perm_code, perm_name, perm_type, parent_code, path_pattern, sort_no)
+                values
+                ('reports:batch','鎵归噺鎶ヨ〃鎿嶄綔','button','reports:view','POST:/api/reports/batch-*;POST:/api/reports/verify-admin',93),
+                ('operationTracking:batch','杩愯惀鎵归噺鎿嶄綔','button','operationTracking:view','POST:/api/operation-tracking/batch-*;POST:/api/operation-tracking/verify-admin',94),
+                ('system:backup','鏁版嵁澶囦唤绠＄悊','menu','system:view','GET:/api/system/backups/**;POST:/api/system/backups/**;DELETE:/api/system/backups/**',99)
+                """);
+        jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) select 'system_admin', perm_code from sys_permission where perm_code in ('reports:batch','operationTracking:batch','system:backup')");
+        // 浠?system_admin 鍙巿鏉冩壒閲忔搷浣滃拰璁块棶鏁版嵁澶囦唤涓撳尯
     }
 
     @GetMapping
-    public ApiResponse<List<Map<String, Object>>> list(@RequestParam(required = false) String type) {
+    public ApiResponse<List<Map<String, Object>>> list(@RequestParam(required = false) String type,
+                                                       HttpServletRequest request) {
+        Map<String, Object> user = currentUser(request);
+        if (user == null) return ApiResponse.unauthorized("login expired");
+        if (isSalesConsultant(user)) {
+            if (type != null && !type.isBlank() && !"宸ヤ綔鍛ㄦ姤".equals(type)) {
+                return ApiResponse.ok(List.of());
+            }
+            return ApiResponse.ok(jdbcTemplate.queryForList("""
+                    select id, title, report_type as type, period_label as period, owner_name as owner, status,
+                           report_scope as scope, source_label,
+                           date_format(generated_at, '%Y-%m-%d %H:%i') as `generated`,
+                           date_format(updated_at, '%Y-%m-%d %H:%i') as updated, content
+                    from biz_operation_report
+                    where deleted=0 and report_type='宸ヤ綔鍛ㄦ姤' and owner_id=?
+                    order by updated_at desc
+                    limit 300
+                    """, user.get("id")));
+        }
         if (type == null || type.isBlank()) {
             return ApiResponse.ok(jdbcTemplate.queryForList("""
                     select id, title, report_type as type, period_label as period, owner_name as owner, status,
                            report_scope as scope, source_label,
-                           date_format(generated_at, '%Y-%m-%d %H:%i') as generated,
+                           date_format(generated_at, '%Y-%m-%d %H:%i') as `generated`,
                            date_format(updated_at, '%Y-%m-%d %H:%i') as updated, content
                     from biz_operation_report
                     where deleted=0
@@ -202,7 +340,7 @@ public class OperationReportController {
         return ApiResponse.ok(jdbcTemplate.queryForList("""
                 select id, title, report_type as type, period_label as period, owner_name as owner, status,
                        report_scope as scope, source_label,
-                       date_format(generated_at, '%Y-%m-%d %H:%i') as generated,
+                       date_format(generated_at, '%Y-%m-%d %H:%i') as `generated`,
                        date_format(updated_at, '%Y-%m-%d %H:%i') as updated, content
                 from biz_operation_report
                 where deleted=0 and report_type=?
@@ -222,12 +360,14 @@ public class OperationReportController {
                                                            HttpServletRequest request) {
         Map<String, Object> user = currentUser(request);
         if (user == null) return ApiResponse.unauthorized("login expired");
-        if (!isSystemAdmin(user) && !isOperator(user) && !"viewer".equals(String.valueOf(user.get("role_code")))) {
+        if (!isSystemAdmin(user) && !isOperator(user)) {
             return ApiResponse.forbidden("operation report stats are only available to operation roles");
         }
         try {
             PeriodRange range = normalizeRange(type, period, year, quarter, month, startDate, endDate);
-            return ApiResponse.ok(buildOperationStats(range));
+            Map<String, Object> stats = reportService.buildOperationStats(range);
+            persistOperationStatsSnapshot(range, stats, user);
+            return ApiResponse.ok(stats);
         } catch (Exception e) {
             Map<String, Object> fallback = new LinkedHashMap<>();
             fallback.put("error", e.getMessage());
@@ -238,12 +378,68 @@ public class OperationReportController {
         }
     }
 
+    // ======================== New dedicated weekly/monthly endpoints ========================
+
+    @GetMapping("/weekly-stats")
+    public ApiResponse<Map<String, Object>> weeklyStats(
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate,
+            HttpServletRequest request) {
+        Map<String, Object> user = currentUser(request);
+        if (user == null) return ApiResponse.unauthorized("login expired");
+        if (!isSystemAdmin(user) && !isOperator(user)) {
+            return ApiResponse.forbidden("operation report stats are only available to operation roles");
+        }
+        try {
+            PeriodRange range = reportService.normalizeWeekly(startDate, endDate);
+            Map<String, Object> stats = reportService.buildWeeklyStats(range);
+            persistOperationStatsSnapshot(range, stats, user);
+            return ApiResponse.ok(stats);
+        } catch (Exception e) {
+            return ApiResponse.ok(fallbackError(e, "weekly"));
+        }
+    }
+
+    @GetMapping("/monthly-stats")
+    public ApiResponse<Map<String, Object>> monthlyStats(
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month,
+            HttpServletRequest request) {
+        Map<String, Object> user = currentUser(request);
+        if (user == null) return ApiResponse.unauthorized("login expired");
+        if (!isSystemAdmin(user) && !isOperator(user)) {
+            return ApiResponse.forbidden("operation report stats are only available to operation roles");
+        }
+        try {
+            PeriodRange range = reportService.normalizeMonthly(year, month);
+            Map<String, Object> stats = reportService.buildMonthlyStats(range);
+            persistOperationStatsSnapshot(range, stats, user);
+            return ApiResponse.ok(stats);
+        } catch (Exception e) {
+            return ApiResponse.ok(fallbackError(e, "monthly"));
+        }
+    }
+
+    @GetMapping("/staff-work-weeklies")
+    public ApiResponse<List<Map<String, Object>>> staffWorkWeeklies(
+            @RequestParam(required = false) String periodLabel,
+            HttpServletRequest request) {
+        Map<String, Object> user = currentUser(request);
+        if (user == null) return ApiResponse.unauthorized("login expired");
+        if (!isSystemAdmin(user) && !isOperator(user)) {
+            return ApiResponse.forbidden("operation report stats are only available to operation roles");
+        }
+        return ApiResponse.ok(reportService.aggregateStaffWorkWeeklies(periodLabel));
+    }
+
     @GetMapping("/work-daily")
     public ApiResponse<List<Map<String, Object>>> workDaily(@RequestParam String period, HttpServletRequest request) {
         Map<String, Object> user = currentUser(request);
         if (user == null) return ApiResponse.unauthorized("login expired");
         return ApiResponse.ok(jdbcTemplate.queryForList("""
-                select id, work_day as day, row_no as no, project, completed_content as content,
+                select id, work_day as day, row_no as no, project,
+                       target_count as target, actual_count as actual, connected_count as connected,
+                       completed_content as content, remark,
                        date_format(plan_finish_date, '%Y-%m-%d') as due,
                        owner_id, owner_name, date_format(updated_at, '%Y-%m-%d %H:%i') as updated
                 from biz_work_daily
@@ -294,12 +490,14 @@ public class OperationReportController {
             String day = val(row, "day");
             String project = val(row, "project");
             String content = val(row, "content");
-            if (day.isBlank() || (project.isBlank() && content.isBlank())) continue;
+            String remark = val(row, "remark");
+            if (day.isBlank() || project.isBlank()) continue;
             jdbcTemplate.update("""
-                    insert into biz_work_daily(period_label, work_day, row_no, project, completed_content,
-                      plan_finish_date, owner_id, owner_name)
-                    values(?,?,?,?,?,?,?,?)
-                    """, period, day, number(row.get("no")), project, content, nullableDate(val(row, "due")),
+                    insert into biz_work_daily(period_label, work_day, row_no, project, target_count,
+                      actual_count, connected_count, completed_content, remark, plan_finish_date, owner_id, owner_name)
+                    values(?,?,?,?,?,?,?,?,?,?,?,?)
+                    """, period, day, number(row.get("no")), project, nullableNumber(row.get("target")),
+                    nullableNumber(row.get("actual")), nullableNumber(row.get("connected")), content, remark, nullableDate(val(row, "due")),
                     user.get("id"), user.get("real_name"));
             saved++;
         }
@@ -310,6 +508,7 @@ public class OperationReportController {
     public ApiResponse<List<Map<String, Object>>> nextWeekPlan(@RequestParam String period, HttpServletRequest request) {
         Map<String, Object> user = currentUser(request);
         if (user == null) return ApiResponse.unauthorized("login expired");
+        if (isSalesConsultant(user)) return ApiResponse.forbidden("sales consultants cannot view company plan");
         return ApiResponse.ok(jdbcTemplate.queryForList("""
                 select id, row_no as no, project, plan_task as task,
                        date_format(expected_end_date, '%Y-%m-%d') as due,
@@ -349,7 +548,7 @@ public class OperationReportController {
     @PostMapping
     public ApiResponse<Object> create(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         Map<String, Object> user = currentUser(request);
-        if (user == null) return ApiResponse.unauthorized("登录已失效");
+        if (user == null) return ApiResponse.unauthorized("login expired");
         String type = val(body, "type");
         ApiResponse<Object> validation = validateWrite(type, user, false, null);
         if (validation != null) return validation;
@@ -358,17 +557,20 @@ public class OperationReportController {
         String period = val(body, "period");
         ApiResponse<Object> dataValidation = validateDataSnapshot(type, val(body, "sourceSnapshot"));
         if (dataValidation != null) return dataValidation;
-        if (title.isBlank() || period.isBlank()) return ApiResponse.badRequest("报告标题和统计周期不能为空");
-        Long exists = jdbcTemplate.queryForObject("""
-                select count(*) from biz_operation_report
-                where deleted=0 and report_type=? and period_label=? and ifnull(owner_id,0)=?
-                """, Long.class, type, period, reportOwnerId(type, user));
-        if (exists != null && exists > 0) return ApiResponse.fail("本周期报告已存在，请在报告留存中编辑，避免重复提交");
+        if (title.isBlank() || period.isBlank()) return ApiResponse.badRequest("title and period required");
 
         jdbcTemplate.update("""
                 insert into biz_operation_report(title, report_type, period_label, report_scope, content, status,
-                  owner_id, owner_name, source_label, source_snapshot_json, generated_at, generated_by, generated_by_name)
-                values(?,?,?,?,?,?,?,?,?, ?, now(), ?, ?)
+                  owner_id, owner_name, source_label, source_snapshot_json, generated_at, generated_by, generated_by_name, deleted)
+                values(?,?,?,?,?,?,?,?,?, ?, now(), ?, ?, 0)
+                on duplicate key update
+                  content = values(content),
+                  status = values(status),
+                  source_snapshot_json = values(source_snapshot_json),
+                  generated_at = values(generated_at),
+                  generated_by = values(generated_by),
+                  generated_by_name = values(generated_by_name),
+                  updated_at = now()
                 """, title, type, period, val(body, "scope"), val(body, "content"), val(body, "status", "草稿"),
                 reportOwnerId(type, user), reportOwnerName(type, user), sourceLabel(type), val(body, "sourceSnapshot"),
                 user.get("id"), user.get("real_name"));
@@ -378,9 +580,9 @@ public class OperationReportController {
     @PutMapping("/{id}")
     public ApiResponse<Object> update(@PathVariable Long id, @RequestBody Map<String, Object> body, HttpServletRequest request) {
         Map<String, Object> user = currentUser(request);
-        if (user == null) return ApiResponse.unauthorized("登录已失效");
+        if (user == null) return ApiResponse.unauthorized("login expired");
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("select owner_id, report_type from biz_operation_report where id=? and deleted=0", id);
-        if (rows.isEmpty()) return ApiResponse.fail("报告不存在或已删除");
+        if (rows.isEmpty()) return ApiResponse.fail("report not found");
         ApiResponse<Object> validation = validateWrite(String.valueOf(rows.get(0).get("report_type")), user, true, rows.get(0));
         if (validation != null) return validation;
 
@@ -394,7 +596,7 @@ public class OperationReportController {
                     updated_at=now()
                 where id=?
                 """, val(body, "title"), val(body, "period"), val(body, "content"), val(body, "status", "草稿"),
-                val(body, "sourceSnapshot"), val(body, "sourceSnapshot"), val(body, "sourceSnapshot"), user.get("id"),
+                val(body, "sourceSnapshot"), val(body, "sourceSnapshot"), val(body, "sourceSnapshot"), val(body, "sourceSnapshot"), user.get("id"),
                 val(body, "sourceSnapshot"), user.get("real_name"), id);
         return ApiResponse.ok(Map.of("updated", true));
     }
@@ -402,10 +604,171 @@ public class OperationReportController {
     @DeleteMapping("/{id}")
     public ApiResponse<Object> delete(@PathVariable Long id, HttpServletRequest request) {
         Map<String, Object> user = currentUser(request);
-        if (user == null) return ApiResponse.unauthorized("登录已失效");
-        if (!isSystemAdmin(user)) return ApiResponse.forbidden("仅系统管理员可以删除报告");
+        if (user == null) return ApiResponse.unauthorized("login expired");
+        if (!isSystemAdmin(user)) return ApiResponse.forbidden("only system admins can delete reports");
         jdbcTemplate.update("update biz_operation_report set deleted=1 where id=?", id);
         return ApiResponse.ok(Map.of("deleted", true));
+    }
+
+    // ======================== 鎵归噺鎿嶄綔涓庣鐞嗛獙璇?========================
+
+    @PostMapping("/verify-admin")
+    public ApiResponse<Map<String, Object>> verifyAdmin(@RequestBody Map<String, Object> body, HttpServletRequest request) {
+        Map<String, Object> user = currentUser(request);
+        if (user == null) return ApiResponse.unauthorized("login expired");
+        String username = val(body, "username");
+        String password = val(body, "password");
+        String operationType = val(body, "operationType");
+        String targetType = val(body, "targetType");
+        String targetIdsHash = idsHash(extractLongIds(body.get("targetIds")));
+        if (username.isBlank() || password.isBlank()) return ApiResponse.badRequest("admin username and password required");
+
+        String ip = clientIp(request);
+        Long failCount = jdbcTemplate.queryForObject(
+                "select count(*) from sys_audit_log where action='VERIFY_ADMIN' and result='FAILURE' and ip_address=? and created_at > date_sub(now(), interval 5 minute)",
+                Long.class, ip);
+        if (failCount != null && failCount >= 5) return ApiResponse.fail("too many failed attempts, please try later");
+
+        List<Map<String, Object>> adminRows = jdbcTemplate.queryForList(
+                "select id, username, password, real_name, role_code, status from sys_user where username=? and status='enabled'", username);
+        if (adminRows.isEmpty()) {
+            auditLog(null, "VERIFY_ADMIN", "USER", "[]", null, user, null, "admin verification failed: account not found", "FAILURE", "bad credentials", request);
+            return ApiResponse.fail("admin account or password error");
+        }
+        Map<String, Object> admin = adminRows.get(0);
+        if (!com.yidong.icoa.util.PasswordUtil.matches(password, String.valueOf(admin.get("password")))) {
+            auditLog(null, "VERIFY_ADMIN", "USER", "[]", null, user, admin, "admin verification failed: bad password", "FAILURE", "bad credentials", request);
+            return ApiResponse.fail("admin account or password error");
+        }
+
+        String role = String.valueOf(admin.get("role_code"));
+        boolean allowed = "system_admin".equals(role) || "admin".equals(String.valueOf(admin.get("username")));
+        if (!allowed) {
+            auditLog(null, "VERIFY_ADMIN", "USER", "[]", null, user, admin, "admin verification failed: role=" + role, "FAILURE", "not system admin", request);
+            return ApiResponse.fail("only system administrator can authorize this operation");
+        }
+
+        String token = UUID.randomUUID().toString().replace("-", "");
+        jdbcTemplate.update(
+                "insert into admin_verify_tokens(token, admin_id, admin_name, operator_id, operation_type, target_type, target_ids_hash, used, expires_at) values(?,?,?,?,?,?,?,0,date_add(now(), interval 5 minute))",
+                token, admin.get("id"), admin.get("real_name"), user.get("id"), operationType, targetType, targetIdsHash);
+        auditLog(null, "VERIFY_ADMIN", "USER", "[]", null, user, admin, "admin verified", "SUCCESS", null, request);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("confirmToken", token);
+        result.put("adminName", String.valueOf(admin.get("real_name")));
+        result.put("expiresIn", 300);
+        return ApiResponse.ok(result);
+    }
+
+    @PostMapping("/batch-delete")
+    public ApiResponse<Map<String, Object>> batchDelete(@RequestBody Map<String, Object> body, HttpServletRequest request) {
+        Map<String, Object> user = currentUser(request);
+        if (user == null) return ApiResponse.unauthorized("login expired");
+        if (!isSystemAdmin(user)) return ApiResponse.forbidden("only system admins can batch delete reports");
+        List<Long> reportIds = extractLongIds(body.get("reportIds"));
+        if (reportIds.isEmpty()) return ApiResponse.badRequest("please select reports");
+        if (reportIds.size() > 1000) return ApiResponse.badRequest("max 1000 records per operation");
+
+        Map<String, Object> admin = consumeAdminToken(val(body, "confirmToken"), "operation-report-batch-delete", "REPORT", reportIds, user);
+        String backupBatchId = backupReports(reportIds, "BATCH_DELETE", user, admin);
+        int deleted = 0;
+        for (Long reportId : reportIds) {
+            int affected = jdbcTemplate.update("update biz_operation_report set deleted=1 where id=? and deleted=0", reportId);
+            if (affected > 0) deleted++;
+        }
+        auditLog(null, "BATCH_DELETE", "REPORT", toJson(reportIds), backupBatchId, user, admin,
+                "batch delete reports " + deleted, "SUCCESS", null, request);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("deletedCount", deleted);
+        result.put("backedUpCount", reportIds.size());
+        result.put("backupBatchId", backupBatchId);
+        return ApiResponse.ok(result);
+    }
+
+    @PostMapping("/batch-update")
+    public ApiResponse<Map<String, Object>> batchUpdate(@RequestBody Map<String, Object> body, HttpServletRequest request) {
+        Map<String, Object> user = currentUser(request);
+        if (user == null) return ApiResponse.unauthorized("login expired");
+        if (!isSystemAdmin(user)) return ApiResponse.forbidden("only system admins can batch update reports");
+        List<Long> reportIds = extractLongIds(body.get("reportIds"));
+        if (reportIds.isEmpty()) return ApiResponse.badRequest("please select reports");
+        if (reportIds.size() > 1000) return ApiResponse.badRequest("max 1000 records per operation");
+        Map<String, Object> updateFields = map(body.get("updateFields"));
+        if (updateFields.isEmpty()) return ApiResponse.badRequest("no fields to update");
+
+        Map<String, Object> admin = consumeAdminToken(val(body, "confirmToken"), "operation-report-batch-update", "REPORT", reportIds, user);
+        String backupBatchId = backupReports(reportIds, "BATCH_UPDATE", user, admin);
+        Set<String> allowedFields = Set.of("title", "period_label", "report_scope", "content", "status");
+        int updated = 0;
+        for (Long reportId : reportIds) {
+            StringBuilder setClause = new StringBuilder("set updated_at=now()");
+            List<Object> params = new ArrayList<>();
+            for (Map.Entry<String, Object> entry : updateFields.entrySet()) {
+                if (!allowedFields.contains(entry.getKey())) continue;
+                setClause.append(", ").append(entry.getKey()).append("=?");
+                params.add(entry.getValue());
+            }
+            if (params.isEmpty()) return ApiResponse.badRequest("no allowed fields to update");
+            params.add(reportId);
+            int affected = jdbcTemplate.update("update biz_operation_report " + setClause + " where id=? and deleted=0", params.toArray());
+            if (affected > 0) updated++;
+        }
+        auditLog(null, "BATCH_UPDATE", "REPORT", toJson(reportIds), backupBatchId, user, admin,
+                "batch update reports " + updated, "SUCCESS", null, request);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("updatedCount", updated);
+        result.put("backupBatchId", backupBatchId);
+        return ApiResponse.ok(result);
+    }
+
+    private Map<String, Object> consumeAdminToken(String confirmToken, String operationType, String targetType,
+                                                  List<Long> ids, Map<String, Object> user) {
+        if (confirmToken == null || confirmToken.isBlank()) throw new IllegalArgumentException("admin verification required");
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "select * from admin_verify_tokens where token=? and used=0 and expires_at > now() and operator_id=?",
+                confirmToken, user.get("id"));
+        if (rows.isEmpty()) throw new IllegalArgumentException("admin verification expired or mismatched");
+        Map<String, Object> row = rows.get(0);
+        String savedOperation = String.valueOf(row.get("operation_type") == null ? "" : row.get("operation_type"));
+        String savedTarget = String.valueOf(row.get("target_type") == null ? "" : row.get("target_type"));
+        String savedHash = String.valueOf(row.get("target_ids_hash") == null ? "" : row.get("target_ids_hash"));
+        if (!savedOperation.isBlank() && !savedOperation.equals(operationType)) throw new IllegalArgumentException("admin verification operation mismatched");
+        if (!savedTarget.isBlank() && !savedTarget.equals(targetType)) throw new IllegalArgumentException("admin verification target mismatched");
+        if (!savedHash.isBlank() && !savedHash.equals(idsHash(ids))) throw new IllegalArgumentException("admin verification records mismatched");
+        jdbcTemplate.update("update admin_verify_tokens set used=1 where token=?", confirmToken);
+        return Map.of("id", row.get("admin_id"), "real_name", row.get("admin_name"));
+    }
+
+    private String backupReports(List<Long> reportIds, String reason, Map<String, Object> user, Map<String, Object> admin) {
+        String backupBatchId = "BAK-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd")) + "-"
+                + UUID.randomUUID().toString().replace("-", "").substring(0, 4).toUpperCase();
+        for (Long reportId : reportIds) {
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList("select * from biz_operation_report where id=? and deleted=0", reportId);
+            if (rows.isEmpty()) continue;
+            Map<String, Object> row = rows.get(0);
+            String reportJson = toJson(row);
+            jdbcTemplate.update(
+                    "insert into report_backups(backup_batch_id, report_id, report_data, report_name, backup_reason, operator_id, operator_name, admin_id, admin_name, data_size, target_type) values(?,?,?,?,?,?,?,?,?,?,?)",
+                    backupBatchId, reportId, reportJson, String.valueOf(row.get("title")), reason,
+                    user.get("id"), user.get("real_name"), admin.get("id"), admin.get("real_name"),
+                    reportJson.getBytes(StandardCharsets.UTF_8).length, "REPORT");
+        }
+        return backupBatchId;
+    }
+
+    private void auditLog(Long reportId, String action, String targetType, String targetIds,
+                          String backupBatchId, Map<String, Object> user, Map<String, Object> adminUser,
+                          String summary, String result, String errorMessage, HttpServletRequest request) {
+        try {
+            jdbcTemplate.update(
+                    "insert into sys_audit_log(action, target_type, target_ids, backup_batch_id, operator_id, operator_name, admin_id, admin_name, summary, result, error_message, ip_address, user_agent) values(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    action, targetType, targetIds, backupBatchId,
+                    user.get("id"), user.get("real_name"),
+                    adminUser != null ? adminUser.get("id") : null,
+                    adminUser != null ? adminUser.get("real_name") : null,
+                    summary, result, errorMessage,
+                    clientIp(request), request.getHeader("User-Agent"));
+        } catch (Exception ignored) {}
     }
 
     @PostMapping("/ai-analysis")
@@ -413,8 +776,8 @@ public class OperationReportController {
         Map<String, Object> user = currentUser(request);
         if (user == null) return ApiResponse.unauthorized("login expired");
         Map<String, Object> snapshot = map(body.get("sourceSnapshot"));
-        String type = val(body, "type", "周报");
-        String title = val(body, "title", "运营报告");
+        String type = val(body, "type", "鍛ㄦ姤");
+        String title = val(body, "title", "杩愯惀鎶ュ憡");
         String content = val(body, "content");
         Map<String, Object> result = buildAiAnalysis(type, title, content, snapshot);
         audit(null, "ai_analysis", "generate report ai analysis", user, request);
@@ -496,7 +859,7 @@ public class OperationReportController {
         }
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 select id, title, report_type, period_label, report_scope, content, status, owner_id, owner_name,
-                       source_label, generated_by_name, generated_at, updated_at
+                       source_label, source_snapshot_json, generated_by_name, generated_at, updated_at
                 from biz_operation_report
                 where id=? and deleted=0
                 """, id);
@@ -511,21 +874,252 @@ public class OperationReportController {
         response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''"
                 + URLEncoder.encode(title + ".docx", StandardCharsets.UTF_8).replace("+", "%20"));
         try (XWPFDocument document = new XWPFDocument()) {
-            addParagraph(document, title, true, 18, ParagraphAlignment.CENTER);
-            Map<String, String> meta = new LinkedHashMap<>();
-            meta.put("报告类型", String.valueOf(row.get("report_type")));
-            meta.put("统计周期", String.valueOf(row.get("period_label")));
-            meta.put("生成用户", String.valueOf(row.get("generated_by_name") == null ? row.get("owner_name") : row.get("generated_by_name")));
-            meta.put("导出时间", LocalDateTime.now().format(EXPORT_TIME));
-            meta.put("数据来源", String.valueOf(row.get("source_label") == null ? sourceLabel(String.valueOf(row.get("report_type"))) : row.get("source_label")));
-            meta.forEach((key, value) -> addParagraph(document, key + "：" + value, false, 11, ParagraphAlignment.LEFT));
+            String reportType = String.valueOf(row.get("report_type"));
+            Map<String, Object> snapshot = parseJsonMap(String.valueOf(row.get("source_snapshot_json") == null ? "" : row.get("source_snapshot_json")));
+
+            // ── Title ──
+            addParagraph(document, title, true, 22, ParagraphAlignment.CENTER);
+            addParagraph(document, "", false, 6, ParagraphAlignment.LEFT);
+
+            // ── Metadata table ──
+            String[][] metaData = {
+                {"报告类型", reportType},
+                {"统计周期", String.valueOf(row.get("period_label"))},
+                {"生成用户", String.valueOf(row.get("generated_by_name") == null ? row.get("owner_name") : row.get("generated_by_name"))},
+                {"导出时间", LocalDateTime.now().format(EXPORT_TIME)}
+            };
+            XWPFTable metaTable = document.createTable(metaData.length, 2);
+            styleTable(metaTable, "F5F7FA", "1F2937", 10);
+            for (int i = 0; i < metaData.length; i++) {
+                setCell(metaTable.getRow(i).getCell(0), metaData[i][0], true, "6B7280", "F5F7FA", 10);
+                setCell(metaTable.getRow(i).getCell(1), metaData[i][1], false, "1F2937", "FFFFFF", 10);
+            }
             addParagraph(document, "", false, 10, ParagraphAlignment.LEFT);
+
+            // ── Build KPI data from snapshot or content ──
+            KpiData kpi = extractKpiData(snapshot, row);
+
+            if (kpi != null && kpi.hasData()) {
+                // ── Section 1: KPI Dashboard ──
+                addStyledHeading(document, "一、本周数据概览", 16);
+
+                XWPFTable kpiTable = document.createTable(5, 4);
+                styleTable(kpiTable, "F5F7FA", "1F2937", 11);
+                // Header row
+                setCell(kpiTable.getRow(0).getCell(0), "指标", true, "FFFFFF", "2B579A", 11);
+                setCell(kpiTable.getRow(0).getCell(1), "目标", true, "FFFFFF", "2B579A", 11);
+                setCell(kpiTable.getRow(0).getCell(2), "实际完成", true, "FFFFFF", "2B579A", 11);
+                setCell(kpiTable.getRow(0).getCell(3), "达成率", true, "FFFFFF", "2B579A", 11);
+                // Data rows
+                String[] kpiBg = {"FFFFFF", "F8FAFC"};
+                addKpiRow(kpiTable.getRow(1), 0, "电话数量", kpi.callTarget, kpi.callActual, kpi.callActual, kpiBg[0]);
+                addKpiRow(kpiTable.getRow(2), 1, "微信数量", kpi.wechatTarget, kpi.wechatActual, kpi.wechatActual, kpiBg[1]);
+                addKpiRow(kpiTable.getRow(3), 2, "意向客户", kpi.intentTarget, kpi.intentActual, kpi.intentActual, kpiBg[0]);
+                addKpiRow(kpiTable.getRow(4), 3, "电话接通", 0, kpi.callConnected, kpi.callActual, kpiBg[1]);
+
+                addParagraph(document, "", false, 10, ParagraphAlignment.LEFT);
+
+                // ── Section 2: Daily Breakdown Table ──
+                addStyledHeading(document, "二、每日工作明细", 16);
+
+                if (kpi.dailyRows != null && !kpi.dailyRows.isEmpty()) {
+                    int colCount = 5;
+                    int rowCount = kpi.dailyRows.size() + 1;
+                    XWPFTable dailyTable = document.createTable(rowCount, colCount);
+                    styleTable(dailyTable, "E5E7EB", "374151", 10);
+                    // Header
+                    String[] headers = {"日期", "电话(目标/实际/接通)", "微信(目标/实际)", "意向(目标/实际)", "其他工作事项"};
+                    for (int c = 0; c < headers.length; c++) {
+                        setCell(dailyTable.getRow(0).getCell(c), headers[c], true, "FFFFFF", "374151", 10);
+                    }
+                    // Data
+                    for (int r = 0; r < kpi.dailyRows.size(); r++) {
+                        DailyRow dr = kpi.dailyRows.get(r);
+                        String rowBg = r % 2 == 0 ? "FFFFFF" : "F9FAFB";
+                        XWPFTableRow dRow = dailyTable.getRow(r + 1);
+                        setCell(dRow.getCell(0), dr.dayLabel, true, "374151", rowBg, 10);
+                        String phoneStr = dr.callTarget + " / " + dr.callActual + " / " + dr.callConnected;
+                        setCell(dRow.getCell(1), phoneStr, false, "1F2937", rowBg, 10);
+                        String wechatStr = dr.wechatTarget + " / " + dr.wechatActual;
+                        setCell(dRow.getCell(2), wechatStr, false, "1F2937", rowBg, 10);
+                        String intentStr = dr.intentTarget + " / " + dr.intentActual;
+                        setCell(dRow.getCell(3), intentStr, false, "1F2937", rowBg, 10);
+                        setCell(dRow.getCell(4), dr.otherContent != null ? dr.otherContent : "无", false, "6B7280", rowBg, 9);
+                    }
+                    addParagraph(document, "", false, 10, ParagraphAlignment.LEFT);
+                }
+            }
+
+            // ── Section 3: Content text ──
+            addStyledHeading(document, "三、详细报告", 16);
             String content = String.valueOf(row.get("content") == null ? "" : row.get("content"));
             for (String block : content.split("\\R\\R+")) {
-                addParagraph(document, block, false, 11, ParagraphAlignment.LEFT);
+                String trimmed = block.trim();
+                if (trimmed.isEmpty()) continue;
+                boolean isHeader = trimmed.startsWith("一、") || trimmed.startsWith("二、") || trimmed.startsWith("三、") || trimmed.startsWith("四、") || trimmed.startsWith("五、");
+                if (isHeader) {
+                    XWPFParagraph hp = document.createParagraph();
+                    hp.setAlignment(ParagraphAlignment.LEFT);
+                    hp.setSpacingBefore(160);
+                    hp.setSpacingAfter(60);
+                    XWPFRun hr = hp.createRun();
+                    hr.setFontFamily("Microsoft YaHei");
+                    hr.setFontSize(12);
+                    hr.setBold(true);
+                    hr.setColor("374151");
+                    hr.setText(trimmed);
+                } else {
+                    addParagraph(document, block, false, 10, ParagraphAlignment.LEFT);
+                }
             }
+
+            // ── Footer ──
+            addParagraph(document, "", false, 8, ParagraphAlignment.LEFT);
+            XWPFParagraph footer = document.createParagraph();
+            footer.setAlignment(ParagraphAlignment.CENTER);
+            XWPFRun footerRun = footer.createRun();
+            footerRun.setFontFamily("Microsoft YaHei");
+            footerRun.setFontSize(8);
+            footerRun.setColor("9CA3AF");
+            footerRun.setText("— 本报告由 ICOA 运营管理平台自动生成 —");
+
             document.write(response.getOutputStream());
         }
+    }
+
+    // ======================== export helper classes & methods ========================
+
+    private static class DailyRow {
+        String dayLabel;
+        int callTarget, callActual, callConnected;
+        int wechatTarget, wechatActual;
+        int intentTarget, intentActual;
+        String otherContent;
+    }
+
+    private static class KpiData {
+        int callTarget, callActual, callConnected;
+        int wechatTarget, wechatActual;
+        int intentTarget, intentActual;
+        List<DailyRow> dailyRows;
+        boolean hasData() { return callTarget > 0 || callActual > 0 || wechatActual > 0 || intentActual > 0; }
+    }
+
+    @SuppressWarnings("unchecked")
+    private KpiData extractKpiData(Map<String, Object> snapshot, Map<String, Object> row) {
+        KpiData kpi = new KpiData();
+        // Try snapshot first
+        Map<String, Object> workDailyRows = null;
+        Map<String, Object> workDayMetas = null;
+        if (!snapshot.isEmpty()) {
+            workDailyRows = map(snapshot.get("workDailyRows"));
+            workDayMetas = map(snapshot.get("workDayMetas"));
+        }
+        if (workDailyRows != null && !workDailyRows.isEmpty()) {
+            kpi.dailyRows = new ArrayList<>();
+            String[] dayOrder = {"周一","周二","周三","周四","周五","周六","周日"};
+            for (String day : dayOrder) {
+                DailyRow dr = new DailyRow();
+                dr.dayLabel = day;
+                if (workDayMetas != null) {
+                    Map<String, Object> meta = map(workDayMetas.get(day));
+                    if (!meta.isEmpty()) dr.dayLabel = String.valueOf(meta.getOrDefault("title", day));
+                }
+                List<Map<String, Object>> rows = (List<Map<String, Object>>) workDailyRows.get(day);
+                if (rows == null) rows = List.of();
+                for (Map<String, Object> r : rows) {
+                    String project = String.valueOf(r.getOrDefault("project", ""));
+                    int target = (int) number(r.get("target"));
+                    int actual = (int) number(r.get("actual"));
+                    int connected = (int) number(r.get("connected"));
+                    if (project.contains("电话")) {
+                        dr.callTarget = target;
+                        dr.callActual = actual;
+                        dr.callConnected = connected;
+                    } else if (project.contains("微信")) {
+                        dr.wechatTarget = target;
+                        dr.wechatActual = actual;
+                    } else if (project.contains("意向")) {
+                        dr.intentTarget = target;
+                        dr.intentActual = actual;
+                    } else if (project.contains("其他")) {
+                        dr.otherContent = String.valueOf(r.getOrDefault("content", r.getOrDefault("remark", "")));
+                    }
+                    if (!project.contains("其他")) {
+                        kpi.callTarget += dr.callTarget;
+                        kpi.callActual += dr.callActual;
+                        kpi.callConnected += dr.callConnected;
+                        kpi.wechatTarget += dr.wechatTarget;
+                        kpi.wechatActual += dr.wechatActual;
+                        kpi.intentTarget += dr.intentTarget;
+                        kpi.intentActual += dr.intentActual;
+                    }
+                }
+                kpi.dailyRows.add(dr);
+            }
+            return kpi;
+        }
+        // Fallback: parse text content
+        String content = String.valueOf(row.get("content") == null ? "" : row.get("content"));
+        if (content.isBlank()) return null;
+        kpi.dailyRows = new ArrayList<>();
+        return kpi;
+    }
+
+    private void addKpiRow(XWPFTableRow row, int idx, String label, int target, int actual, int divisor, String bg) {
+        String rateColor = "059669";
+        String rateText = "—";
+        if (divisor > 0) {
+            double rate = actual * 100.0 / divisor;
+            rateText = String.format("%.1f%%", rate);
+            if (rate < 60) rateColor = "DC2626";
+            else if (rate < 90) rateColor = "D97706";
+        } else if (actual > 0 && divisor == 0) {
+            rateText = "—";
+        } else if (target > 0 && actual == 0) {
+            rateText = "0%";
+            rateColor = "DC2626";
+        }
+        setCell(row.getCell(0), label, true, "374151", bg, 11);
+        setCell(row.getCell(1), String.valueOf(target), false, "6B7280", bg, 11);
+        setCell(row.getCell(2), String.valueOf(actual), false, "1F2937", bg, 11);
+        setCell(row.getCell(3), rateText, true, rateColor, bg, 11);
+    }
+
+    private void addStyledHeading(XWPFDocument document, String text, int fontSize) {
+        XWPFParagraph p = document.createParagraph();
+        p.setAlignment(ParagraphAlignment.LEFT);
+        p.setSpacingBefore(240);
+        p.setSpacingAfter(120);
+        XWPFRun run = p.createRun();
+        run.setFontFamily("Microsoft YaHei");
+        run.setFontSize(fontSize);
+        run.setBold(true);
+        run.setColor("1F2937");
+        run.setText(text);
+    }
+
+    private void styleTable(XWPFTable table, String borderColor, String textColor, int fontSize) {
+        table.setWidth("100%");
+        table.setTableAlignment(org.apache.poi.xwpf.usermodel.TableRowAlign.CENTER);
+    }
+
+    private void setCell(XWPFTableCell cell, String text, boolean bold, String textColor, String bgColor, int fontSize) {
+        cell.removeParagraph(0);
+        XWPFParagraph p = cell.addParagraph();
+        p.setAlignment(ParagraphAlignment.LEFT);
+        XWPFRun run = p.createRun();
+        run.setFontFamily("Microsoft YaHei");
+        run.setFontSize(fontSize);
+        run.setBold(bold);
+        run.setColor(textColor);
+        run.setText(text == null ? "" : text);
+        // Background color
+        CTTcPr tcPr = cell.getCTTc().getTcPr();
+        if (tcPr == null) tcPr = cell.getCTTc().addNewTcPr();
+        CTShd shd = tcPr.isSetShd() ? tcPr.getShd() : tcPr.addNewShd();
+        shd.setVal(org.openxmlformats.schemas.wordprocessingml.x2006.main.STShd.CLEAR);
+        shd.setFill(bgColor);
     }
 
     @GetMapping("/{id}/export/pdf")
@@ -549,12 +1143,12 @@ public class OperationReportController {
         String title = String.valueOf(row.get("title"));
         StringBuilder text = new StringBuilder();
         text.append(title).append("\n\n");
-        text.append("报告类型：").append(row.get("report_type")).append("\n");
-        text.append("统计周期：").append(row.get("period_label")).append("\n");
-        text.append("数据来源：").append(row.get("source_label") == null ? sourceLabel(String.valueOf(row.get("report_type"))) : row.get("source_label")).append("\n");
-        text.append("导出时间：").append(LocalDateTime.now().format(EXPORT_TIME)).append("\n\n");
+        text.append("Report type: ").append(row.get("report_type")).append("\n");
+        text.append("Period: ").append(row.get("period_label")).append("\n");
+        text.append("Report type: ").append(row.get("report_type")).append("\n");
+        text.append("Exported at: ").append(LocalDateTime.now().format(EXPORT_TIME)).append("\n\n");
         if (row.get("ai_analysis") != null) {
-            text.append("AI分析\n").append(row.get("ai_analysis")).append("\n\n");
+            text.append("AI鍒嗘瀽\n").append(row.get("ai_analysis")).append("\n\n");
         }
         text.append(String.valueOf(row.get("content") == null ? "" : row.get("content")));
         byte[] pdf = simpleChinesePdf(text.toString());
@@ -566,50 +1160,57 @@ public class OperationReportController {
     }
 
     private ApiResponse<Object> validateWrite(String type, Map<String, Object> user, boolean editing, Map<String, Object> row) {
-        if (!SUPPORTED_REPORT_TYPES.contains(type)) return ApiResponse.badRequest("不支持的报告类型");
+        if (!SUPPORTED_REPORT_TYPES.contains(type)) return ApiResponse.badRequest("unsupported report type");
         if (isSystemAdmin(user)) return null;
-        if ("运营周报".equals(type) || "运营月报".equals(type) || "周报".equals(type) || "月报".equals(type)) {
-            return isOperator(user) ? null : ApiResponse.forbidden("仅运营主管和系统管理员可以生成或编辑运营周报/月报");
+        if ("运营周报".equals(type) || "运营月报".equals(type) || "周报".equals(type) || "月报".equals(type) || "公司运营周报".equals(type) || "公司运营月报".equals(type) || "周计划".equals(type) || "月计划".equals(type)) {
+            return isOperator(user) ? null : ApiResponse.forbidden("only operation managers or system admins can maintain operation reports");
         }
-        if ("下周计划".equals(type)) {
-            return isOperator(user) ? null : ApiResponse.forbidden("仅运营主管和系统管理员可以维护公司下周计划");
+        if ("公司规划".equals(type) || "公司运营规划".equals(type)) {
+            return isOperator(user) ? null : ApiResponse.forbidden("only operation managers or system admins can maintain company plans");
         }
-        if ("工作周报".equals(type)) {
+        if ("工作周报".equals(type) || "公司工作周报".equals(type)) {
             if (!editing) return null;
             return String.valueOf(user.get("id")).equals(String.valueOf(row.get("owner_id")))
-                    ? null : ApiResponse.forbidden("普通员工只能编辑本人工作周报");
+                    ? null : ApiResponse.forbidden("normal users can only maintain their own work reports");
         }
-        return ApiResponse.forbidden("无权维护该报告");
+        return ApiResponse.forbidden("no permission to maintain this report");
     }
-
     private boolean canExport(Map<String, Object> user, Map<String, Object> row) {
         String type = String.valueOf(row.get("report_type"));
-        if (isSystemAdmin(user) || isOperator(user) || "viewer".equals(String.valueOf(user.get("role_code")))) return true;
-        return "工作周报".equals(type) && String.valueOf(user.get("id")).equals(String.valueOf(row.get("owner_id")));
+        if (isSystemAdmin(user) || isOperator(user)) return true;
+        return "宸ヤ綔鍛ㄦ姤".equals(type) && String.valueOf(user.get("id")).equals(String.valueOf(row.get("owner_id")));
     }
 
     private boolean isSystemAdmin(Map<String, Object> user) {
-        return "admin".equals(String.valueOf(user.get("role_code")));
+        String role = String.valueOf(user.get("role_code"));
+        return "system_admin".equals(role)
+                || "admin".equals(String.valueOf(user.get("username")));
     }
 
     private boolean isOperator(Map<String, Object> user) {
         String role = String.valueOf(user.get("role_code"));
-        return "operator".equals(role) || "operation_manager".equals(role);
+        return "operation_manager".equals(role);
+    }
+
+    private boolean isSalesConsultant(Map<String, Object> user) {
+        if ("sales_consultant".equals(String.valueOf(user.get("role_code")))) return true;
+        Object roleCodes = user.get("role_codes");
+        return roleCodes instanceof List<?> roles && roles.stream().anyMatch(role -> "sales_consultant".equals(String.valueOf(role)));
     }
 
     private Object reportOwnerId(String type, Map<String, Object> user) {
-        return "工作周报".equals(type) ? user.get("id") : 0;
+        return "宸ヤ綔鍛ㄦ姤".equals(type) ? user.get("id") : 0;
     }
 
     private String reportOwnerName(String type, Map<String, Object> user) {
-        return "工作周报".equals(type) ? String.valueOf(user.get("real_name")) : "公司";
+        return ("工作周报".equals(type) || "公司工作周报".equals(type)) ? String.valueOf(user.get("real_name")) : "运营";
     }
 
     private String sourceLabel(String type) {
-        if ("运营周报".equals(type) || "运营月报".equals(type) || "周报".equals(type) || "月报".equals(type)) return "合同管理、项目台账、运营大屏、专题跟踪";
-        if ("工作周报".equals(type)) return "本人周一至周日日报表格";
-        if ("下周计划".equals(type)) return "公司级下周计划表格";
-        return "新报告中心";
+        if ("运营周报".equals(type) || "运营月报".equals(type) || "周报".equals(type) || "月报".equals(type) || "公司运营周报".equals(type) || "公司运营月报".equals(type) || "周计划".equals(type) || "月计划".equals(type)) return "operation data, project progress, CRM follow-up, contracts and payments";
+        if ("工作周报".equals(type) || "公司工作周报".equals(type)) return "personal daily work and task completion";
+        if ("公司规划".equals(type) || "公司运营规划".equals(type)) return "company next week plan and key goals";
+        return "system report data";
     }
 
     private void addParagraph(XWPFDocument document, String text, boolean bold, int fontSize, ParagraphAlignment align) {
@@ -627,20 +1228,19 @@ public class OperationReportController {
         long total = totalBusinessCount(summary);
         List<Map<String, Object>> evidence = evidencePrompts(snapshot);
         List<String> warnings = emptyDataWarnings(snapshot);
-        String local = "报告《" + title + "》已基于真实快照分析：合同" + number(summary.get("contractCount")) + "个，项目" + number(summary.get("projectCount"))
-                + "项，运营商专利" + number(summary.get("operatorPatentCount")) + "项。"
-                + (warnings.isEmpty() ? "建议重点核对风险项目、未回款金额和来源更新时间。" : "当前存在空数据来源，提交前需补充或确认无数据原因。");
+        String local = "Report " + title + " includes " + number(summary.get("contractCount"))
+                + " contracts, " + number(summary.get("projectCount"))
+                + " projects, " + number(summary.get("operatorPatentCount"))
+                + " operation patents. " + (warnings.isEmpty() ? "Data snapshot looks complete." : "Some source data is missing; please verify the source tables.");
         String analysis = local;
         try {
             Map<String, Object> aiPayload = new LinkedHashMap<>();
-            aiPayload.put("message", "请分析运营报告，必须指出空数据、证据链缺口和下周期建议。报告类型：" + type + "。标题：" + title + "。内容：" + content);
+            aiPayload.put("message", "Analyze this operation report. Type: " + type + ". Title: " + title + ". Content: " + content);
             aiPayload.put("period", "year");
             Map<String, Object> ai = aiChatService.chat(aiPayload);
             String reply = String.valueOf(ai.get("reply") == null ? "" : ai.get("reply"));
             if (!reply.isBlank()) analysis = reply;
-        } catch (Exception ignored) {
-            analysis = local;
-        }
+        } catch (Exception ignored) {}
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("analysis", analysis);
         result.put("emptyDataWarnings", warnings);
@@ -653,18 +1253,18 @@ public class OperationReportController {
     private ApiResponse<Object> validateDataSnapshot(String type, String sourceSnapshot) {
         if (!isOperationReportType(type)) return null;
         if (sourceSnapshot == null || sourceSnapshot.isBlank()) {
-            return ApiResponse.badRequest("运营报告必须先生成真实数据快照后再保存");
+            return ApiResponse.badRequest("operation report snapshot is invalid");
         }
         Map<String, Object> snapshot = parseJsonMap(sourceSnapshot);
-        if (snapshot.isEmpty()) return ApiResponse.badRequest("运营报告数据快照格式异常，请重新生成");
+        if (snapshot.isEmpty()) return ApiResponse.badRequest("杩愯惀鎶ュ憡鏁版嵁蹇収鏍煎紡寮傚父锛岃閲嶆柊鐢熸垚");
         if (totalBusinessCount(map(snapshot.get("summary"))) <= 0) {
-            return ApiResponse.badRequest("本周期合同、项目、运营商专利均为空，请确认周期或补充无数据说明后再生成");
+            return ApiResponse.badRequest("operation report snapshot is invalid");
         }
         return null;
     }
 
     private boolean isOperationReportType(String type) {
-        return "周报".equals(type) || "月报".equals(type) || "运营周报".equals(type) || "运营月报".equals(type);
+        return "鍛ㄦ姤".equals(type) || "鏈堟姤".equals(type) || "杩愯惀鍛ㄦ姤".equals(type) || "杩愯惀鏈堟姤".equals(type);
     }
 
     private long totalBusinessCount(Map<String, Object> summary) {
@@ -675,7 +1275,7 @@ public class OperationReportController {
         List<String> warnings = new ArrayList<>();
         for (Map<String, Object> row : list(snapshot.get("sources"))) {
             if (number(row.get("count")) <= 0) {
-                warnings.add(String.valueOf(row.get("module")) + "本周期无数据，请确认是否符合真实经营情况");
+                warnings.add(String.valueOf(row.get("module")) + "鏈懆鏈熸棤鏁版嵁锛岃纭鏄惁绗﹀悎鐪熷疄缁忚惀鎯呭喌");
             }
         }
         return warnings;
@@ -690,8 +1290,8 @@ public class OperationReportController {
             item.put("dateField", row.get("dateField"));
             item.put("count", row.get("count"));
             item.put("prompt", number(row.get("count")) > 0
-                    ? "已形成证据链，可抽查来源表和更新时间"
-                    : "缺少本周期记录，需补充无数据说明或调整统计周期");
+                    ? "宸插舰鎴愯瘉鎹摼锛屽彲鎶芥煡鏉ユ簮琛ㄥ拰鏇存柊鏃堕棿"
+                    : "缂哄皯鏈懆鏈熻褰曪紝闇€琛ュ厖鏃犳暟鎹鏄庢垨璋冩暣缁熻鍛ㄦ湡");
             prompts.add(item);
         }
         return prompts;
@@ -799,19 +1399,19 @@ public class OperationReportController {
 
     private String temperatureRange(Object min, Object max) {
         if (min == null || max == null) return "";
-        return Math.round(Double.parseDouble(String.valueOf(min))) + "℃-" + Math.round(Double.parseDouble(String.valueOf(max))) + "℃";
+        return Math.round(Double.parseDouble(String.valueOf(min))) + "C~" + Math.round(Double.parseDouble(String.valueOf(max))) + "C";
     }
 
     private String weatherCodeName(Object codeValue) {
         if (codeValue == null) return "暂无天气";
         int code = Integer.parseInt(String.valueOf(codeValue).replace(".0", ""));
-        if (code == 0) return "晴";
+        if (code == 0) return "Clear";
         if (code == 1 || code == 2) return "少云";
         if (code == 3) return "多云";
-        if (code == 45 || code == 48) return "雾";
-        if (code >= 51 && code <= 57) return "毛毛雨";
-        if (code >= 61 && code <= 67) return "雨";
-        if (code >= 71 && code <= 77) return "雪";
+        if (code == 45 || code == 48) return "Fog";
+        if (code >= 51 && code <= 57) return "Drizzle";
+        if (code >= 61 && code <= 67) return "Rain";
+        if (code >= 71 && code <= 77) return "Snow";
         if (code >= 80 && code <= 82) return "阵雨";
         if (code >= 85 && code <= 86) return "阵雪";
         if (code >= 95) return "雷雨";
@@ -891,6 +1491,222 @@ public class OperationReportController {
     }
 
     private Map<String, Object> buildOperationStats(PeriodRange range) {
+        LocalDate endDate = range.endExclusive().minusDays(1);
+        Object[] periodArgs = new Object[] {range.start(), range.endExclusive()};
+
+        Map<String, Object> workReport = new LinkedHashMap<>();
+        workReport.put("employees", rows("""
+                select u.id userId, u.real_name employeeName,
+                       if(count(w.id)>0,'宸叉彁浜?,'鏈彁浜?) submitStatus,
+                       ifnull(sum(case when w.project like '%鐢佃瘽%' then w.actual_count else 0 end),0) callCount,
+                       ifnull(sum(case when w.project like '%鐢佃瘽%' then w.connected_count else 0 end),0) connectedCount,
+                       ifnull(sum(case when w.project like '%寰俊%' then w.target_count else 0 end),0) targetWechatCount,
+                       ifnull(sum(case when w.project like '%寰俊%' then w.actual_count else 0 end),0) actualWechatCount,
+                       ifnull(sum(case when w.project like '%鎰忓悜%' then w.target_count else 0 end),0) targetIntentCount,
+                       ifnull(sum(case when w.project like '%鎰忓悜%' then w.actual_count else 0 end),0) actualIntentCount
+                from sys_user u
+                left join biz_work_daily w on w.deleted=0 and w.owner_id=u.id
+                  and (w.period_label=? or (date(w.updated_at)>=? and date(w.updated_at)<?))
+                where ifnull(u.status,'enabled')='enabled'
+                group by u.id,u.real_name
+                order by submitStatus desc, actualIntentCount desc, actualWechatCount desc, callCount desc
+                """, range.label(), range.start(), range.endExclusive()));
+
+        Map<String, Object> customers = new LinkedHashMap<>();
+        customers.put("employees", rows("""
+                select case
+                         when pool_type='private' then coalesce(nullif(owner_name,''),'鏈垎閰?)
+                         else coalesce(nullif(public_source_owner_name,''),'鏈垎閰?)
+                       end employeeName,
+                       sum(case when pool_type='private' then 1 else 0 end) privateCurrentCount,
+                       sum(case when pool_type='private' and created_at>=? and created_at<? then 1 else 0 end) privatePeriodNewCount,
+                       sum(case when pool_type='public' then 1 else 0 end) publicCurrentCount,
+                       sum(case when pool_type='public' and created_at>=? and created_at<? then 1 else 0 end) publicPeriodNewCount
+                from crm_customer
+                where deleted=0
+                group by case
+                           when pool_type='private' then coalesce(nullif(owner_name,''),'鏈垎閰?)
+                           else coalesce(nullif(public_source_owner_name,''),'鏈垎閰?)
+                         end
+                order by privateCurrentCount desc, publicCurrentCount desc
+                """, range.start(), range.endExclusive(), range.start(), range.endExclusive()));
+
+        Map<String, Object> opportunities = new LinkedHashMap<>();
+        opportunities.put("employees", rows("""
+                select coalesce(nullif(owner_name,''),'鏈垎閰?) employeeName,
+                       count(*) totalOpportunityCount,
+                       sum(case when created_at>=? and created_at<? then 1 else 0 end) periodNewOpportunityCount,
+                       sum(case when ifnull(archived,0)=0 then 1 else 0 end) trackingOpportunityCount,
+                       sum(case when ifnull(archived,0)=1 and result_status='鎴愪氦' then 1 else 0 end) wonArchiveTotal,
+                       sum(case when ifnull(archived,0)=1 and result_status='鎴愪氦' and archive_date>=? and archive_date<? then 1 else 0 end) wonArchivePeriod,
+                       sum(case when ifnull(archived,0)=1 and result_status='涓㈠崟' then 1 else 0 end) lostArchiveTotal,
+                       sum(case when ifnull(archived,0)=1 and result_status='涓㈠崟' and archive_date>=? and archive_date<? then 1 else 0 end) lostArchivePeriod
+                from biz_opportunity
+                where deleted=0
+                group by coalesce(nullif(owner_name,''),'鏈垎閰?)
+                order by trackingOpportunityCount desc, periodNewOpportunityCount desc
+                """, range.start(), range.endExclusive(), range.start(), range.endExclusive(), range.start(), range.endExclusive()));
+        opportunities.put("followSummary", rows("""
+                select coalesce(nullif(o.owner_name,''),'鏈垎閰?) employeeName,
+                       count(distinct r.opportunity_id) periodFollowOpportunityCount,
+                       count(r.id) periodFollowRecordCount
+                from biz_opportunity_follow_record r
+                join biz_opportunity o on o.id=r.opportunity_id and o.deleted=0
+                where r.deleted=0 and coalesce(r.follow_date,date(r.created_at))>=? and coalesce(r.follow_date,date(r.created_at))<?
+                group by coalesce(nullif(o.owner_name,''),'鏈垎閰?)
+                order by periodFollowRecordCount desc
+                """, periodArgs));
+
+        Map<String, Object> certifications = new LinkedHashMap<>();
+        certifications.put("summary", rows("""
+                select bucket, count(*) count
+                from (
+                  select case
+                           when expiry_date < curdate() then '宸查€炬湡'
+                           when expiry_date <= date_add(curdate(), interval 15 day) then '0-15澶?
+                           when expiry_date <= date_add(curdate(), interval 30 day) then '16-30澶?
+                           when expiry_date <= date_add(curdate(), interval 60 day) then '31-60澶?
+                           else '60澶╁'
+                         end bucket
+                  from biz_certification
+                  where deleted=0 and expiry_date is not null and expiry_date <= date_add(curdate(), interval 60 day)
+                ) t
+                group by bucket
+                order by field(bucket,'宸查€炬湡','0-15澶?,'16-30澶?,'31-60澶?,'60澶╁')
+                """));
+        certifications.put("expiringDetails", rows("""
+                select id, certified_company customerName, certification_subject certificationType,
+                       expiry_date expiryDate, datediff(expiry_date, curdate()) daysLeft,
+                       coalesce(nullif(owner_name,''),'鏈垎閰?) ownerName, status,
+                       next_review_date nextReviewDate, remark,
+                       case
+                         when expiry_date < curdate() then '宸查€炬湡'
+                         when expiry_date <= date_add(curdate(), interval 15 day) then '15澶╁唴'
+                         when expiry_date <= date_add(curdate(), interval 30 day) then '30澶╁唴'
+                         when expiry_date <= date_add(curdate(), interval 60 day) then '60澶╁唴'
+                         else '60澶╁'
+                       end riskLevel
+                from biz_certification
+                where deleted=0 and expiry_date is not null and expiry_date <= date_add(curdate(), interval 60 day)
+                order by expiry_date asc, updated_at desc
+                limit 100
+                """));
+
+        Map<String, Object> contracts = new LinkedHashMap<>();
+        contracts.put("recent", rows("""
+                select id, contract_no contractNo, contract_name contractName, customer_name customerName,
+                       coalesce(nullif(created_by_name,''),'鏈垎閰?) ownerName, sign_date signDate,
+                       contract_amount contractAmount, purchase_amount settlementAmount,
+                       ifnull(contract_amount,0)-ifnull(purchase_amount,0) netSalesAmount,
+                       payment_amount periodPaymentAmount, payment_amount cumulativePaymentAmount,
+                       greatest(ifnull(contract_amount,0)-ifnull(payment_amount,0),0) unpaidAmount,
+                       contract_status contractStatus, payment_status paymentStatus
+                from biz_contract
+                where deleted=0 and ifnull(sign_date,date(created_at))>=? and ifnull(sign_date,date(created_at))<?
+                order by sign_date desc, updated_at desc
+                limit 100
+                """, periodArgs));
+        contracts.put("employees", rows("""
+                select coalesce(nullif(created_by_name,''),'鏈垎閰?) employeeName,
+                       count(*) contractCount,
+                       ifnull(sum(contract_amount),0) contractAmount,
+                       ifnull(sum(purchase_amount),0) settlementAmount,
+                       ifnull(sum(ifnull(contract_amount,0)-ifnull(purchase_amount,0)),0) netSalesAmount,
+                       ifnull(sum(payment_amount),0) periodPaymentAmount,
+                       ifnull(sum(greatest(ifnull(contract_amount,0)-ifnull(payment_amount,0),0)),0) unpaidAmount
+                from biz_contract
+                where deleted=0 and ifnull(sign_date,date(created_at))>=? and ifnull(sign_date,date(created_at))<?
+                group by coalesce(nullif(created_by_name,''),'鏈垎閰?)
+                order by contractAmount desc
+                """, periodArgs));
+
+        Map<String, Object> projects = new LinkedHashMap<>();
+        projects.put("summary", rows("""
+                select ifnull(project_type,'鏈爣璁?) projectType, count(*) count,
+                       ifnull(sum(project_amount),0) projectAmount,
+                       ifnull(sum(purchase_amount),0) purchaseAmount,
+                       ifnull(sum(net_sales_amount),0) netSalesAmount
+                from biz_project
+                where deleted=0
+                group by ifnull(project_type,'鏈爣璁?)
+                order by count desc
+                limit 20
+                """));
+        projects.put("periodNewCount", count("select count(*) from biz_project where deleted=0 and created_at>=? and created_at<?", periodArgs));
+        projects.put("periodCompletedCount", count("select count(*) from biz_project where deleted=0 and actual_finish_date>=? and actual_finish_date<?", periodArgs));
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("callCount", sumMetric(workReport, "employees", "callCount"));
+        summary.put("connectedCount", sumMetric(workReport, "employees", "connectedCount"));
+        summary.put("targetWechatCount", sumMetric(workReport, "employees", "targetWechatCount"));
+        summary.put("actualWechatCount", sumMetric(workReport, "employees", "actualWechatCount"));
+        summary.put("targetIntentCount", sumMetric(workReport, "employees", "targetIntentCount"));
+        summary.put("actualIntentCount", sumMetric(workReport, "employees", "actualIntentCount"));
+        summary.put("privateCurrentCount", sumMetric(customers, "employees", "privateCurrentCount"));
+        summary.put("privatePeriodNewCount", sumMetric(customers, "employees", "privatePeriodNewCount"));
+        summary.put("publicCurrentCount", sumMetric(customers, "employees", "publicCurrentCount"));
+        summary.put("publicPeriodNewCount", sumMetric(customers, "employees", "publicPeriodNewCount"));
+        summary.put("trackingOpportunityCount", count("select count(*) from biz_opportunity where deleted=0 and ifnull(archived,0)=0"));
+        summary.put("periodFollowOpportunityCount", count("""
+                select count(distinct r.opportunity_id)
+                from biz_opportunity_follow_record r join biz_opportunity o on o.id=r.opportunity_id and o.deleted=0
+                where r.deleted=0 and coalesce(r.follow_date,date(r.created_at))>=? and coalesce(r.follow_date,date(r.created_at))<?
+                """, periodArgs));
+        summary.put("periodFollowRecordCount", count("""
+                select count(*)
+                from biz_opportunity_follow_record r join biz_opportunity o on o.id=r.opportunity_id and o.deleted=0
+                where r.deleted=0 and coalesce(r.follow_date,date(r.created_at))>=? and coalesce(r.follow_date,date(r.created_at))<?
+                """, periodArgs));
+        summary.put("wonArchiveTotal", count("select count(*) from biz_opportunity where deleted=0 and archived=1 and result_status='鎴愪氦'"));
+        summary.put("wonArchivePeriod", count("select count(*) from biz_opportunity where deleted=0 and archived=1 and result_status='鎴愪氦' and archive_date>=? and archive_date<?", periodArgs));
+        summary.put("lostArchiveTotal", count("select count(*) from biz_opportunity where deleted=0 and archived=1 and result_status='涓㈠崟'"));
+        summary.put("lostArchivePeriod", count("select count(*) from biz_opportunity where deleted=0 and archived=1 and result_status='涓㈠崟' and archive_date>=? and archive_date<?", periodArgs));
+        summary.put("certExpiring60Count", count("select count(*) from biz_certification where deleted=0 and expiry_date is not null and expiry_date between curdate() and date_add(curdate(), interval 60 day)"));
+        summary.put("certOverdueCount", count("select count(*) from biz_certification where deleted=0 and expiry_date is not null and expiry_date < curdate()"));
+        summary.put("contractCount", count("select count(*) from biz_contract where deleted=0 and ifnull(sign_date,date(created_at))>=? and ifnull(sign_date,date(created_at))<?", periodArgs));
+        summary.put("contractAmount", money("select ifnull(sum(contract_amount),0) from biz_contract where deleted=0 and ifnull(sign_date,date(created_at))>=? and ifnull(sign_date,date(created_at))<?", periodArgs));
+        summary.put("contractPaymentAmount", money("select ifnull(sum(payment_amount),0) from biz_contract where deleted=0 and ifnull(sign_date,date(created_at))>=? and ifnull(sign_date,date(created_at))<?", periodArgs));
+        summary.put("contractNetSalesAmount", money("select ifnull(sum(ifnull(contract_amount,0)-ifnull(purchase_amount,0)),0) from biz_contract where deleted=0 and ifnull(sign_date,date(created_at))>=? and ifnull(sign_date,date(created_at))<?", periodArgs));
+        summary.put("projectCount", count("select count(*) from biz_project where deleted=0"));
+        summary.put("projectPeriodNewCount", projects.get("periodNewCount"));
+        summary.put("projectPeriodCompletedCount", projects.get("periodCompletedCount"));
+
+        List<Map<String, Object>> sources = new ArrayList<>();
+        sources.add(source("宸ヤ綔鍛ㄦ姤", "鐢佃瘽銆佸井淇°€佹剰鍚戝鎴风洰鏍囦笌瀹為檯", "period_label/updated_at", "biz_work_daily", "period_label=? or (date(updated_at)>=? and date(updated_at)<?)", new Object[] {range.label(), range.start(), range.endExclusive()}));
+        sources.add(source("CRM customer pool", "silent customers, stale follow-ups and public pool customers", "created_at/pool_type", "crm_customer", "created_at < ?", new Object[] {range.endExclusive()}));
+        sources.add(source("鍟嗘満绠＄悊", "鍟嗘満璺熻釜銆佽窡杩涜褰曘€佹垚鍗?涓㈠崟褰掓。", "created_at/follow_date/archive_date", "biz_opportunity", "created_at < ?", new Object[] {range.endExclusive()}));
+        sources.add(source("椤圭洰鍙拌处", "璇佷功鍒版湡銆侀」鐩柊澧炲拰瀹屾垚", "expiry_date/created_at/actual_finish_date", "biz_certification", "expiry_date is not null and expiry_date <= date_add(curdate(), interval 60 day)", new Object[] {}));
+        sources.add(source("Contracts", "signed contracts, payments and unpaid amounts", "sign_date", "biz_contract", "ifnull(sign_date,date(created_at))>=? and ifnull(sign_date,date(created_at))<?", periodArgs));
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("period", Map.of(
+                "type", range.type(),
+                "mode", range.mode(),
+                "label", range.label(),
+                "startDate", String.valueOf(range.start()),
+                "endDate", String.valueOf(endDate)
+        ));
+        data.put("summary", summary);
+        data.put("workReport", workReport);
+        data.put("customers", customers);
+        data.put("opportunities", opportunities);
+        data.put("certifications", certifications);
+        data.put("projects", projects);
+        data.put("contracts", contracts);
+        data.put("dashboard", Map.of(
+                "projectAmount", sumMetric(projects, "summary", "projectAmount"),
+                "purchaseAmount", sumMetric(projects, "summary", "purchaseAmount"),
+                "netSalesAmount", sumMetric(projects, "summary", "netSalesAmount"),
+                "paymentAmount", summary.get("contractPaymentAmount"),
+                "unpaidAmount", money("select ifnull(sum(greatest(ifnull(contract_amount,0)-ifnull(payment_amount,0),0)),0) from biz_contract where deleted=0")
+        ));
+        data.put("sources", sources);
+        data.put("sourceLabel", "business data snapshot");
+        data.put("generatedAt", LocalDateTime.now().format(EXPORT_TIME));
+        return data;
+    }
+
+    private Map<String, Object> buildOperationStatsLegacy(PeriodRange range) {
         String projectDate = "ifnull(order_time, date(updated_at))";
         String contractDate = "ifnull(sign_date, date(updated_at))";
         String patentDate = "ifnull(submit_date, date(updated_at))";
@@ -915,10 +1731,10 @@ public class OperationReportController {
 
         Map<String, Object> contracts = new LinkedHashMap<>();
         contracts.put("byStatus", rows("""
-                select ifnull(contract_status,'未标记') status, count(*) count, ifnull(sum(contract_amount),0) amount
+                select ifnull(contract_status,'鏈爣璁?) status, count(*) count, ifnull(sum(contract_amount),0) amount
                 from biz_contract
                 where deleted=0 and """ + contractPeriod + """
-                group by ifnull(contract_status,'未标记')
+                group by ifnull(contract_status,'鏈爣璁?)
                 order by count desc, amount desc
                 """, args));
         contracts.put("recent", rows("""
@@ -932,12 +1748,12 @@ public class OperationReportController {
 
         Map<String, Object> projects = new LinkedHashMap<>();
         projects.put("byType", rows("""
-                select ifnull(project_type,'未标记') type, count(*) count, ifnull(sum(project_amount),0) amount,
+                select ifnull(project_type,'鏈爣璁?) type, count(*) count, ifnull(sum(project_amount),0) amount,
                        ifnull(sum(purchase_amount),0) purchaseAmount,
                        ifnull(sum(ifnull(project_amount,0)-ifnull(purchase_amount,0)),0) netSalesAmount
                 from biz_project
                 where deleted=0 and """ + projectPeriod + """
-                group by ifnull(project_type,'未标记')
+                group by ifnull(project_type,'鏈爣璁?)
                 order by count desc, amount desc
                 """, args));
         projects.put("risks", rows("""
@@ -952,11 +1768,11 @@ public class OperationReportController {
 
         Map<String, Object> operatorPatents = new LinkedHashMap<>();
         operatorPatents.put("byCustomer", rows("""
-                select ifnull(operator_customer,'未标记') customerName, count(*) count,
+                select ifnull(operator_customer,'鏈爣璁?) customerName, count(*) count,
                        ifnull(sum(ifnull(order_amount, quote_amount)),0) amount
                 from biz_operator_patent
                 where deleted=0 and """ + patentPeriod + """
-                group by ifnull(operator_customer,'未标记')
+                group by ifnull(operator_customer,'鏈爣璁?)
                 order by count desc, amount desc
                 limit 20
                 """, args));
@@ -971,10 +1787,10 @@ public class OperationReportController {
                 """, args));
 
         List<Map<String, Object>> sources = new ArrayList<>();
-        sources.add(source("合同中心", "biz_contract.sign_date", "sign_date", "biz_contract", contractPeriod, args));
-        sources.add(source("项目台账", "biz_project.order_time/updated_at", "ifnull(order_time, date(updated_at))", "biz_project", projectPeriod, args));
-        sources.add(source("运营商专利", "biz_operator_patent.submit_date", "submit_date", "biz_operator_patent", patentPeriod, args));
-        sources.add(source("运营大屏", "biz_project dashboard口径", "ifnull(order_time, date(updated_at))", "biz_project", projectPeriod, args));
+        sources.add(source("鍚堝悓涓績", "biz_contract.sign_date", "sign_date", "biz_contract", contractPeriod, args));
+        sources.add(source("椤圭洰鍙拌处", "biz_project.order_time/updated_at", "ifnull(order_time, date(updated_at))", "biz_project", projectPeriod, args));
+        sources.add(source("Operator patents", "biz_operator_patent.submit_date", "submit_date", "biz_operator_patent", patentPeriod, args));
+        sources.add(source("杩愯惀澶у睆", "biz_project dashboard鍙ｅ緞", "ifnull(order_time, date(updated_at))", "biz_project", projectPeriod, args));
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("period", Map.of(
@@ -996,7 +1812,7 @@ public class OperationReportController {
                 "unpaidAmount", summary.get("dashboardUnpaidAmount")
         ));
         data.put("sources", sources);
-        data.put("sourceLabel", "合同中心、项目台账、运营商专利、运营大屏");
+        data.put("sourceLabel", "business data snapshot");
         data.put("generatedAt", LocalDateTime.now().format(EXPORT_TIME));
         return data;
     }
@@ -1013,7 +1829,7 @@ public class OperationReportController {
         item.put("sourceTable", table);
         item.put("dateField", dateField);
         item.put("count", total);
-        item.put("status", total > 0 ? "已校验" : "无本期数据");
+        item.put("status", total > 0 ? "OK" : "NO_DATA");
         item.put("lastSyncTime", lastSync == null ? "" : lastSync);
         return item;
     }
@@ -1026,29 +1842,49 @@ public class OperationReportController {
             LocalDate start = LocalDate.parse(startDate);
             LocalDate end = LocalDate.parse(endDate);
             if (end.isBefore(start)) end = start;
-            return new PeriodRange(normalizedType, "custom", start, end.plusDays(1), start + " 至 " + end);
+            return new PeriodRange(normalizedType, "custom", start, end.plusDays(1), start + " 鑷?" + end);
+        }
+        int y = year == null ? now.getYear() : Math.max(2000, Math.min(2100, year));
+        if ("monthly".equals(normalizedType)) {
+            int m = month == null ? now.getMonthValue() : Math.max(1, Math.min(12, month));
+            LocalDate start = LocalDate.of(y, m, 1);
+            return new PeriodRange(normalizedType, "month", start, start.plusMonths(1), y + "-" + String.format("%02d", m));
+        }
+        LocalDate start = now.with(DayOfWeek.MONDAY);
+        return new PeriodRange(normalizedType, "week", start, start.plusDays(7), start + " to " + start.plusDays(6));
+    }
+
+    private PeriodRange normalizeRangeLegacy(String type, String period, Integer year, Integer quarter, Integer month,
+                                       String startDate, String endDate) {
+        LocalDate now = LocalDate.now();
+        String normalizedType = "monthly".equalsIgnoreCase(type) ? "monthly" : "weekly";
+        if (startDate != null && !startDate.isBlank() && endDate != null && !endDate.isBlank()) {
+            LocalDate start = LocalDate.parse(startDate);
+            LocalDate end = LocalDate.parse(endDate);
+            if (end.isBefore(start)) end = start;
+            return new PeriodRange(normalizedType, "custom", start, end.plusDays(1), start + " 鑷?" + end);
         }
         String normalizedPeriod = period == null ? "year" : period;
         int y = year == null ? now.getYear() : Math.max(2000, Math.min(2100, year));
         if ("monthly".equals(normalizedType) && ("month".equals(normalizedPeriod) || month != null)) {
             int m = month == null ? now.getMonthValue() : Math.max(1, Math.min(12, month));
             LocalDate start = LocalDate.of(y, m, 1);
-            return new PeriodRange(normalizedType, "month", start, start.plusMonths(1), y + "年" + m + "月");
+            return new PeriodRange(normalizedType, "month", start, start.plusMonths(1), y + "-" + String.format("%02d", m));
         }
         if ("quarter".equals(normalizedPeriod)) {
             int q = quarter == null ? ((now.getMonthValue() - 1) / 3 + 1) : Math.max(1, Math.min(4, quarter));
             LocalDate start = LocalDate.of(y, (q - 1) * 3 + 1, 1);
-            return new PeriodRange(normalizedType, "quarter", start, start.plusMonths(3), y + "年第" + q + "季度");
+            return new PeriodRange(normalizedType, "quarter", start, start.plusMonths(3), y + "骞寸" + q + "瀛ｅ害");
         }
         if ("all".equals(normalizedPeriod)) {
-            return new PeriodRange(normalizedType, "all", LocalDate.of(2000, 1, 1), LocalDate.of(2101, 1, 1), "全部数据");
+            return new PeriodRange(normalizedType, "all", LocalDate.of(2000, 1, 1), LocalDate.of(2101, 1, 1), "鍏ㄩ儴鏁版嵁");
         }
         if ("weekly".equals(normalizedType)) {
             LocalDate start = now.with(DayOfWeek.MONDAY);
-            return new PeriodRange(normalizedType, "week", start, start.plusDays(7), start + " 至 " + start.plusDays(6));
+            return new PeriodRange(normalizedType, "week", start, start.plusDays(7), start + " 鑷?" + start.plusDays(6));
         }
         LocalDate start = LocalDate.of(y, 1, 1);
-        return new PeriodRange(normalizedType, "year", start, start.plusYears(1), y + "年");
+        return new PeriodRange(normalizedType, "year", start, start.plusYears(1), y + " year");
     }
 
     private long count(String sql, Object... args) {
@@ -1063,6 +1899,33 @@ public class OperationReportController {
 
     private List<Map<String, Object>> rows(String sql, Object... args) {
         return jdbcTemplate.queryForList(sql, args);
+    }
+
+    @SuppressWarnings("unchecked")
+    private BigDecimal sumMetric(Map<String, Object> parent, String listKey, String metricKey) {
+        Object value = parent.get(listKey);
+        if (!(value instanceof List<?> items)) return BigDecimal.ZERO;
+        BigDecimal total = BigDecimal.ZERO;
+        for (Object item : items) {
+            if (!(item instanceof Map<?, ?> raw)) continue;
+            Object metric = ((Map<String, Object>) raw).get(metricKey);
+            if (metric == null || String.valueOf(metric).isBlank()) continue;
+            try {
+                total = total.add(new BigDecimal(String.valueOf(metric)));
+            } catch (Exception ignored) {
+                // Ignore non-numeric display values in defensive aggregation.
+            }
+        }
+        return total;
+    }
+
+    private void persistOperationStatsSnapshot(PeriodRange range, Map<String, Object> stats, Map<String, Object> user) {
+        jdbcTemplate.update("""
+                insert into biz_operation_report_stat_snapshot(report_type, period_label, period_start, period_end,
+                  generated_by, generated_by_name, snapshot_json)
+                values(?,?,?,?,?,?,?)
+                """, "monthly".equals(range.type()) ? "杩愯惀鏈堟姤" : "杩愯惀鍛ㄦ姤", range.label(), range.start(),
+                range.endExclusive().minusDays(1), user.get("id"), user.get("real_name"), toJson(stats));
     }
 
     private Map<String, Object> currentUser(HttpServletRequest request) {
@@ -1113,6 +1976,41 @@ public class OperationReportController {
         }
     }
 
+    private String idsHash(List<Long> ids) {
+        try {
+            List<Long> sorted = new ArrayList<>(ids);
+            sorted.sort(Long::compareTo);
+            String raw = sorted.toString();
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] bytes = digest.digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : bytes) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Long> extractLongIds(Object value) {
+        List<Long> result = new ArrayList<>();
+        if (value instanceof List<?> rawList) {
+            for (Object item : rawList) {
+                if (item instanceof Number) {
+                    result.add(((Number) item).longValue());
+                } else if (item instanceof Map) {
+                    Object idField = ((Map<String, Object>) item).get("id");
+                    if (idField != null) {
+                        try { result.add(Long.parseLong(String.valueOf(idField))); } catch (Exception ignored) {}
+                    }
+                } else if (item != null) {
+                    try { result.add(Long.parseLong(String.valueOf(item))); } catch (Exception ignored) {}
+                }
+            }
+        }
+        return result;
+    }
+
     private long number(Object value) {
         if (value == null) return 0L;
         if (value instanceof Number number) return number.longValue();
@@ -1120,6 +2018,17 @@ public class OperationReportController {
             return new BigDecimal(String.valueOf(value)).longValue();
         } catch (Exception ignored) {
             return 0L;
+        }
+    }
+
+    private Object nullableNumber(Object value) {
+        if (value == null) return null;
+        if (value instanceof String text && text.isBlank()) return null;
+        if (value instanceof Number number) return number.longValue();
+        try {
+            return new BigDecimal(String.valueOf(value)).longValue();
+        } catch (Exception ignored) {
+            return null;
         }
     }
 
@@ -1137,5 +2046,13 @@ public class OperationReportController {
         return value;
     }
 
-    private record PeriodRange(String type, String mode, LocalDate start, LocalDate endExclusive, String label) {}
+    private Map<String, Object> fallbackError(Exception e, String label) {
+        Map<String, Object> fallback = new LinkedHashMap<>();
+        fallback.put("error", e.getMessage());
+        fallback.put("summary", Map.of());
+        fallback.put("sources", List.of());
+        fallback.put("generatedAt", LocalDateTime.now().format(EXPORT_TIME));
+        fallback.put("reportType", label);
+        return fallback;
+    }
 }

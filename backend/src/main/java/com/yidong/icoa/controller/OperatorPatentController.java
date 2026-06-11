@@ -138,10 +138,10 @@ public class OperatorPatentController {
 
     @DeleteMapping("/files/{fileId}")
     public ApiResponse<Object> deleteFile(@PathVariable Long fileId, HttpServletRequest request) {
-        Long patentId = jdbcTemplate.queryForObject("select operator_patent_id from biz_operator_patent_file where id=?", Long.class, fileId);
+        Long patentId = jdbcTemplate.queryForObject("select operator_patent_id from biz_operator_patent_file where id=? and deleted=0", Long.class, fileId);
         if (patentId == null) return ApiResponse.ok(null);
         requireVisible(patentId, request);
-        jdbcTemplate.update("update biz_operator_patent_file set deleted=1 where id=?", fileId);
+        jdbcTemplate.update("update biz_operator_patent_file set deleted=1 where id=? and deleted=0", fileId);
         refreshArchiveStatus(patentId);
         return ApiResponse.ok(null);
     }
@@ -178,10 +178,16 @@ public class OperatorPatentController {
 
     @PutMapping("/{id}")
     public ApiResponse<Object> update(@PathVariable Long id, @RequestBody Map<String, Object> p, HttpServletRequest request) {
-        String scope = dataScopeService.scopeCondition(dataScopeService.currentUser(request), "", true);
-        Object orderAmount = number(first(p, "orderAmount", "quoteAmount"));
-        Object purchaseAmount = number(first(p, "purchaseAmount", "purchaseCost"));
-        Object paymentAmount = number(p.get("paymentAmount"));
+        Map<String, Object> user = dataScopeService.currentUser(request);
+        String scope = dataScopeService.scopeCondition(user, "", true);
+        // 读取现有记录，未传入的字段保留原值
+        Map<String, Object> existing = jdbcTemplate.queryForMap(
+                "select * from biz_operator_patent where id=? and deleted=0 and " + scope, id);
+        Object orderAmount = p.containsKey("orderAmount") || p.containsKey("quoteAmount")
+                ? number(first(p, "orderAmount", "quoteAmount")) : existing.get("order_amount");
+        Object purchaseAmount = p.containsKey("purchaseAmount") || p.containsKey("purchaseCost")
+                ? number(first(p, "purchaseAmount", "purchaseCost")) : existing.get("purchase_amount");
+        Object paymentAmount = p.containsKey("paymentAmount") ? number(p.get("paymentAmount")) : existing.get("payment_amount");
         jdbcTemplate.update("""
                 update biz_operator_patent set
                   operator_customer=?, belong_company=?, client_company_contact=?, patent_name=?, patent_type=?, patent_summary=?,
@@ -190,16 +196,36 @@ public class OperatorPatentController {
                   archive_status=?, current_progress=?, submit_date=?, acceptance_date=?, authorization_date=?, patent_number=?, owner_name=?, remark=?
                 where id=? and %s
                 """.formatted(scope),
-                val(p, "operatorCustomer", ""), val(p, "belongCompany", ""), val(p, "clientCompanyContact", ""),
-                val(p, "patentName", ""), patentType(p), val(p, "patentSummary", ""),
-                val(p, "customerContact", ""), val(p, "technicalDirection", ""), val(p, "technicalContact", ""), val(p, "inventors", ""),
-                val(p, "disclosureStatus", "未提供"), val(p, "searchReportStatus", "未检索"),
-                orderAmount, orderAmount, purchaseAmount, purchaseAmount, netSalesAmount(orderAmount, purchaseAmount), paymentStatus(orderAmount, paymentAmount), paymentAmount,
-                unpaidAmount(orderAmount, paymentAmount), val(p, "archiveStatus", "未上传"), val(p, "currentProgress", "待交底"),
-                emptyToNull(p.get("submitDate")), emptyToNull(p.get("acceptanceDate")), emptyToNull(p.get("authorizationDate")),
-                val(p, "patentNumber", ""), val(p, "ownerName", ""), val(p, "remark", ""), id);
+                val(p, "operatorCustomer", str(existing, "operator_customer")),
+                val(p, "belongCompany", str(existing, "belong_company")),
+                val(p, "clientCompanyContact", str(existing, "client_company_contact")),
+                val(p, "patentName", str(existing, "patent_name")),
+                p.containsKey("patentType") ? patentType(p) : str(existing, "patent_type"),
+                val(p, "patentSummary", str(existing, "patent_summary")),
+                val(p, "customerContact", str(existing, "customer_contact")),
+                val(p, "technicalDirection", str(existing, "technical_direction")),
+                val(p, "technicalContact", str(existing, "technical_contact")),
+                val(p, "inventors", str(existing, "inventors")),
+                val(p, "disclosureStatus", str(existing, "disclosure_status")),
+                val(p, "searchReportStatus", str(existing, "search_report_status")),
+                orderAmount, orderAmount, purchaseAmount, purchaseAmount,
+                netSalesAmount(orderAmount, purchaseAmount), paymentStatus(orderAmount, paymentAmount), paymentAmount,
+                unpaidAmount(orderAmount, paymentAmount),
+                val(p, "archiveStatus", str(existing, "archive_status")),
+                val(p, "currentProgress", str(existing, "current_progress")),
+                p.containsKey("submitDate") ? emptyToNull(p.get("submitDate")) : existing.get("submit_date"),
+                p.containsKey("acceptanceDate") ? emptyToNull(p.get("acceptanceDate")) : existing.get("acceptance_date"),
+                p.containsKey("authorizationDate") ? emptyToNull(p.get("authorizationDate")) : existing.get("authorization_date"),
+                val(p, "patentNumber", str(existing, "patent_number")),
+                val(p, "ownerName", str(existing, "owner_name")),
+                val(p, "remark", str(existing, "remark")), id);
         refreshArchiveStatus(id);
         return ApiResponse.ok(null);
+    }
+
+    private String str(Map<String, Object> map, String key) {
+        Object v = map == null ? null : map.get(key);
+        return v == null ? "" : String.valueOf(v);
     }
 
     @DeleteMapping("/{id}")

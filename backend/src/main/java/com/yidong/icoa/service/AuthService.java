@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 
 import javax.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +56,10 @@ public class AuthService {
             Long.valueOf(String.valueOf(user.get("id"))),
             username
         );
-        List<String> permissions = permissions(String.valueOf(user.get("role_code")));
+        List<String> roleCodes = roleCodes(Long.valueOf(String.valueOf(user.get("id"))));
+        List<String> permissions = permissions(user);
+        user.put("role_codes", roleCodes);
+        user.put("role_code", primaryRoleCode(roleCodes, String.valueOf(user.get("role_code"))));
         Map<String, Object> result = new HashMap<>();
         result.put("token", token);
         result.put("user", user);
@@ -77,19 +81,30 @@ public class AuthService {
                 "select id, username, real_name, role_code, status from sys_user where username=? and status='enabled'",
                 username
         );
-        return users.isEmpty() ? null : users.get(0);
+        if (users.isEmpty()) return null;
+        Map<String, Object> user = users.get(0);
+        List<String> roleCodes = roleCodes(Long.valueOf(String.valueOf(user.get("id"))));
+        user.put("role_codes", roleCodes);
+        user.put("role_code", primaryRoleCode(roleCodes, String.valueOf(user.get("role_code"))));
+        return user;
     }
 
-    public boolean hasPermission(String roleCode, String method, String uri) {
-        if ("admin".equals(roleCode)) return true;
+    public boolean hasPermission(Map<String, Object> user, String method, String uri) {
+        if (isSystemAdmin(user)) return true;
         String normalizedUri = uri == null ? "" : uri;
         int apiIndex = normalizedUri.indexOf("/api/");
         if (apiIndex >= 0) {
             normalizedUri = normalizedUri.substring(apiIndex);
         }
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "select p.path_pattern from sys_permission p join sys_role_permission rp on rp.perm_code=p.perm_code where rp.role_code=? and p.status='enabled'",
-                roleCode
+                """
+                select distinct p.path_pattern
+                from sys_permission p
+                join sys_role_permission rp on rp.perm_code=p.perm_code
+                join sys_user_role ur on ur.role_code=rp.role_code
+                where ur.user_id=? and p.status='enabled'
+                """,
+                user.get("id")
         );
         for (Map<String, Object> row : rows) {
             String patterns = String.valueOf(row.get("path_pattern"));
@@ -98,11 +113,11 @@ public class AuthService {
                 String[] parts = pattern.split(":", 2);
                 if (parts.length != 2) continue;
                 if (!parts[0].equalsIgnoreCase(method)) continue;
-                String path = parts[1].replace("**", "");
-                String pathWithoutTrailingSlash = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
-                if (normalizedUri.startsWith(path)
-                        || normalizedUri.equals(pathWithoutTrailingSlash)
-                        || normalizedUri.equals(parts[1])) {
+                String configuredPath = parts[1];
+                boolean wildcard = configuredPath.endsWith("/**");
+                String path = wildcard ? configuredPath.substring(0, configuredPath.length() - 3) : configuredPath;
+                if ((wildcard && (normalizedUri.equals(path) || normalizedUri.startsWith(path + "/")))
+                        || (!wildcard && normalizedUri.equals(path))) {
                     return true;
                 }
             }
@@ -110,11 +125,44 @@ public class AuthService {
         return false;
     }
 
-    public List<String> permissions(String roleCode) {
-        if ("admin".equals(roleCode)) {
+    public List<String> permissions(Map<String, Object> user) {
+        if (isSystemAdmin(user)) {
             return jdbcTemplate.queryForList("select perm_code from sys_permission where status='enabled'", String.class);
         }
-        return new ArrayList<>(jdbcTemplate.queryForList("select perm_code from sys_role_permission where role_code=?", String.class, roleCode));
+        return new ArrayList<>(jdbcTemplate.queryForList("""
+                select distinct rp.perm_code
+                from sys_role_permission rp
+                join sys_user_role ur on ur.role_code=rp.role_code
+                join sys_permission p on p.perm_code=rp.perm_code and p.status='enabled'
+                where ur.user_id=?
+                order by rp.perm_code
+                """, String.class, user.get("id")));
+    }
+
+    public List<String> roleCodes(Long userId) {
+        if (userId == null) return List.of();
+        return new ArrayList<>(new LinkedHashSet<>(jdbcTemplate.queryForList("""
+                select ur.role_code
+                from sys_user_role ur
+                join sys_role r on r.role_code=ur.role_code and r.status='enabled'
+                where ur.user_id=?
+                order by r.sort_no, r.id
+                """, String.class, userId)));
+    }
+
+    public boolean hasRole(Map<String, Object> user, String roleCode) {
+        if (user == null || user.get("id") == null) return false;
+        if ("admin".equals(String.valueOf(user.get("username"))) && "system_admin".equals(roleCode)) return true;
+        return roleCodes(Long.valueOf(String.valueOf(user.get("id")))).contains(roleCode);
+    }
+
+    public boolean isSystemAdmin(Map<String, Object> user) {
+        return user != null && ("admin".equals(String.valueOf(user.get("username")))
+                || hasRole(user, "system_admin"));
+    }
+
+    private String primaryRoleCode(List<String> roleCodes, String fallback) {
+        return roleCodes.isEmpty() ? fallback : roleCodes.get(0);
     }
 
     private Map<String, Object> findUser(String username) {

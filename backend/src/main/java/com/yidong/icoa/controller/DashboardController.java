@@ -51,12 +51,6 @@ public class DashboardController {
             data.put("runningTotal", count("select count(*) from biz_project where deleted=0 and " + projectFilter + " and actual_finish_date is null"));
             data.put("finishedTotal", count("select count(*) from biz_project where deleted=0 and " + projectFilter + " and actual_finish_date is not null"));
             data.put("overdueTotal", count("select count(*) from biz_project where deleted=0 and " + projectFilter + " and actual_finish_date is null and planned_finish_date < curdate()"));
-            data.put("taskTodo", count("""
-                    select count(*)
-                    from biz_task t
-                    join biz_project p on p.id=t.project_id
-                    where t.deleted=0 and p.deleted=0 and t.finished_at is null and ifnull(t.archived,0)=0 and
-                    """ + projectJoinFilter));
             data.put("costTotal", money("""
                     select ifnull(sum(c.amount),0)
                     from biz_cost c

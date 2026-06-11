@@ -60,15 +60,16 @@ public class AnnouncementController {
                 """);
         jdbcTemplate.update("""
                 insert ignore into sys_role_permission(role_code, perm_code)
-                select 'admin', perm_code from sys_permission where perm_code in ('announcements:view','announcements:write')
+                select 'system_admin', perm_code from sys_permission where perm_code in ('announcements:view','announcements:write')
                 """);
         jdbcTemplate.update("""
                 insert ignore into sys_role_permission(role_code, perm_code)
                 values
-                ('operator','announcements:view'),('operator','announcements:write'),
-                ('ops_manager','announcements:view'),('ops_manager','announcements:write'),
-                ('ops_staff','announcements:view'),('ops_staff','announcements:write'),
-                ('viewer','announcements:view')
+                ('super_admin','announcements:view'),('super_admin','announcements:write'),
+                ('operation_manager','announcements:view'),('operation_manager','announcements:write'),
+                ('investment_manager','announcements:view'),
+                ('sales_consultant','announcements:view'),
+                ('investment_consultant','announcements:view')
                 """);
     }
 

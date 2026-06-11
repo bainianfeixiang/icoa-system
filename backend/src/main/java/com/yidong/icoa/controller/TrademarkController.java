@@ -79,8 +79,8 @@ public class TrademarkController {
                 ('trademark:view','商标跟踪查看','menu',null,'GET:/api/trademarks/**',61),
                 ('trademark:write','商标跟踪维护','button','trademark:view','POST:/api/trademarks/**;PUT:/api/trademarks/**;DELETE:/api/trademarks/**',62)
                 """);
-        jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) select 'admin', perm_code from sys_permission where perm_code in ('trademark:view','trademark:write')");
-        jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) values ('operator','trademark:view'),('operator','trademark:write'),('viewer','trademark:view'),('ops_manager','trademark:view'),('ops_manager','trademark:write'),('ops_staff','trademark:view'),('ops_staff','trademark:write')");
+        jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) select 'system_admin', perm_code from sys_permission where perm_code in ('trademark:view','trademark:write')");
+        jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) values ('super_admin','trademark:view'),('super_admin','trademark:write'),('operation_manager','trademark:view'),('operation_manager','trademark:write')");
     }
 
     @GetMapping
@@ -155,8 +155,11 @@ public class TrademarkController {
     public ApiResponse<Object> update(@PathVariable Long id, @RequestBody Map<String, Object> p, HttpServletRequest request) {
         Map<String, Object> user = dataScopeService.currentUser(request);
         String scope = dataScopeService.scopeCondition(user, "", true);
+        // 读取现有记录，未传入的字段保留原值
+        Map<String, Object> existing = jdbcTemplate.queryForMap(
+                "select * from biz_trademark_tracking where id=? and deleted=0 and " + scope, id);
         Amounts amounts = amounts(p);
-        String ownerName = String.valueOf(val(p, "ownerName", dataScopeService.currentRealName(user)));
+        String ownerName = String.valueOf(val(p, "ownerName", str(existing, "owner_name")));
         jdbcTemplate.update("""
                 update biz_trademark_tracking set
                   customer_name=?, belong_company=?, applicant_name=?, trademark_name=?, trademark_type=?, trademark_class=?,
@@ -165,17 +168,34 @@ public class TrademarkController {
                   current_progress=?, status=?, archive_status=?, submit_date=?, acceptance_date=?, finish_date=?, owner_name=?, remark=?
                 where id=? and deleted=0 and %s
                 """.formatted(scope),
-                val(p, "customerName", ""), val(p, "belongCompany", ""), val(p, "applicantName", ""),
-                val(p, "trademarkName", ""), val(p, "trademarkType", "文字"), val(p, "trademarkClass", ""),
-                val(p, "agencyName", ""), val(p, "customerContact", ""), val(p, "customerPhone", ""),
-                val(p, "applicationNo", ""), val(p, "registrationNo", ""),
-                amounts.orderAmount, amounts.purchaseAmount, amounts.netSalesAmount, amounts.paymentAmount, amounts.unpaidAmount, paymentStatus(amounts.orderAmount, amounts.paymentAmount),
-                val(p, "currentProgress", "资料收集"), val(p, "status", "进行中"), val(p, "archiveStatus", "未上传"),
-                emptyToNull(p.get("submitDate")), emptyToNull(p.get("acceptanceDate")), emptyToNull(p.get("finishDate")),
-                ownerName, val(p, "remark", ""), id);
+                val(p, "customerName", str(existing, "customer_name")),
+                val(p, "belongCompany", str(existing, "belong_company")),
+                val(p, "applicantName", str(existing, "applicant_name")),
+                val(p, "trademarkName", str(existing, "trademark_name")),
+                val(p, "trademarkType", str(existing, "trademark_type")),
+                val(p, "trademarkClass", str(existing, "trademark_class")),
+                val(p, "agencyName", str(existing, "agency_name")),
+                val(p, "customerContact", str(existing, "customer_contact")),
+                val(p, "customerPhone", str(existing, "customer_phone")),
+                val(p, "applicationNo", str(existing, "application_no")),
+                val(p, "registrationNo", str(existing, "registration_no")),
+                amounts.orderAmount, amounts.purchaseAmount, amounts.netSalesAmount, amounts.paymentAmount, amounts.unpaidAmount,
+                paymentStatus(amounts.orderAmount, amounts.paymentAmount),
+                val(p, "currentProgress", str(existing, "current_progress")),
+                val(p, "status", str(existing, "status")),
+                val(p, "archiveStatus", str(existing, "archive_status")),
+                p.containsKey("submitDate") ? emptyToNull(p.get("submitDate")) : existing.get("submit_date"),
+                p.containsKey("acceptanceDate") ? emptyToNull(p.get("acceptanceDate")) : existing.get("acceptance_date"),
+                p.containsKey("finishDate") ? emptyToNull(p.get("finishDate")) : existing.get("finish_date"),
+                ownerName, val(p, "remark", str(existing, "remark")), id);
         String no = jdbcTemplate.queryForObject("select trademark_no from biz_trademark_tracking where id=?", String.class, id);
         syncProject(id, no, p, amounts, ownerName, user);
         return ApiResponse.ok(null);
+    }
+
+    private String str(Map<String, Object> map, String key) {
+        Object v = map == null ? null : map.get(key);
+        return v == null ? "" : String.valueOf(v);
     }
 
     @DeleteMapping("/{id}")

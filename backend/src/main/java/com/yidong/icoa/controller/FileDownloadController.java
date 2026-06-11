@@ -3,6 +3,7 @@ package com.yidong.icoa.controller;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,6 +16,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -30,31 +32,32 @@ public class FileDownloadController {
     }
 
     @GetMapping("/files/download/{id}")
-    public ResponseEntity<FileSystemResource> downloadProjectFile(@PathVariable Long id) {
-        Map<String, Object> row = jdbcTemplate.queryForMap(
-                "select file_name, file_type, file_path from biz_file where id=? and deleted=0", id);
-        return response(row);
+    public ResponseEntity<?> downloadProjectFile(@PathVariable Long id) {
+        return downloadFile("biz_file", id);
     }
 
     @GetMapping("/business-files/download/{id}")
-    public ResponseEntity<FileSystemResource> downloadBusinessFile(@PathVariable Long id) {
-        Map<String, Object> row = jdbcTemplate.queryForMap(
-                "select file_name, file_type, file_path from biz_business_file where id=? and deleted=0", id);
-        return response(row);
+    public ResponseEntity<?> downloadBusinessFile(@PathVariable Long id) {
+        return downloadFile("biz_business_file", id);
     }
 
     @GetMapping("/knowledge/download/{id}")
-    public ResponseEntity<FileSystemResource> downloadKnowledgeFile(@PathVariable Long id) {
-        Map<String, Object> row = jdbcTemplate.queryForMap(
-                "select file_name, file_type, file_path from biz_knowledge_file where id=? and deleted=0", id);
-        return response(row);
+    public ResponseEntity<?> downloadKnowledgeFile(@PathVariable Long id) {
+        return downloadFile("biz_knowledge_file", id);
     }
 
     @GetMapping("/operator-patents/files/{id}/download")
-    public ResponseEntity<FileSystemResource> downloadOperatorPatentFile(@PathVariable Long id) {
-        Map<String, Object> row = jdbcTemplate.queryForMap(
-                "select file_name, file_type, file_path from biz_operator_patent_file where id=? and deleted=0", id);
-        return response(row);
+    public ResponseEntity<?> downloadOperatorPatentFile(@PathVariable Long id) {
+        return downloadFile("biz_operator_patent_file", id);
+    }
+
+    private ResponseEntity<?> downloadFile(String table, Long id) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "select file_name, file_type, file_path from " + table + " where id=? and deleted=0", id);
+        if (rows.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("code", 404, "message", "文件不存在或已被删除"));
+        }
+        return response(rows.get(0));
     }
 
     private ResponseEntity<FileSystemResource> response(Map<String, Object> row) {

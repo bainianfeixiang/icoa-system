@@ -3,9 +3,13 @@ const path = require('path')
 
 const root = path.resolve(__dirname, '..')
 const sourcePath = path.join(root, 'frontend', 'src', 'main.js')
+const templatePath = path.join(root, 'frontend', 'src', 'app-template.js')
 const distDir = path.join(root, 'frontend', 'dist', 'assets')
 
-const source = fs.readFileSync(sourcePath, 'utf8')
+const source = [
+  fs.readFileSync(sourcePath, 'utf8'),
+  fs.existsSync(templatePath) ? fs.readFileSync(templatePath, 'utf8') : ''
+].join('\n')
 const distText = fs.existsSync(distDir)
   ? fs.readdirSync(distDir)
     .filter(name => name.endsWith('.js'))
@@ -35,7 +39,7 @@ const missingDist = requiredDistMarkers.filter(marker => !distText.includes(mark
 
 if (missingSource.length || missingDist.length) {
   console.error('Feature verification failed.')
-  if (missingSource.length) console.error(`Missing from frontend/src/main.js: ${missingSource.join(', ')}`)
+  if (missingSource.length) console.error(`Missing from frontend source: ${missingSource.join(', ')}`)
   if (missingDist.length) console.error(`Missing from frontend/dist assets: ${missingDist.join(', ')}`)
   process.exit(1)
 }

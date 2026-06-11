@@ -58,7 +58,7 @@ public class WebConfig implements WebMvcConfigurer {
             if (token != null && token.startsWith("Bearer ")) token = token.substring(7);
 
             Map<String, Object> user = token == null ? null : authService.userByToken(token);
-            if (user == null || !authService.hasPermission(String.valueOf(user.get("role_code")), request.getMethod(), uri)) {
+            if (user == null || !authService.hasPermission(user, request.getMethod(), uri)) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 writeJson(response, ApiResponse.forbidden("无权限访问"));
                 return false;

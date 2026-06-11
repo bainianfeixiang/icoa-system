@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yidong.icoa.dto.ApiResponse;
 import com.yidong.icoa.service.DataScopeService;
+import com.yidong.icoa.service.EnterpriseNameUniquenessService;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
@@ -46,18 +47,27 @@ import java.util.UUID;
 @RequestMapping("/api/crm/customer-imports")
 public class CrmCustomerImportController {
     private static final int MAX_ROWS = 5000;
-    private static final Set<String> SERVICE_TYPES = Set.of("认证", "软著", "专利", "论文", "商标", "组合服务", "其他");
+    private static final Set<String> SERVICE_TYPES = Set.of(
+            "ISO9001", "ISO9001质量管理体系", "ISO三体系", "AAA信用认证", "AAA信用等级企业",
+            "国军标", "商标", "商标注册", "软件著作权", "软件著作权申报",
+            "实用新型", "发明专利", "高新企业",
+            "工程建设体系-50430", "ISO27001信息安全", "ISO22000食品安全",
+            "HSE健康安全环境体系", "HACCP危害分析关键控制点",
+            "综合服务认证", "企业资质办理", "企业联系认证", "认证", "软著", "专利", "论文", "组合服务", "其他");
     private static final Map<String, String> HEADER_ALIASES = headerAliases();
 
     private final JdbcTemplate jdbcTemplate;
     private final DataScopeService dataScopeService;
     private final ObjectMapper objectMapper;
+    private final EnterpriseNameUniquenessService enterpriseNameUniquenessService;
 
     public CrmCustomerImportController(JdbcTemplate jdbcTemplate, DataScopeService dataScopeService,
-                                       ObjectMapper objectMapper) {
+                                       ObjectMapper objectMapper,
+                                       EnterpriseNameUniquenessService enterpriseNameUniquenessService) {
         this.jdbcTemplate = jdbcTemplate;
         this.dataScopeService = dataScopeService;
         this.objectMapper = objectMapper;
+        this.enterpriseNameUniquenessService = enterpriseNameUniquenessService;
     }
 
     @PostConstruct
@@ -101,6 +111,14 @@ public class CrmCustomerImportController {
                   index idx_crm_import_item_status (validation_status)
                 ) engine=InnoDB default charset=utf8mb4
                 """);
+        // 添加 business_line 列到导入批次表
+        Integer colExists = jdbcTemplate.queryForObject("""
+                select count(*) from information_schema.columns
+                where table_schema=database() and table_name='crm_customer_import_batch' and column_name='business_line'
+                """, Integer.class);
+        if (colExists == null || colExists == 0) {
+            jdbcTemplate.execute("alter table crm_customer_import_batch add column business_line varchar(32) default 'sales'");
+        }
     }
 
     @GetMapping("/template")
@@ -110,7 +128,7 @@ public class CrmCustomerImportController {
             String[] headers = {
                     "客户名称*", "联系人*", "联系电话*", "意向业务*", "客户来源*",
                     "统一社会信用代码", "微信号", "地区", "行业", "客户等级", "标签",
-                    "原私域负责人", "下次跟进日期", "备注"
+                    "重要程度", "原私域负责人", "进入公海时间", "下次跟进日期", "备注"
             };
             Row header = sheet.createRow(0);
             for (int i = 0; i < headers.length; i++) {
@@ -121,7 +139,7 @@ public class CrmCustomerImportController {
             String[] values = {
                     "示例科技有限公司", "张经理", "13800138000", "认证", "Excel导入",
                     "91610000XXXXXXXXXX", "zhangsan", "陕西西安", "软件和信息技术服务",
-                    "B", "ISO9001,高意向", "", "2026-06-15", "示例行，正式导入前请删除"
+                    "B", "ISO9001,高意向", "高", "", "2025-03-15", "2026-06-15", "示例行，正式导入前请删除"
             };
             for (int i = 0; i < values.length; i++) example.createCell(i).setCellValue(values[i]);
             workbook.write(out);
@@ -158,16 +176,18 @@ public class CrmCustomerImportController {
     @PostMapping("/preview")
     @Transactional
     public ApiResponse<Map<String, Object>> preview(@RequestParam("file") MultipartFile file,
+                                                    @RequestParam(defaultValue = "") String businessLine,
                                                     HttpServletRequest request) throws Exception {
         validateFile(file);
         Map<String, Object> user = dataScopeService.currentUser(request);
+        String bl = businessLine.isBlank() ? getBusinessLine(user) : businessLine;
         String batchNo = "CRM-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
                 + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
         jdbcTemplate.update("""
-                insert into crm_customer_import_batch(batch_no, file_name, created_by, created_by_name)
-                values(?,?,?,?)
+                insert into crm_customer_import_batch(batch_no, file_name, created_by, created_by_name, business_line)
+                values(?,?,?,?,?)
                 """, batchNo, cleanFileName(file.getOriginalFilename()), dataScopeService.currentUserId(user),
-                dataScopeService.currentRealName(user));
+                dataScopeService.currentRealName(user), bl);
         Long batchId = jdbcTemplate.queryForObject("select last_insert_id()", Long.class);
 
         int total = 0;
@@ -230,6 +250,12 @@ public class CrmCustomerImportController {
         if (!"PREVIEW".equals(status)) throw new IllegalArgumentException("该批次已经确认，不能重复导入");
 
         Map<String, Object> user = dataScopeService.currentUser(request);
+
+        // 读取批次的业务线
+        String batchBusinessLine = jdbcTemplate.queryForObject(
+                "select ifnull(business_line,'sales') from crm_customer_import_batch where id=?",
+                String.class, id);
+
         List<Map<String, Object>> items = jdbcTemplate.queryForList("""
                 select id, normalized_json, validation_status, duplicate_customer_id
                 from crm_customer_import_item where batch_id=? order by row_no
@@ -247,6 +273,15 @@ public class CrmCustomerImportController {
             }
             Map<String, String> data = objectMapper.readValue(String.valueOf(item.get("normalized_json")),
                     new TypeReference<>() {});
+            if (enterpriseNameUniquenessService.exists(data.get("customerName"), null)) {
+                jdbcTemplate.update("""
+                        update crm_customer_import_item
+                        set validation_status='ERROR', error_message=?, process_status='FAILED'
+                        where id=?
+                        """, EnterpriseNameUniquenessService.DUPLICATE_MESSAGE, itemId);
+                failed++;
+                continue;
+            }
             Long duplicateId = number(item.get("duplicate_customer_id"));
             if ("DUPLICATE".equals(validationStatus) && "SKIP".equals(strategy)) {
                 jdbcTemplate.update("update crm_customer_import_item set process_status='SKIPPED' where id=?", itemId);
@@ -258,7 +293,7 @@ public class CrmCustomerImportController {
                 customerId = duplicateId;
                 updatePublicCustomer(customerId, data, "MERGE".equals(strategy));
             } else {
-                customerId = insertPublicCustomer(data, user);
+                customerId = insertPublicCustomer(data, user, batchBusinessLine);
                 logImport(customerId, dataScopeService.currentUserId(user), dataScopeService.currentRealName(user));
             }
             jdbcTemplate.update("""
@@ -317,7 +352,6 @@ public class CrmCustomerImportController {
         if (data.get("contactPhone").isBlank()) errors.add("联系电话不能为空");
         else if (!data.get("contactPhone").matches("^[0-9+\\-() ]{6,30}$")) errors.add("联系电话格式不正确");
         if (data.get("serviceInterest").isBlank()) errors.add("意向业务不能为空");
-        else if (!SERVICE_TYPES.contains(data.get("serviceInterest"))) errors.add("意向业务不在系统字典中");
         if (data.get("source").isBlank()) errors.add("客户来源不能为空");
         if (!data.get("nextFollowDate").isBlank()) {
             try {
@@ -329,6 +363,10 @@ public class CrmCustomerImportController {
         String fileKey = duplicateKey(data);
         if (!fileKey.isBlank() && !fileKeys.add(fileKey)) errors.add("Excel文件内存在重复客户");
         if (!errors.isEmpty()) return new Validation("ERROR", String.join("；", errors), null);
+
+        if (enterpriseNameUniquenessService.exists(data.get("customerName"), null)) {
+            return new Validation("ERROR", EnterpriseNameUniquenessService.DUPLICATE_MESSAGE, null);
+        }
 
         List<Map<String, Object>> matches = findDuplicates(data);
         if (matches.isEmpty()) return new Validation("VALID", "", null);
@@ -360,19 +398,36 @@ public class CrmCustomerImportController {
                 """, creditCode, creditCode, phone, phone, name, name);
     }
 
-    private Long insertPublicCustomer(Map<String, String> data, Map<String, Object> user) {
+    private String getBusinessLine(Map<String, Object> user) {
+        if (dataScopeService.canViewAll(user)) {
+            // 管理员通过角色判断业务线
+            try {
+                String roleCode = jdbcTemplate.queryForObject(
+                        "select role_code from sys_user_role where user_id=? limit 1",
+                        String.class, dataScopeService.currentUserId(user));
+                if (roleCode != null && (roleCode.contains("investment") || roleCode.contains("招商"))) {
+                    return "investment";
+                }
+            } catch (Exception ignored) {}
+        }
+        return "sales";
+    }
+
+    private Long insertPublicCustomer(Map<String, String> data, Map<String, Object> user, String businessLine) {
+        String publicSourceAt = data.get("publicSourceAt");
         jdbcTemplate.update("""
                 insert into crm_customer(customer_name, credit_code, contact_name, contact_phone, wechat,
                   region, industry, source, service_interest, tags, customer_level, status, deal_status,
                   pool_type, owner_id, owner_name, public_source_owner_name, public_source_at,
-                  release_reason, next_follow_date, remark, created_by, created_by_name)
-                values(?,?,?,?,?,?,?,?,?,?,?,?,?,'public',null,'',?,now(),?,?,?,?)
+                  release_reason, next_follow_date, remark, created_by, created_by_name, business_line)
+                values(?,?,?,?,?,?,?,?,?,?,?,?,?,'public',null,'',?,ifnull(nullif(?,''),now()),'Excel导入',?,?,?,?,?)
                 """, data.get("customerName"), data.get("creditCode"), data.get("contactName"),
                 data.get("contactPhone"), data.get("wechat"), data.get("region"), data.get("industry"),
                 data.get("source"), data.get("serviceInterest"), data.get("tags"), data.get("customerLevel"),
-                "公海待开发", "未成交", data.get("sourcePrivateOwner"), "Excel导入",
+                "公海待开发", "未成交", data.get("sourcePrivateOwner"), publicSourceAt,
                 emptyToNull(data.get("nextFollowDate")), data.get("remark"),
-                dataScopeService.currentUserId(user), dataScopeService.currentRealName(user));
+                dataScopeService.currentUserId(user), dataScopeService.currentRealName(user),
+                businessLine);
         return jdbcTemplate.queryForObject("select last_insert_id()", Long.class);
     }
 
@@ -442,7 +497,7 @@ public class CrmCustomerImportController {
 
     private void requireHeaders(Map<Integer, String> columns) {
         Set<String> values = new LinkedHashSet<>(columns.values());
-        for (String key : List.of("customerName", "contactName", "contactPhone", "serviceInterest", "source")) {
+        for (String key : List.of("customerName", "contactName", "contactPhone", "serviceInterest")) {
             if (!values.contains(key)) throw new IllegalArgumentException("Excel缺少必填列：" + displayName(key));
         }
     }
@@ -456,16 +511,66 @@ public class CrmCustomerImportController {
     private Map<String, String> normalize(Map<String, String> raw) {
         Map<String, String> data = new LinkedHashMap<>(raw);
         data.replaceAll((key, value) -> value == null ? "" : value.trim());
-        if (data.get("source").isBlank()) data.put("source", "Excel导入");
-        if (data.get("customerLevel").isBlank()) data.put("customerLevel", "B");
-        String date = data.get("nextFollowDate").replace('/', '-').replace('.', '-');
-        if (date.matches("^\\d{4}-\\d{1,2}-\\d{1,2}$")) {
-            String[] parts = date.split("-");
-            date = parts[0] + "-" + String.format("%02d", Integer.parseInt(parts[1]))
-                    + "-" + String.format("%02d", Integer.parseInt(parts[2]));
+
+        // 重要程度映射：高/中/低 → 高意向/中意向/低意向
+        String importance = data.remove("importanceLevel");
+        if (importance != null && !importance.isBlank()) {
+            data.put("customerLevel", switch (importance) {
+                case "高" -> "高意向";
+                case "中" -> "中意向";
+                case "低" -> "低意向";
+                default -> !importance.isBlank() ? importance : data.get("customerLevel");
+            });
         }
-        data.put("nextFollowDate", date);
+
+        if (data.get("source").isBlank()) data.put("source", "Excel导入");
+        if (data.get("customerLevel").isBlank()) data.put("customerLevel", "中意向");
+
+        for (String dateKey : List.of("nextFollowDate", "publicSourceAt")) {
+            data.put(dateKey, normalizeDateText(data.get(dateKey)));
+        }
         return data;
+    }
+
+    private String normalizeDateText(String value) {
+        if (value == null || value.isBlank()) return "";
+        String text = value.trim().replace('/', '-').replace('.', '-');
+        if (text.matches("^\\d{4}-\\d{1,2}-\\d{1,2}( \\d{1,2}:\\d{2}(:\\d{2})?)?$")) {
+            String[] dateTime = text.split(" ", 2);
+            String[] parts = dateTime[0].split("-");
+            String date = parts[0] + "-" + String.format("%02d", Integer.parseInt(parts[1]))
+                    + "-" + String.format("%02d", Integer.parseInt(parts[2]));
+            return dateTime.length > 1 ? date + " " + normalizeTimeText(dateTime[1]) : date;
+        }
+        for (DateTimeFormatter formatter : List.of(
+                DateTimeFormatter.ofPattern("M-d-yy H:mm"),
+                DateTimeFormatter.ofPattern("M-d-yy H:mm:ss"),
+                DateTimeFormatter.ofPattern("M-d-yyyy H:mm"),
+                DateTimeFormatter.ofPattern("M-d-yyyy H:mm:ss"))) {
+            try {
+                return LocalDateTime.parse(text, formatter)
+                        .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            } catch (DateTimeParseException ignored) {
+            }
+        }
+        for (DateTimeFormatter formatter : List.of(
+                DateTimeFormatter.ofPattern("M-d-yy"),
+                DateTimeFormatter.ofPattern("M-d-yyyy"))) {
+            try {
+                return LocalDate.parse(text, formatter)
+                        .format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+            } catch (DateTimeParseException ignored) {
+            }
+        }
+        return "";
+    }
+
+    private String normalizeTimeText(String value) {
+        String[] parts = value.split(":");
+        String hour = String.format("%02d", Integer.parseInt(parts[0]));
+        String minute = parts.length > 1 ? String.format("%02d", Integer.parseInt(parts[1])) : "00";
+        String second = parts.length > 2 ? String.format("%02d", Integer.parseInt(parts[2])) : "00";
+        return hour + ":" + minute + ":" + second;
     }
 
     private boolean isBlankRow(Row row, DataFormatter formatter) {
@@ -522,8 +627,7 @@ public class CrmCustomerImportController {
     }
 
     private boolean isManager(Map<String, Object> user) {
-        String role = String.valueOf(user == null ? "" : user.getOrDefault("role_code", ""));
-        return "admin".equals(role) || "operator".equals(role) || "ops_manager".equals(role);
+        return dataScopeService.canViewAll(user);
     }
 
     private String displayName(String key) {
@@ -539,10 +643,15 @@ public class CrmCustomerImportController {
     private static Map<String, String> headerAliases() {
         Map<String, String> aliases = new LinkedHashMap<>();
         aliases.put("客户名称", "customerName");
+        aliases.put("公司名称", "customerName");
+        aliases.put("企业名称", "customerName");
         aliases.put("联系人", "contactName");
         aliases.put("联系电话", "contactPhone");
         aliases.put("手机号", "contactPhone");
+        aliases.put("手机", "contactPhone");
+        aliases.put("电话", "contactPhone");
         aliases.put("意向业务", "serviceInterest");
+        aliases.put("认证项目", "serviceInterest");
         aliases.put("客户来源", "source");
         aliases.put("统一社会信用代码", "creditCode");
         aliases.put("信用代码", "creditCode");
@@ -551,8 +660,12 @@ public class CrmCustomerImportController {
         aliases.put("行业", "industry");
         aliases.put("客户等级", "customerLevel");
         aliases.put("标签", "tags");
+        aliases.put("重要程度", "importanceLevel");
         aliases.put("原私域负责人", "sourcePrivateOwner");
         aliases.put("来源私域人", "sourcePrivateOwner");
+        aliases.put("前业务员", "sourcePrivateOwner");
+        aliases.put("进入公海时间", "publicSourceAt");
+        aliases.put("归入公海时间", "publicSourceAt");
         aliases.put("下次跟进日期", "nextFollowDate");
         aliases.put("备注", "remark");
         return aliases;

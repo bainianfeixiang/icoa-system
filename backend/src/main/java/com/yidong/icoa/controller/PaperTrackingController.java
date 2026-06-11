@@ -78,7 +78,11 @@ public class PaperTrackingController {
 
     @PutMapping("/{id}")
     public ApiResponse<Object> update(@PathVariable Long id, @RequestBody Map<String, Object> p, HttpServletRequest request) {
-        String scope = dataScopeService.scopeCondition(dataScopeService.currentUser(request), "", true);
+        Map<String, Object> user = dataScopeService.currentUser(request);
+        String scope = dataScopeService.scopeCondition(user, "", true);
+        // 读取现有记录，未传入的字段保留原值
+        Map<String, Object> existing = jdbcTemplate.queryForMap(
+                "select * from biz_paper_tracking where id=? and deleted=0 and (" + scope + ")", id);
         jdbcTemplate.update("""
                 update biz_paper_tracking
                 set customer_name=?, business_time=?, order_time=?, paper_title=?, author_info=?, journal_name=?,
@@ -87,11 +91,25 @@ public class PaperTrackingController {
                 """ + scope + """
                 )
                 """,
-                val(p, "customerName", ""), emptyToNull(p.get("businessTime")), emptyToNull(p.get("orderTime")),
-                val(p, "paperTitle", ""), val(p, "authorInfo", ""), val(p, "journalName", ""), val(p, "journalLevel", ""),
-                val(p, "acceptanceStatus", "未收到"), emptyToNull(p.get("publishDate")), val(p, "indexedStatus", "未检索"),
-                val(p, "currentProgress", "撰写中"), val(p, "ownerName", ""), val(p, "remark", ""), id);
+                val(p, "customerName", str(existing, "customer_name")),
+                p.containsKey("businessTime") ? emptyToNull(p.get("businessTime")) : existing.get("business_time"),
+                p.containsKey("orderTime") ? emptyToNull(p.get("orderTime")) : existing.get("order_time"),
+                val(p, "paperTitle", str(existing, "paper_title")),
+                val(p, "authorInfo", str(existing, "author_info")),
+                val(p, "journalName", str(existing, "journal_name")),
+                val(p, "journalLevel", str(existing, "journal_level")),
+                val(p, "acceptanceStatus", str(existing, "acceptance_status")),
+                p.containsKey("publishDate") ? emptyToNull(p.get("publishDate")) : existing.get("publish_date"),
+                val(p, "indexedStatus", str(existing, "indexed_status")),
+                val(p, "currentProgress", str(existing, "current_progress")),
+                val(p, "ownerName", str(existing, "owner_name")),
+                val(p, "remark", str(existing, "remark")), id);
         return ApiResponse.ok(null);
+    }
+
+    private String str(Map<String, Object> map, String key) {
+        Object v = map == null ? null : map.get(key);
+        return v == null ? "" : String.valueOf(v);
     }
 
     @DeleteMapping("/{id}")

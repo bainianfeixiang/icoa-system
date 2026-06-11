@@ -57,8 +57,8 @@ public class KnowledgeController {
                 ('knowledge:view','知识库查看','menu',null,'GET:/api/knowledge/**',85),
                 ('knowledge:write','知识库维护','button','knowledge:view','POST:/api/knowledge/**;DELETE:/api/knowledge/**',86)
                 """);
-        jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) values('operator','knowledge:view'),('operator','knowledge:write'),('viewer','knowledge:view')");
-        jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) select 'admin', perm_code from sys_permission where perm_code like 'knowledge:%'");
+        jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) values('super_admin','knowledge:view'),('super_admin','knowledge:write'),('operation_manager','knowledge:view'),('operation_manager','knowledge:write'),('investment_manager','knowledge:view'),('investment_manager','knowledge:write'),('sales_consultant','knowledge:view'),('investment_consultant','knowledge:view')");
+        jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) select 'system_admin', perm_code from sys_permission where perm_code like 'knowledge:%'");
     }
 
     @GetMapping
@@ -117,7 +117,7 @@ public class KnowledgeController {
         if (user == null) return ApiResponse.fail("未登录或登录已失效");
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("select uploader_id from biz_knowledge_file where id=? and deleted=0", id);
         if (rows.isEmpty()) return ApiResponse.fail("文件不存在或已删除");
-        boolean admin = "admin".equals(String.valueOf(user.get("role_code")));
+        boolean admin = "system_admin".equals(String.valueOf(user.get("role_code"))) || "super_admin".equals(String.valueOf(user.get("role_code")));
         boolean uploader = String.valueOf(user.get("id")).equals(String.valueOf(rows.get(0).get("uploader_id")));
         if (!admin && !uploader) return ApiResponse.fail("仅系统管理员或上传者可以删除该文件");
         jdbcTemplate.update("update biz_knowledge_file set deleted=1 where id=?", id);

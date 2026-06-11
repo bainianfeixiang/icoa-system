@@ -1,0 +1,74 @@
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${ICOA_DB_NAME:-icoa}
+      MYSQL_USER: ${ICOA_DB_USER:-icoa}
+      MYSQL_PASSWORD: ${ICOA_DB_PASSWORD:?Set ICOA_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${ICOA_DB_ROOT_PASSWORD:?Set ICOA_DB_ROOT_PASSWORD in .env}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+      - --default-time-zone=+08:00
+    volumes:
+      - icoa-db:/var/lib/mysql
+      - ./backend/src/main/resources/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://db:3306/${ICOA_DB_NAME:-icoa}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+      SPRING_SQL_INIT_MODE: never
+      ICOA_DB_USER: ${ICOA_DB_USER:-icoa}
+      ICOA_DB_PASSWORD: ${ICOA_DB_PASSWORD:?Set ICOA_DB_PASSWORD in .env}
+      ICOA_TOKEN_SECRET: ${ICOA_TOKEN_SECRET:?Set ICOA_TOKEN_SECRET in .env}
+      ICOA_ADMIN_PASSWORD: ${ICOA_ADMIN_PASSWORD:?Set ICOA_ADMIN_PASSWORD in .env}
+      ICOA_CORS_ORIGINS: ${ICOA_CORS_ORIGINS:-http://localhost:8080}
+      ICOA_UPLOAD_DIR: /data/uploads
+      ICOA_EXCEL_STAGING_DIR: /data/excel-staging
+      ICOA_AI_PROVIDER: ${ICOA_AI_PROVIDER:-local}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-v4-flash}
+      TZ: Asia/Shanghai
+    volumes:
+      - icoa-uploads:/data/uploads
+      - icoa-excel-staging:/data/excel-staging
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8081/api/auth/login"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE: /icoa/api
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${ICOA_HTTP_PORT:-8080}:80"
+    volumes:
+      - icoa-uploads:/data/uploads:ro
+
+volumes:
+  icoa-db:
+  icoa-uploads:
+  icoa-excel-staging:

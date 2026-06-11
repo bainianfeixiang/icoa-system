@@ -1,0 +1,20 @@
+[Unit]
+Description=ICOA operations management platform
+After=network.target mariadb.service redis.service
+Wants=mariadb.service redis.service
+
+[Service]
+Type=simple
+User=icoa
+Group=icoa
+EnvironmentFile=/etc/icoa/icoa.env
+WorkingDirectory=/opt/icoa
+ExecStart=/usr/bin/java -Xms256m -Xmx768m -jar /opt/icoa/icoa.jar
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

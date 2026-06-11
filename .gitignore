@@ -41,6 +41,8 @@ release/apk/
 *.log
 *.err.log
 /*.png
+backend/build_output.txt
+frontend/src/*.bak
 
 # OS and editor files
 .DS_Store
@@ -52,3 +54,19 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Local prototypes, generated deployment snapshots and application materials
+/annual_review_ledger_prototype.html
+/prototype-*.html
+/deploy/package/
+/deploy/current-*
+/deploy/icoa-deploy-*
+/deploy/.last*
+/deploy/lastnight-*
+/deploy/*hotfix.sql
+/deploy/verify-*.sh
+/deploy/deploy-annual-review.sh
+/软件著作权申请资料/
+/test_api.sh
+/scripts/test-*.sh
+/scripts/set-test-pw.sh

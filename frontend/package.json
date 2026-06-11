@@ -18,14 +18,14 @@
     "@capacitor/splash-screen": "^7.0.3",
     "@capacitor/status-bar": "^7.0.3",
     "@element-plus/icons-vue": "^2.3.1",
-    "@vitejs/plugin-vue": "^5.2.4",
+    "@vant/area-data": "^2.1.0",
     "axios": "^1.9.0",
-
     "element-plus": "^2.9.11",
-    "vite": "^5.4.19",
     "vue": "^3.5.16"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.4.3"
+    "@capacitor/cli": "^7.4.3",
+    "@vitejs/plugin-vue": "^5.2.4",
+    "vite": "^5.4.19"
   }
 }
