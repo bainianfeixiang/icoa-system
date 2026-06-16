@@ -1,4 +1,4 @@
-﻿import { createApp, ref, reactive, computed, onMounted } from 'vue'
+import { createApp, ref, reactive, computed, onMounted } from 'vue'
 import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
 import { watch } from 'vue'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
@@ -9,9 +9,20 @@ import { useCascaderAreaData } from '@vant/area-data'
 import appTemplate from './app-template'
 import './style.css'
 
-const apiBase = import.meta.env.VITE_API_BASE || '/icoa/api'
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, '')
+const apiBase = import.meta.env.VITE_API_BASE || `${basePath || ''}/api`
 const appOrigin = import.meta.env.VITE_API_BASE ? new URL(import.meta.env.VITE_API_BASE).origin : ''
-const appLogo = `${import.meta.env.BASE_URL}assets/logo.svg`
+const brandVariant = import.meta.env.VITE_BRAND_VARIANT || 'rz'
+const isIsoBrand = brandVariant === 'iso'
+const appBrand = isIsoBrand ? '亿动优创' : '博雅韶华'
+const appBrandAlt = isIsoBrand ? '亿动优创' : '博雅韶华'
+const appCompany = isIsoBrand ? '西安亿动优创企业管理咨询有限公司' : '陕西博雅韶华企业管理咨询有限公司'
+const appWebsite = isIsoBrand ? 'www.9001iso.cn' : 'www.9001rz.cn'
+const appPlatformTitle = isIsoBrand ? '亿动优创・AI 智慧营销管理平台' : '博雅韶华・AI 智慧营销管理平台'
+const appPlatformEn = isIsoBrand ? 'Yidong Youchuang・AI Intelligent Marketing Management Platform' : 'Boya Shaohua・AI Intelligent Marketing Management Platform'
+const appLogoFile = isIsoBrand ? 'yidong-youchuang-logo.png?v=20260613-iso-yidong' : 'boya-shaohua-logo.png?v=20260613-rz-boya'
+const appLogo = `${import.meta.env.BASE_URL}assets/${appLogoFile}`
+const loginSupportQr = `${import.meta.env.BASE_URL}assets/login-support-qr.png`
 const aiAssistantIcon = `${import.meta.env.BASE_URL}assets/ai-assistant-owl.png`
 const appVersions = [
   { version: 'V2.2', name: 'PC最新版同步版 Build 28', file: 'operations-platform-v2.2-build28-android.apk', date: '2026-05-29', latest: true, features: ['同步最新版PC端', 'AI权限控制', '项目台账同步优化'] },
@@ -27,6 +38,23 @@ api.interceptors.request.use(config => {
   if (token) config.headers.Authorization = `Bearer ${token}`
   return config
 })
+let authExpiredNotified = false
+api.interceptors.response.use(
+  response => response,
+  error => {
+    const status = error?.response?.status
+    const url = String(error?.config?.url || '')
+    if (status === 401 && !url.includes('/auth/login') && !authExpiredNotified) {
+      authExpiredNotified = true
+      localStorage.removeItem('icoa_token')
+      localStorage.removeItem('icoa_user')
+      localStorage.removeItem('icoa_permissions')
+      ElMessage.error(error?.response?.data?.message || '登录已失效，请重新登录')
+      setTimeout(() => window.location.reload(), 800)
+    }
+    return Promise.reject(error)
+  }
+)
 function assertApiOk(response) {
   if (response?.data && response.data.code !== undefined && response.data.code !== 200) {
     throw new Error(response.data.message || '保存失败')
@@ -72,10 +100,11 @@ const currentDate = new Date()
 const currentYear = currentDate.getFullYear()
 const currentQuarter = Math.floor(currentDate.getMonth() / 3) + 1
 const currentMonth = currentDate.getMonth() + 1
-const defaultLocationText = '中国陕西省西安市雁塔区'
+const defaultLocationText = '西安'
 
 const zhWeekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
 const workWeekdayLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+const cnWeekdayToWorkDay = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 const workDailyFixedProjects = ['电话数量', '意向客户', '微信数量', '其他']
 const crmAreaOptions = useCascaderAreaData().map(toElementAreaOption)
 
@@ -102,6 +131,39 @@ function findCrmRegionPath(region) {
     }
   }
   return parts.length ? parts : [raw]
+}
+
+function crmRegionLabelVariants(label) {
+  const raw = String(label || '').trim()
+  const short = raw.replace(/(省|市|区|县|自治州|地区|盟|特别行政区)$/u, '')
+  return Array.from(new Set([raw, short].filter(item => item.length >= 2)))
+}
+
+function crmAddressIncludes(address, label) {
+  return crmRegionLabelVariants(label).some(item => address.includes(item))
+}
+
+function findCrmRegionPathByAddress(address) {
+  const raw = String(address || '').replace(/\s+/g, '')
+  if (!raw) return []
+  let best = { score: 0, path: [] }
+  for (const province of crmAreaOptions) {
+    const provinceMatched = crmAddressIncludes(raw, province.label)
+    const provinceScore = provinceMatched ? 2 : 0
+    if (provinceScore > best.score) best = { score: provinceScore, path: [province.label] }
+    for (const city of province.children || []) {
+      const cityMatched = crmAddressIncludes(raw, city.label)
+      const cityScore = provinceScore + (cityMatched ? 3 : 0)
+      if (cityScore > best.score) best = { score: cityScore, path: [province.label, city.label] }
+      for (const county of city.children || []) {
+        if (county.label === '市辖区') continue
+        const countyMatched = crmAddressIncludes(raw, county.label)
+        const countyScore = cityScore + (countyMatched ? 5 : 0)
+        if (countyScore > best.score) best = { score: countyScore, path: [province.label, city.label, county.label] }
+      }
+    }
+  }
+  return best.score >= 3 ? best.path : []
 }
 
 function padDatePart(value) {
@@ -143,6 +205,19 @@ function isoWeekInfo(date) {
 
 function workWeekRange(offset = 0) {
   const start = addDays(startOfMondayWeek(new Date()), offset * 7)
+  const end = addDays(start, 6)
+  const info = isoWeekInfo(start)
+  return {
+    start,
+    end,
+    startDate: formatIsoDate(start),
+    endDate: formatIsoDate(end),
+    label: `${info.year}年第${padDatePart(info.week)}周（${formatCnDate(start)}-${formatCnDate(end)}）`
+  }
+}
+
+function workWeekRangeByDate(date) {
+  const start = startOfMondayWeek(date)
   const end = addDays(start, 6)
   const info = isoWeekInfo(start)
   return {
@@ -227,6 +302,7 @@ const App = {
     const user = ref(storedUser && typeof storedUser === 'object' ? storedUser : null)
     const permissions = ref(Array.isArray(storedPermissions) ? storedPermissions : [])
     const active = ref('dashboard')
+    const retiredPages = new Set(isIsoBrand ? [] : ['operatorPatents'])
     const mobileHistory = ref([])
     const showMobileGuide = ref(Boolean(import.meta.env.VITE_API_BASE) && localStorage.getItem('icoa_guide_done') !== 'yes')
     const guidePage = ref(0)
@@ -272,13 +348,13 @@ const App = {
     const aiMessages = ref([
       { role: 'assistant', text: '你好，我是运营助手。可以直接问我项目、回款、年审、专利和论文情况。' }
     ])
-    const aiSuggestions = ['统计项目情况', '查看未回款', '认证年审提醒', '运营商专利进展']
+    const aiSuggestions = ['统计项目情况', '查看未回款', '认证年审提醒', '论文情况']
     const projectType = ref('')
     const loading = ref(false)
     const loginForm = reactive({ username: '', password: '' })
     const loginTimeText = ref('')
     const dashboardNow = ref(new Date())
-    const dashboardWeather = ref({ city: defaultLocationText, text: '暂无天气' })
+    const dashboardWeather = ref({ city: defaultLocationText, text: '加载中', temp: '--', emoji: '☁️' })
     const dashboardClockInfo = computed(() => {
       const now = dashboardNow.value
       const pad = value => String(value).padStart(2, '0')
@@ -347,6 +423,7 @@ const App = {
     const systemRoles = ref([])
     const systemPermissions = ref([])
     const systemLoginLogs = ref([])
+    const selectedLoginLogIds = ref([])
     // 批量操作 + 管理员验证
     const authModalVisible = ref(false)
     const authForm = reactive({ username: '', password: '' })
@@ -396,10 +473,7 @@ const App = {
     const reportEditForm = reactive({ title: '', type: '运营周报', period: '', owner: '', status: '草稿', content: '' })
     const reports = ref([])
     const filteredReports = computed(() => reports.value.filter(item => item.type === reportMode.value))
-    const reportArchiveRows = computed(() => {
-      const newTypes = ['运营周报', '运营月报', '工作周报']
-      return reports.value.filter(item => newTypes.includes(item.type))
-    })
+    const selectedReportOwner = ref('')
     const reportDraftSections = [
       { title: '一、本周期经营概览', content: '本周期项目台账共128项，合同金额128.60万元，采购额42.60万元，净销售额86.00万元，已回款92.40万元，未回款36.80万元。' },
       { title: '二、项目进展情况', content: '论文、软著、认证、专利、其他项目整体推进平稳，其中认证年审和专利补正存在临期事项，需要优先跟进。' },
@@ -412,15 +486,17 @@ const App = {
     const weeklyOperationStatsData = ref(null)
     const monthlyOperationStatsData = ref(null)
     const staffWorkWeeklies = ref([])
+    const workReportOwners = ref([])
     const reportDataSources = [
       { module: '合同管理', content: '落单合同、合同金额、客户项目', status: '已接入' },
       { module: '项目台账', content: '项目阶段、进度、风险、负责人', status: '已接入' },
-      { module: '运营大屏', content: '项目总量、销售额、采购额、回款额', status: '已接入' },
-      { module: '专题跟踪', content: '移动、联通、电信专利跟进', status: '已接入' }
+      { module: '运营大屏', content: '项目总量、销售额、采购额、回款额', status: '已接入' }
     ]
     const weekDays = workWeekdayLabels
     const workWeekOffset = ref(0)
     const workWeekWeather = ref({ city: defaultLocationText, days: {} })
+    const workDailySaved = reactive(Object.fromEntries(workWeekdayLabels.map(day => [day, false])))
+    const selectedWorkReportOwnerId = ref(null)
     const currentWorkWeek = computed(() => workWeekRange(workWeekOffset.value))
     const workWeekLabel = computed(() => currentWorkWeek.value.label)
     const workDayMetas = computed(() => Object.fromEntries(weekDays.map((day, index) => {
@@ -448,6 +524,41 @@ const App = {
       due: ''
     }))
     const workDailyRows = reactive(Object.fromEntries(weekDays.map(day => [day, createWorkDailyRows()])))
+    const salesDailyDate = ref(formatIsoDate(new Date()))
+    const salesDailyLoading = ref(false)
+    const salesDailyData = ref(null)
+    const salesDailyStatusFilter = ref('全部')
+    const salesDailyViewTab = ref('overview')
+    const selectedSalesDailyRow = ref(null)
+    const salesDailyAiVisible = ref(false)
+    const salesDailyContext = computed(() => {
+      const date = new Date(`${salesDailyDate.value || formatIsoDate(new Date())}T00:00:00`)
+      return {
+        date,
+        period: workWeekRangeByDate(date).label,
+        day: cnWeekdayToWorkDay[date.getDay()] || '周一'
+      }
+    })
+    const salesDailyRows = computed(() => {
+      const rows = salesDailyData.value?.rows || []
+      if (salesDailyStatusFilter.value === '全部') return rows
+      if (salesDailyStatusFilter.value === '已提交') return rows.filter(row => row.submitted && row.status !== '待关注')
+      if (salesDailyStatusFilter.value === '待关注') return rows.filter(row => row.status === '待关注')
+      if (salesDailyStatusFilter.value === '未提交') return rows.filter(row => !row.submitted)
+      return rows
+    })
+    const salesDailySummaryCards = computed(() => {
+      const s = salesDailyData.value?.summary || {}
+      return [
+        { label: '应提交人数', value: s.total || 0, hint: '销售顾问角色', tone: 'blue' },
+        { label: '已提交', value: s.submitted || 0, hint: `提交率 ${s.submitRate || '0%'}`, tone: 'green' },
+        { label: '未提交', value: s.missing || 0, hint: '需运营主管提醒', tone: Number(s.missing || 0) ? 'amber' : 'green' },
+        { label: '电话完成', value: s.callActual || 0, hint: `目标 ${s.callTarget || 0}`, tone: 'cyan' },
+        { label: '接通率', value: s.callRate || '0%', hint: `${s.callConnected || 0}/${s.callActual || 0}`, tone: 'blue' },
+        { label: '意向客户', value: s.intentActual || 0, hint: `目标 ${s.intentTarget || 0}`, tone: 'amber' }
+      ]
+    })
+    const salesDailyAiSummary = computed(() => salesDailyData.value?.analysis || '暂无可汇总的销售顾问日报数据。')
     const callRate = row => {
       const actual = Number(row?.actual || 0)
       if (!actual) return '0%'
@@ -475,7 +586,11 @@ const App = {
     })
     const hasRole = code => userRoleCodes.value.includes(code)
     const isSalesConsultant = computed(() => hasRole('sales_consultant'))
-    const isSystemAdmin = computed(() => hasRole('system_admin') || user.value?.username === 'admin')
+    const isSystemAdmin = computed(() =>
+      hasRole('system_admin') ||
+      hasRole('admin') ||
+      ['admin', 'system_admin'].includes(user.value?.username)
+    )
     const canManageAnnouncements = computed(() => isSystemAdmin.value || hasRole('super_admin') || hasRole('operation_manager'))
     const canDownloadAnnualReview = computed(() => isSystemAdmin.value || hasRole('super_admin') || hasRole('operation_manager'))
     const defaultAnnouncementRows = [
@@ -485,6 +600,7 @@ const App = {
     ]
     const announcements = ref(isDemoToken(token.value) ? defaultAnnouncementRows : [])
     const announcementDialog = ref(false)
+    const announcementDetailDialog = ref(false)
     const announcementForm = reactive(defaultAnnouncement())
     const selectedAnnouncement = ref(null)
     const publishedAnnouncements = computed(() => announcements.value.filter(row => row.status === '已发布').sort((a, b) => Number(b.pinned) - Number(a.pinned) || String(b.publishDate || '').localeCompare(String(a.publishDate || ''))))
@@ -505,6 +621,11 @@ const App = {
     const crmCustomerKeyword = ref('')
     const privateCustomers = ref([])
     const publicCustomers = ref([])
+    const crmPrivateCreatedRange = ref([])
+    const crmPrivateMarkerColor = ref('')
+    const crmPrivateCommunicationStatus = ref('')
+    const crmPrivateReleaseRange = ref([])
+    const crmPrivateReleaseDue = ref('')
     const crmCustomerDialog = ref(false)
     const crmCustomerPool = ref('private')
     const crmCustomerForm = reactive(defaultCrmCustomer())
@@ -526,6 +647,22 @@ const App = {
     const crmCommunicationMethodOptions = ['电话', '微信', '现场拜访']
     const crmRegionOptions = crmAreaOptions
     const crmRegionCascaderProps = { value: 'label', label: 'label', children: 'children', checkStrictly: false }
+    let crmAddressRegionTimer = null
+    function syncCrmRegionFromAddress(showMessage = true) {
+      if (crmCustomerReadOnly.value) return
+      const path = findCrmRegionPathByAddress(crmCustomerForm.address)
+      if (!path.length) return
+      const current = Array.isArray(crmCustomerForm.regionPath) ? crmCustomerForm.regionPath.join('/') : ''
+      const next = path.join('/')
+      if (current === next) return
+      crmCustomerForm.regionPath = path
+      crmCustomerForm.region = next
+      if (showMessage === true) ElMessage.success(`已根据地址匹配地区：${next}`)
+    }
+    watch(() => crmCustomerForm.address, () => {
+      if (crmAddressRegionTimer) clearTimeout(crmAddressRegionTimer)
+      crmAddressRegionTimer = setTimeout(() => syncCrmRegionFromAddress(false), 500)
+    })
     const crmReleaseDialog = ref(false)
     const crmReleaseTarget = ref(null)
     const crmReleaseForm = reactive({ reasonType: '', reason: '暂无需求', remark: '' })
@@ -613,11 +750,47 @@ const App = {
       publicTotal: publicCustomers.value.length,
       todayFollow: privateCustomers.value.filter(row => row.nextFollowDate && row.nextFollowDate <= new Date().toISOString().slice(0, 10)).length,
       highIntent: privateCustomers.value.filter(row => row.markerColor === 'high' || ['A', '重点', '高意向'].includes(row.customerLevel) || String(row.tags || '').includes('高意向')).length,
-      overdueRelease: privateCustomers.value.filter(row => Number(row.privateHeldDays || 0) > 30 && row.dealStatus !== '已成交' && row.status !== '已成交').length
+      overdueRelease: privateCustomers.value.filter(row => row.releaseAt && row.releaseAt < new Date().toISOString().slice(0, 10) && row.dealStatus !== '已成交' && row.status !== '已成交').length
     }))
+    const crmPrivateFilterStats = computed(() => {
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      const inDays = days => {
+        const target = new Date(today)
+        target.setDate(target.getDate() + days)
+        return target
+      }
+      const toDate = value => {
+        if (!value) return null
+        const date = new Date(`${value}T00:00:00`)
+        return Number.isNaN(date.getTime()) ? null : date
+      }
+      return {
+        total: privateCustomers.value.length,
+        highIntent: privateCustomers.value.filter(row => row.markerColor === 'high').length,
+        quoteOrSign: privateCustomers.value.filter(row => ['已报价', '待签约'].includes(row.communicationStatus)).length,
+        releaseSoon: privateCustomers.value.filter(row => {
+          const date = toDate(row.releaseAt)
+          return date && date >= today && date <= inDays(7)
+        }).length,
+        overdue: privateCustomers.value.filter(row => {
+          const date = toDate(row.releaseAt)
+          return date && date < today
+        }).length
+      }
+    })
+    const crmPrivateFilterSummary = computed(() => {
+      const parts = []
+      if (crmPrivateCreatedRange.value?.length === 2) parts.push('录入时间')
+      if (crmPrivateMarkerColor.value) parts.push(crmMarkerColorOptions.find(item => item.value === crmPrivateMarkerColor.value)?.label || '意向标记')
+      if (crmPrivateCommunicationStatus.value) parts.push(crmPrivateCommunicationStatus.value)
+      if (crmPrivateReleaseRange.value?.length === 2) parts.push('转公海时间')
+      if (crmPrivateReleaseDue.value) parts.push({ '3days': '3天内转公海', '7days': '7天内转公海', overdue: '已超期' }[crmPrivateReleaseDue.value])
+      return parts.filter(Boolean).join('、') || '全部私域客户'
+    })
     const crmTodayFollowRows = computed(() => privateCustomers.value.filter(row => row.nextFollowDate && row.nextFollowDate <= new Date().toISOString().slice(0, 10)).slice(0, 6))
     const crmHighIntentRows = computed(() => privateCustomers.value.filter(row => row.markerColor === 'high' || ['A', '重点', '高意向'].includes(row.customerLevel) || String(row.tags || '').includes('高意向')).slice(0, 6))
-    const crmOverdueReleaseRows = computed(() => privateCustomers.value.filter(row => Number(row.privateHeldDays || 0) > 30 && row.dealStatus !== '已成交' && row.status !== '已成交').slice(0, 6))
+    const crmOverdueReleaseRows = computed(() => privateCustomers.value.filter(row => row.releaseAt && row.releaseAt < new Date().toISOString().slice(0, 10) && row.dealStatus !== '已成交' && row.status !== '已成交').slice(0, 6))
     const opportunityStats = computed(() => {
       const total = opportunities.value.length
       const activeRows = opportunities.value.filter(row => row.resultStatus === '跟进中' || row.resultStatus === '等待')
@@ -642,11 +815,50 @@ const App = {
     const opportunityQuoteRows = computed(() => opportunities.value.filter(row => !row.archived && ['需求确认', '方案报价'].includes(row.stage)).slice(0, 6))
     const opportunityNegotiationRows = computed(() => opportunities.value.filter(row => !row.archived && row.stage === '合同谈判').slice(0, 6))
     const canManageOperationReports = computed(() => isSystemAdmin.value || hasRole('super_admin') || hasRole('operation_manager'))
+    const canMaintainSalesDaily = computed(() => hasRole('operation_manager'))
     const canViewOperationReportTabs = computed(() => !isSalesConsultant.value || canManageOperationReports.value)
+    const workReportOwnerOptions = computed(() => {
+      const systemRows = (systemUsers.value || []).filter(row => {
+        const roles = Array.isArray(row.role_codes) ? row.role_codes : [row.role_code]
+        return roles.includes('sales_consultant')
+      })
+      const merged = [...workReportOwners.value, ...systemRows]
+      return [...new Map(merged.map(row => [
+        Number(row.id),
+        { id: Number(row.id), name: row.real_name || row.username }
+      ])).values()]
+    })
+    const selectedWorkReportOwner = computed(() =>
+      workReportOwnerOptions.value.find(row => row.id === Number(selectedWorkReportOwnerId.value))
+    )
+    const activeWorkReportOwnerName = computed(() =>
+      canManageOperationReports.value && selectedWorkReportOwner.value
+        ? selectedWorkReportOwner.value.name
+        : (user.value?.real_name || '个人')
+    )
+    const reportArchiveRows = computed(() => {
+      const newTypes = ['运营周报', '运营月报', '工作周报']
+      return reports.value.filter(item =>
+        newTypes.includes(item.type) &&
+        (!selectedReportOwner.value || item.owner === selectedReportOwner.value)
+      )
+    })
+    const currentSavedWorkReport = computed(() => reports.value.find(item =>
+      item.type === '工作周报' &&
+      item.period === workWeekLabel.value &&
+      item.owner === activeWorkReportOwnerName.value
+    ))
+    watch(workReportOwnerOptions, options => {
+      if (!canManageOperationReports.value || !options.length) return
+      if (!options.some(item => item.id === Number(selectedWorkReportOwnerId.value))) {
+        selectedWorkReportOwnerId.value = options[0].id
+        if (reportCenterTab.value === 'work') loadWorkDailyRows()
+      }
+    }, { immediate: true })
     const operationReportTitle = computed(() => {
       const tabs = { weekly: '运营周报', monthly: '运营月报', work: '工作周报' }
       const kind = tabs[reportCenterTab.value] || '运营周报'
-      if (reportCenterTab.value === 'work') return `${user.value?.real_name || '个人'} ${workWeekLabel.value}工作周报`
+      if (reportCenterTab.value === 'work') return `${activeWorkReportOwnerName.value} ${workWeekLabel.value}工作周报`
       const data = reportCenterTab.value === 'monthly' ? monthlyOperationStatsData.value : weeklyOperationStatsData.value
       return `${data?.period?.label || dashboardPeriodText.value}${kind}`
     })
@@ -657,6 +869,7 @@ const App = {
           { label: '电话/接通', value: `${summary.callCount || 0}/${summary.connectedCount || 0}`, hint: `微信 ${summary.actualWechatCount || 0}`, tone: 'green' },
           { label: '意向客户', value: summary.actualIntentCount || 0, hint: `目标 ${summary.targetIntentCount || 0}`, tone: 'amber' },
           { label: '证书到期', value: summary.certExpiring60Count || 0, hint: `7天内 ${summary.certExpiring7Count || 0} / 逾期 ${summary.certOverdueCount || 0}`, tone: 'amber' },
+          { label: '商机跟进', value: summary.periodFollowOpportunityCount || 0, hint: `新增 ${summary.periodNewOpportunityCount || 0} / 成交 ${summary.wonArchivePeriod || 0}`, tone: 'cyan' },
           { label: '新签合同', value: summary.contractCount || 0, hint: `成交 ${money(summary.contractAmount || 0)}`, tone: 'green' }
         ]
       }
@@ -664,6 +877,7 @@ const App = {
         { label: '电话/接通', value: '0/0', hint: '点击生成后读取数据库', tone: 'green' },
         { label: '意向客户', value: 0, hint: '目标 0', tone: 'amber' },
         { label: '证书到期', value: 0, hint: '点击生成后读取数据库', tone: 'amber' },
+        { label: '商机跟进', value: 0, hint: '点击生成后读取数据库', tone: 'cyan' },
         { label: '新签合同', value: 0, hint: '点击生成后读取数据库', tone: 'green' }
       ]
     })
@@ -673,6 +887,7 @@ const App = {
         return [
           { label: '新签合同', value: summary.contractCount || 0, hint: `成交 ${money(summary.contractAmount || 0)}`, tone: 'green' },
           { label: '意向客户', value: summary.actualIntentCount || 0, hint: `目标 ${summary.targetIntentCount || 0}`, tone: 'amber' },
+          { label: '商机新增', value: summary.periodNewOpportunityCount || 0, hint: `跟进中 ${summary.trackingOpportunityCount || 0}`, tone: 'cyan' },
           { label: '证书年审', value: summary.certExpiringCount || 0, hint: `逾期 ${summary.certOverdueCount || 0}`, tone: 'amber' },
           { label: '月度回款', value: money(summary.contractPaymentAmount || 0), hint: `净销售 ${money(summary.contractNetSalesAmount || 0)}`, tone: 'cyan' }
         ]
@@ -680,6 +895,7 @@ const App = {
       return [
         { label: '新签合同', value: 0, hint: '点击生成后读取数据库', tone: 'green' },
         { label: '意向客户', value: 0, hint: '目标 0', tone: 'amber' },
+        { label: '商机新增', value: 0, hint: '点击生成后读取数据库', tone: 'cyan' },
         { label: '证书年审', value: 0, hint: '点击生成后读取数据库', tone: 'amber' },
         { label: '月度回款', value: '¥0', hint: '点击生成后读取数据库', tone: 'cyan' }
       ]
@@ -695,6 +911,34 @@ const App = {
       })
       return Array.from(map.values()).length ? Array.from(map.values()) : [{ name: '暂无商机', count: 0, amount: 0 }]
     })
+    function opportunityReportText(data = {}) {
+      const summary = data.summary || {}
+      const opportunityData = data.opportunities || {}
+      const employees = opportunityData.employees || []
+      const followRows = opportunityData.followSummary || []
+      const followMap = new Map(followRows.map(row => [row.employeeName, row]))
+      const employeeText = employees.length
+        ? employees.slice(0, 8).map(row => {
+          const follow = followMap.get(row.employeeName) || {}
+          return `${row.employeeName}：跟进中 ${row.trackingOpportunityCount || 0} 个，本期新增 ${row.periodNewOpportunityCount || 0} 个，本期跟进 ${follow.periodFollowOpportunityCount || 0} 个/记录 ${follow.periodFollowRecordCount || 0} 条，成交归档 ${row.wonArchivePeriod || 0} 个，丢单归档 ${row.lostArchivePeriod || 0} 个`
+        }).join('\n')
+        : '暂无员工维度商机数据。'
+      return `数据来源：商机管理。当前跟进中商机 ${summary.trackingOpportunityCount || 0} 个；本期新增 ${summary.periodNewOpportunityCount || 0} 个；本期有跟进记录的商机 ${summary.periodFollowOpportunityCount || 0} 个，跟进记录 ${summary.periodFollowRecordCount || 0} 条；本期成交归档 ${summary.wonArchivePeriod || 0} 个，丢单归档 ${summary.lostArchivePeriod || 0} 个。\n员工维度：\n${employeeText}`
+    }
+    function opportunityReportRows(data = {}) {
+      const opportunityData = data.opportunities || {}
+      const employees = opportunityData.employees || []
+      const followRows = opportunityData.followSummary || []
+      const followMap = new Map(followRows.map(row => [row.employeeName, row]))
+      return employees.map(row => {
+        const follow = followMap.get(row.employeeName) || {}
+        return {
+          ...row,
+          periodFollowOpportunityCount: follow.periodFollowOpportunityCount || 0,
+          periodFollowRecordCount: follow.periodFollowRecordCount || 0
+        }
+      })
+    }
     const operatorPatentCarrierRows = computed(() => {
       const rows = ['移动', '联通', '电信'].map(name => ({ name, count: operatorPatents.value.filter(row => String(row.operator_customer || '').includes(name)).length }))
       const other = Math.max(0, operatorPatents.value.length - rows.reduce((sum, row) => sum + row.count, 0))
@@ -740,10 +984,11 @@ const App = {
       const staffItems = staffWorkWeeklies.value || []
       return [
         { title: '一、本周工作统计', content: `数据来源：工作周报。电话 ${summary.callCount || 0} 次，接通 ${summary.connectedCount || 0} 次；实际添加微信 ${summary.actualWechatCount || 0}；实际意向客户 ${summary.actualIntentCount || 0}。` },
-        { title: '二、认证到期预警', content: `数据来源：认证跟踪（年审）。已逾期：${overdueList.length ? overdueList.map(r => `${r.customerName}(${r.expiryDate})`).join('、') : '无'}；7天内到期：${within7List.length ? within7List.map(r => `${r.customerName}(${r.expiryDate})`).join('、') : '无'}；15天内到期：${within15List.length ? within15List.map(r => `${r.customerName}(${r.expiryDate})`).join('、') : '无'}；30天内到期：${within30List.length ? within30List.map(r => `${r.customerName}(${r.expiryDate})`).join('、') : '无'}。` },
-        { title: '三、本周新增合同明细', content: `数据来源：合同管理。${contractRows.length ? contractRows.map((row, i) => `${i + 1}. ${row.customerName || row.contractName} - 签单 ${money(row.contractAmount || 0)} / 回款 ${money(row.periodPaymentAmount || 0)} / 净销售 ${money(row.netSalesAmount || 0)}`).join('\n') : '本周暂无新增合同。'}` },
-        { title: '四、员工工作周报汇总', content: `数据来源：工作周报。${staffItems.length ? staffItems.map(r => `${r.owner} 状态：${r.status}，更新时间：${r.updated}`).join('\n') : '暂无员工提交本周工作周报。'}` },
-        { title: '五、风险与建议', content: `建议重点跟进已逾期及7天内到期认证客户，及时处理本周新签合同回款事项，关注未提交工作周报员工。` }
+        { title: '二、商机管理情况', content: opportunityReportText(data) },
+        { title: '三、认证到期预警', content: `数据来源：认证跟踪（年审）。已逾期：${overdueList.length ? overdueList.map(r => `${r.customerName}(${r.expiryDate})`).join('、') : '无'}；7天内到期：${within7List.length ? within7List.map(r => `${r.customerName}(${r.expiryDate})`).join('、') : '无'}；15天内到期：${within15List.length ? within15List.map(r => `${r.customerName}(${r.expiryDate})`).join('、') : '无'}；30天内到期：${within30List.length ? within30List.map(r => `${r.customerName}(${r.expiryDate})`).join('、') : '无'}。` },
+        { title: '四、本周新增合同明细', content: `数据来源：合同管理。${contractRows.length ? contractRows.map((row, i) => `${i + 1}. ${row.customerName || row.contractName} - 签单 ${money(row.contractAmount || 0)} / 回款 ${money(row.periodPaymentAmount || 0)} / 净销售 ${money(row.netSalesAmount || 0)}`).join('\n') : '本周暂无新增合同。'}` },
+        { title: '五、员工工作周报汇总', content: `数据来源：工作周报。${staffItems.length ? staffItems.map(r => `${r.owner} 状态：${r.status}，更新时间：${r.updated}`).join('\n') : '暂无员工提交本周工作周报。'}` },
+        { title: '六、风险与建议', content: `建议重点跟进已逾期及7天内到期认证客户，推进本期新增与已跟进商机转化，及时处理本周新签合同回款事项，关注未提交工作周报员工。` }
       ]
     })
     const monthlyReportSections = computed(() => {
@@ -755,11 +1000,12 @@ const App = {
       const certSummary = data.certificationSummary || {}
       const pipeline = data.contractPipeline || {}
       return [
-        { title: '一、月度经营概览', content: `数据来源：工作周报 + 合同管理 + 认证跟踪。本月新签合同 ${summary.contractCount || 0} 份，成交金额 ${money(summary.contractAmount || 0)}，回款 ${money(summary.contractPaymentAmount || 0)}；意向客户 ${summary.actualIntentCount || 0}；电话 ${summary.callCount || 0}，接通 ${summary.connectedCount || 0}。` },
-        { title: '二、各周趋势对比', content: `数据来源：各周汇总。${weekTrends.length ? weekTrends.map((w, i) => `第${i + 1}周(${w.startDate}~${w.endDate})：电话 ${w.callCount || 0}，微信 ${w.actualWechatCount || 0}，意向 ${w.actualIntentCount || 0}，合同 ${w.contractCount || 0} 份/¥${money(w.contractAmount || 0)}`).join('\n') : '暂无周趋势数据。'}环比变化：合同数 ${mom.contractCount?.change || '-'}，合同金额 ${mom.contractAmount?.change || '-'}。` },
-        { title: '三、认证年审与到期管理', content: `数据来源：认证跟踪（年审）。本月到期 ${certSummary.dueThisMonth || 0} 项，已逾期 ${certSummary.overdue || 0} 项。${certSummary.byType && certSummary.byType.length ? '按类型：' + certSummary.byType.map(t => `${t.type}(${t.count}项)`).join('、') : ''}` },
-        { title: '四、合同与回款分析', content: `数据来源：合同管理。本月新签合同明细：${pipeline.recent && pipeline.recent.length ? pipeline.recent.map((r, i) => `${i + 1}. ${r.customerName || r.contractName} - 签单 ${money(r.contractAmount || 0)} / 回款 ${money(r.periodPaymentAmount || 0)} / 状态 ${r.contractStatus || '-'}`).join('\n') : '暂无。'}${pipeline.byStatus && pipeline.byStatus.length ? '\n按状态汇总：' + pipeline.byStatus.map(s => `${s.status}: ${s.count}份/¥${money(s.amount || 0)}`).join('；') : ''}` },
-        { title: '五、下月工作计划', content: `建议下月优先处理已逾期认证年审，推进未回款合同收款，关注月内各周趋势波动，对连续两周下降的指标制定改进措施。` }
+        { title: '一、月度经营概览', content: `数据来源：工作周报 + 商机管理 + 合同管理 + 认证跟踪。本月新签合同 ${summary.contractCount || 0} 份，成交金额 ${money(summary.contractAmount || 0)}，回款 ${money(summary.contractPaymentAmount || 0)}；新增商机 ${summary.periodNewOpportunityCount || 0} 个，跟进中商机 ${summary.trackingOpportunityCount || 0} 个；意向客户 ${summary.actualIntentCount || 0}；电话 ${summary.callCount || 0}，接通 ${summary.connectedCount || 0}。` },
+        { title: '二、商机管理分析', content: opportunityReportText(data) },
+        { title: '三、各周趋势对比', content: `数据来源：各周汇总。${weekTrends.length ? weekTrends.map((w, i) => `第${i + 1}周(${w.startDate}~${w.endDate})：电话 ${w.callCount || 0}，微信 ${w.actualWechatCount || 0}，意向 ${w.actualIntentCount || 0}，合同 ${w.contractCount || 0} 份/¥${money(w.contractAmount || 0)}`).join('\n') : '暂无周趋势数据。'}环比变化：合同数 ${mom.contractCount?.change || '-'}，合同金额 ${mom.contractAmount?.change || '-'}。` },
+        { title: '四、认证年审与到期管理', content: `数据来源：认证跟踪（年审）。本月到期 ${certSummary.dueThisMonth || 0} 项，已逾期 ${certSummary.overdue || 0} 项。${certSummary.byType && certSummary.byType.length ? '按类型：' + certSummary.byType.map(t => `${t.type}(${t.count}项)`).join('、') : ''}` },
+        { title: '五、合同与回款分析', content: `数据来源：合同管理。本月新签合同明细：${pipeline.recent && pipeline.recent.length ? pipeline.recent.map((r, i) => `${i + 1}. ${r.customerName || r.contractName} - 签单 ${money(r.contractAmount || 0)} / 回款 ${money(r.periodPaymentAmount || 0)} / 状态 ${r.contractStatus || '-'}`).join('\n') : '暂无。'}${pipeline.byStatus && pipeline.byStatus.length ? '\n按状态汇总：' + pipeline.byStatus.map(s => `${s.status}: ${s.count}份/¥${money(s.amount || 0)}`).join('；') : ''}` },
+        { title: '六、下月工作计划', content: `建议下月优先处理已逾期认证年审，推进未回款合同收款，重点提升新增商机跟进频次与成交转化，关注月内各周趋势波动，对连续两周下降的指标制定改进措施。` }
       ]
     })
     const workReportSections = computed(() => {
@@ -819,9 +1065,9 @@ const App = {
     const mobilePageTitle = computed(() => ({
       dashboard: '工作台',
       projects: '业务台账',
+      operatorPatents: '运营商专利专题',
       certifications: '体系认证',
       certAnnualReview: '认证年审',
-      operatorPatents: '专利协同',
       trademarkTrack: '商标跟踪',
       crmWorkbench: '电销行动台',
       privateCustomers: '私域档案',
@@ -980,10 +1226,9 @@ const App = {
         localStorage.setItem('icoa_user', JSON.stringify(user.value))
         localStorage.setItem('icoa_permissions', JSON.stringify(permissions.value))
         if (biometricEnabled.value) saveBiometricSession()
-        try {
-          await refreshAll()
-        } catch {
-          ElMessage.warning('登录成功，部分数据暂无权限或加载失败')
+        const failedModules = await refreshAll()
+        if (failedModules.length) {
+          ElMessage.warning(`登录成功，以下数据加载失败：${failedModules.join('、')}`)
         }
       } catch (error) {
         token.value = ''
@@ -998,7 +1243,14 @@ const App = {
       }
     }
 
-    function logout() {
+    async function logout() {
+      try {
+        if (!isDemoToken(token.value)) {
+          await api.post('/auth/logout')
+        }
+      } catch {
+        // Local logout should still complete even if the session is already invalid.
+      }
       localStorage.removeItem('icoa_token')
       localStorage.removeItem('icoa_user')
       localStorage.removeItem('icoa_permissions')
@@ -1153,7 +1405,7 @@ const App = {
     }
 
     function activeGeneratedTitle() {
-      if (reportCenterTab.value === 'work') return `${user.value?.real_name || '个人'} ${workWeekLabel.value}工作周报`
+      if (reportCenterTab.value === 'work') return `${activeWorkReportOwnerName.value} ${workWeekLabel.value}工作周报`
       if (reportCenterTab.value === 'monthly') return monthlyOperationStatsData.value?.period?.label ? `${monthlyOperationStatsData.value.period.label}运营月报` : `${dashboardPeriodText.value}运营月报`
       return weeklyOperationStatsData.value?.period?.label ? `${weeklyOperationStatsData.value.period.label}运营周报` : `${dashboardPeriodText.value}运营周报`
     }
@@ -1214,7 +1466,7 @@ const App = {
       aiReportDraftVisible.value = true
       reportCenterTab.value = 'weekly'
       Object.keys(draftEdits).forEach(k => delete draftEdits[k])
-      ElMessage.success('已生成运营周报统计快照（数据来源：工作周报 + 认证跟踪 + 合同管理）')
+      ElMessage.success('已生成运营周报统计快照（数据来源：工作周报 + 商机管理 + 认证跟踪 + 合同管理）')
     }
 
     async function generateMonthlyReport() {
@@ -1228,7 +1480,7 @@ const App = {
       aiReportDraftVisible.value = true
       reportCenterTab.value = 'monthly'
       Object.keys(draftEdits).forEach(k => delete draftEdits[k])
-      ElMessage.success('已生成运营月报统计快照（数据来源：工作周报 + 认证跟踪 + 合同管理 + 环比趋势）')
+      ElMessage.success('已生成运营月报统计快照（数据来源：工作周报 + 商机管理 + 认证跟踪 + 合同管理 + 环比趋势）')
     }
 
     async function generateWorkReport() {
@@ -1237,8 +1489,6 @@ const App = {
         ElMessage.warning('请先填写每天的工作日报')
         return
       }
-      const saved = await saveWorkDailyRows()
-      if (!saved) return
       workReportVisible.value = true
       reportCenterTab.value = 'work'
       Object.keys(draftEdits).forEach(k => delete draftEdits[k])
@@ -1291,7 +1541,16 @@ const App = {
         workDayMetas: workDayMetas.value,
         workWeekWeather: workWeekWeather.value
       })
-      const payload = { title: activeGeneratedTitle(), type, period: tab === 'work' ? workWeekLabel.value : dashboardPeriodText.value, scope: tab === 'work' ? '人工填报表格' : '公司运营数据', status, content: generatedReportContent(), sourceSnapshot }
+      const payload = {
+        title: activeGeneratedTitle(),
+        type,
+        period: tab === 'work' ? workWeekLabel.value : dashboardPeriodText.value,
+        scope: tab === 'work' ? '人工填报表格' : '公司运营数据',
+        status,
+        content: generatedReportContent(),
+        sourceSnapshot,
+        ownerId: tab === 'work' && canManageOperationReports.value ? selectedWorkReportOwnerId.value : undefined
+      }
       if (!isDemoToken(token.value)) {
         const res = await api.post('/operation-tracking', payload)
         if (res.data.code !== 200) {
@@ -1883,8 +2142,7 @@ const App = {
 
     function viewAnnouncement(row) {
       selectedAnnouncement.value = row
-      Object.assign(announcementForm, { ...row })
-      announcementDialog.value = true
+      announcementDetailDialog.value = true
     }
 
     async function loadCrmCustomers(pool = 'private') {
@@ -1895,6 +2153,18 @@ const App = {
         if (crmPublicFilterPublicDaysMin.value) params.publicDaysMin = crmPublicFilterPublicDaysMin.value
         if (crmPublicFilterPublicDaysMax.value) params.publicDaysMax = crmPublicFilterPublicDaysMax.value
         if (crmPublicFilterPrevOwner.value) params.prevOwner = crmPublicFilterPrevOwner.value
+      } else {
+        if (crmPrivateCreatedRange.value?.length === 2) {
+          params.createdStart = crmPrivateCreatedRange.value[0]
+          params.createdEnd = crmPrivateCreatedRange.value[1]
+        }
+        if (crmPrivateMarkerColor.value) params.markerColor = crmPrivateMarkerColor.value
+        if (crmPrivateCommunicationStatus.value) params.communicationStatus = crmPrivateCommunicationStatus.value
+        if (crmPrivateReleaseRange.value?.length === 2) {
+          params.releaseStart = crmPrivateReleaseRange.value[0]
+          params.releaseEnd = crmPrivateReleaseRange.value[1]
+        }
+        if (crmPrivateReleaseDue.value) params.releaseDue = crmPrivateReleaseDue.value
       }
       const res = await api.get('/crm/customers', { params })
       if (res.data.code === 200) {
@@ -1902,6 +2172,21 @@ const App = {
         if (pool === 'public') publicCustomers.value = rows
         else privateCustomers.value = rows
       }
+    }
+
+    function setCrmPrivateReleaseDue(value) {
+      crmPrivateReleaseDue.value = crmPrivateReleaseDue.value === value ? '' : value
+      loadCrmCustomers('private')
+    }
+
+    function resetCrmPrivateFilters() {
+      crmCustomerKeyword.value = ''
+      crmPrivateCreatedRange.value = []
+      crmPrivateMarkerColor.value = ''
+      crmPrivateCommunicationStatus.value = ''
+      crmPrivateReleaseRange.value = []
+      crmPrivateReleaseDue.value = ''
+      loadCrmCustomers('private')
     }
 
     async function loadCrmCommunicationRecords(customerId, appendBlankForSales = false) {
@@ -2777,6 +3062,18 @@ const App = {
     }
 
     function selectMenu(index) {
+      if (retiredPages.has(index)) {
+        active.value = 'dashboard'
+        ElMessage.warning('该专题已下线')
+        return
+      }
+      const salesHiddenProjectMenus = new Set(['softTrack', 'paperTrack', 'patentTrack', 'trademarkTrack', 'otherTrack'])
+      if (isSalesConsultant.value && salesHiddenProjectMenus.has(index)) {
+        active.value = 'projects'
+        projectType.value = ''
+        loadProjects()
+        return
+      }
       const trackingMap = {
         softTrack: '软著',
         patentTrack: '专利',
@@ -2793,7 +3090,6 @@ const App = {
       if (index === 'projects') { projectType.value = ''; loadProjects() }
       if (index === 'certifications') loadCertifications()
       if (index === 'certAnnualReview') loadAnnualReviewData()
-      if (index === 'operatorPatents') loadOperatorPatents()
       if (index === 'crmWorkbench') loadCrmAll()
       if (index === 'privateCustomers') { loadCrmCustomers('private'); loadTimeoutWarnings() }
       if (index === 'publicCustomers') loadCrmCustomers('public')
@@ -2805,6 +3101,7 @@ const App = {
         if (!isDemoToken(token.value)) loadAnnouncements()
       }
       if (index === 'contracts') loadContracts()
+      if (index === 'operatorPatents') loadOperatorPatents()
       if (index === 'operationTracking') loadOperationTracking()
       if (index === 'paperTrack') loadPapers()
       if (index === 'trademarkTrack') loadTrademarks()
@@ -2820,9 +3117,33 @@ const App = {
     }
 
     async function refreshAll() {
-      if (isDemoToken(token.value)) return
-      await Promise.allSettled([loadDashboard(), loadAnnouncements(), loadOpportunities(), loadProjects(), loadTasks(), loadCertifications(), loadOperatorPatents(), loadTrademarks(), loadContracts(), loadPapers(), loadExcelStaging(), loadReports(), loadWorkDailyRows(), loadWorkWeekWeather(), loadKnowledgeFiles()])
+      if (isDemoToken(token.value)) return []
+      const loaders = [
+        ['运营大屏', loadDashboard],
+        ['运营事务通知', loadAnnouncements],
+        ['商机管理', loadOpportunities],
+        ['项目数据', loadProjects],
+        ['认证数据', loadCertifications],
+        ['运营商专利', loadOperatorPatents],
+        ['商标数据', loadTrademarks],
+        ['合同数据', loadContracts],
+        ['论文数据', loadPapers],
+        ['Excel同步记录', loadExcelStaging],
+        ['运营报告', loadReports],
+        ['工作日报', loadWorkDailyRows],
+        ['销售顾问日报', loadSalesDailyDashboard],
+        ['周天气', loadWorkWeekWeather],
+        ['首页天气', loadDashboardWeather],
+        ['知识库', loadKnowledgeFiles]
+      ]
+      const results = await Promise.allSettled(loaders.map(([, loader]) => loader()))
+      const failedModules = results.flatMap((result, index) => {
+        if (result.status === 'fulfilled') return []
+        console.warn(`[refreshAll] ${loaders[index][0]}加载失败`, result.reason)
+        return [loaders[index][0]]
+      })
       await scheduleRiskNotifications()
+      return failedModules
     }
 
     async function loadReports() {
@@ -2833,14 +3154,29 @@ const App = {
 
     async function loadOperationTracking() {
       if (isDemoToken(token.value)) return
-      await Promise.allSettled([loadReports(), loadWorkDailyRows(), loadWorkWeekWeather()])
+      await Promise.allSettled([loadReports(), loadWorkReportOwners(), loadWorkDailyRows(), loadWorkWeekWeather(), loadSalesDailyDashboard()])
+    }
+
+    async function loadWorkReportOwners() {
+      if (!canManageOperationReports.value || isDemoToken(token.value)) return
+      const res = await api.get('/operation-tracking/work-report-owners')
+      if (res.data.code === 200) workReportOwners.value = res.data.data || []
     }
 
     async function loadWorkDailyRows() {
       if (isDemoToken(token.value)) return
-      const res = await api.get('/operation-tracking/work-daily', { params: { period: workWeekLabel.value } })
+      if (!selectedWorkReportOwnerId.value) selectedWorkReportOwnerId.value = Number(user.value?.id)
+      const res = await api.get('/operation-tracking/work-daily', {
+        params: {
+          period: workWeekLabel.value,
+          ownerId: canManageOperationReports.value ? selectedWorkReportOwnerId.value : undefined
+        }
+      })
       if (res.data.code !== 200) return
-      weekDays.forEach(day => resetWorkDailyDay(day))
+      weekDays.forEach(day => {
+        resetWorkDailyDay(day)
+        workDailySaved[day] = false
+      })
       ;(res.data.data || []).forEach(row => {
         const day = row.day || '周一'
         if (!workDailyRows[day]) return
@@ -2854,10 +3190,86 @@ const App = {
         target.content = row.content || target.content || ''
         target.remark = row.remark || target.remark || ''
         target.due = row.due || ''
+        workDailySaved[day] = workDailySaved[day] || Boolean(row.saved)
         if (project === '其他' && !workDailyFixedProjects.includes(row.project) && row.project) {
           target.content = [target.content, row.project, row.content].filter(Boolean).join('；')
         }
       })
+    }
+
+    async function loadSalesDailyDashboard() {
+      if (!canManageOperationReports.value || isDemoToken(token.value)) return
+      salesDailyLoading.value = true
+      try {
+        const ctx = salesDailyContext.value
+        const res = await api.get('/operation-tracking/sales-daily', {
+          params: { period: ctx.period, day: ctx.day, date: salesDailyDate.value }
+        })
+        if (res.data.code === 200) {
+          salesDailyData.value = res.data.data
+          const rows = res.data.data?.rows || []
+          if (!selectedSalesDailyRow.value || !rows.some(row => row.ownerId === selectedSalesDailyRow.value?.ownerId)) {
+            selectedSalesDailyRow.value = rows[0] || null
+          } else {
+            selectedSalesDailyRow.value = rows.find(row => row.ownerId === selectedSalesDailyRow.value.ownerId) || rows[0] || null
+          }
+        } else {
+          ElMessage.warning(res.data.message || '销售顾问日报加载失败')
+        }
+      } finally {
+        salesDailyLoading.value = false
+      }
+    }
+
+    function selectSalesDailyRow(row) {
+      selectedSalesDailyRow.value = row
+    }
+
+    async function editSalesDailyRow(row = selectedSalesDailyRow.value) {
+      if (!row || !canMaintainSalesDaily.value) return
+      selectedWorkReportOwnerId.value = Number(row.ownerId)
+      const ctx = salesDailyContext.value
+      const todayStart = startOfMondayWeek(new Date())
+      const targetStart = startOfMondayWeek(ctx.date)
+      workWeekOffset.value = Math.round((targetStart - todayStart) / 604800000)
+      reportCenterTab.value = 'work'
+      await loadWorkDailyRows()
+    }
+
+    async function createSalesDailyForMissing() {
+      if (!canMaintainSalesDaily.value) return
+      const target = (salesDailyData.value?.rows || []).find(row => !row.submitted) || salesDailyData.value?.rows?.[0]
+      if (!target) {
+        ElMessage.warning('暂无销售顾问账号')
+        return
+      }
+      await editSalesDailyRow(target)
+    }
+
+    async function deleteSalesDailyRow(row = selectedSalesDailyRow.value) {
+      if (!row || !canMaintainSalesDaily.value) return
+      await ElMessageBox.confirm(`确认删除 ${row.ownerName} 在 ${salesDailyDate.value} 的销售顾问日报吗？`, '删除日报', { type: 'warning' })
+      const ctx = salesDailyContext.value
+      const res = await api.delete('/operation-tracking/sales-daily', {
+        params: { period: ctx.period, day: ctx.day, ownerId: row.ownerId }
+      })
+      if (res.data.code !== 200) {
+        ElMessage.warning(res.data.message || '删除失败')
+        return
+      }
+      ElMessage.success('销售顾问日报已删除')
+      await loadSalesDailyDashboard()
+    }
+
+    function generateSalesDailyAiSummary() {
+      salesDailyAiVisible.value = true
+      ElMessage.success('已生成销售顾问日报AI汇总')
+    }
+
+    async function exportSalesDaily(format) {
+      const ctx = salesDailyContext.value
+      const params = new URLSearchParams({ period: ctx.period, day: ctx.day, date: salesDailyDate.value })
+      await downloadBlob(`/operation-tracking/sales-daily/export/${format}?${params.toString()}`, `销售顾问日报汇总_${salesDailyDate.value}.${format === 'word' ? 'docx' : 'pdf'}`)
     }
 
     async function loadWorkWeekWeather() {
@@ -2872,19 +3284,148 @@ const App = {
       }
     }
 
-    async function saveWorkDailyRows() {
-      const rows = weekDays.flatMap(day => (workDailyRows[day] || []).map(row => ({ day, ...row })))
+    function weatherEmoji(text) {
+      const value = String(text || '')
+      if (value.includes('雷')) return '⛈️'
+      if (value.includes('雪')) return '🌨️'
+      if (value.includes('雨') || value.includes('Rain') || value.includes('Drizzle')) return '🌧️'
+      if (value.includes('雾') || value.includes('Fog')) return '🌫️'
+      if (value.includes('云')) return '☁️'
+      if (value.includes('晴') || value.includes('Clear')) return '☀️'
+      return '☁️'
+    }
+
+    function normalizeWeatherTemp(value) {
+      const text = String(value || '').replace(/°?C/gi, '').trim()
+      return text || '--'
+    }
+
+    async function loadOpenMeteoWeather(city, today) {
+      const location = String(city || defaultLocationText).trim()
+      const geoResponse = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(location)}&count=1&language=zh&format=json`)
+      if (!geoResponse.ok) throw new Error('weather geocoding failed')
+      const geoData = await geoResponse.json()
+      const point = geoData?.results?.[0]
+      if (!point) throw new Error('weather location unavailable')
+      const params = new URLSearchParams({
+        latitude: String(point.latitude),
+        longitude: String(point.longitude),
+        start_date: today,
+        end_date: today,
+        daily: 'weather_code,temperature_2m_max,temperature_2m_min',
+        timezone: 'Asia/Shanghai'
+      })
+      const weatherResponse = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`)
+      if (!weatherResponse.ok) throw new Error('weather forecast failed')
+      const weatherData = await weatherResponse.json()
+      const min = weatherData?.daily?.temperature_2m_min?.[0]
+      const max = weatherData?.daily?.temperature_2m_max?.[0]
+      const code = weatherData?.daily?.weather_code?.[0]
+      if (min == null || max == null) throw new Error('weather temperature unavailable')
+      const text = weatherCodeText(code)
+      return {
+        city: point.name || location,
+        text,
+        temp: `${Math.round(Number(min))}~${Math.round(Number(max))}`,
+        emoji: weatherEmoji(text)
+      }
+    }
+
+    function weatherCodeText(codeValue) {
+      const code = Number(codeValue)
+      if (code === 0) return '晴'
+      if (code === 1 || code === 2) return '少云'
+      if (code === 3) return '多云'
+      if (code === 45 || code === 48) return '雾'
+      if (code >= 51 && code <= 57) return '毛毛雨'
+      if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return '雨'
+      if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return '雪'
+      if (code >= 95) return '雷雨'
+      return '多云'
+    }
+
+    async function loadDashboardWeather() {
+      if (isDemoToken(token.value)) return
+      const today = formatIsoDate(new Date())
+      let city = defaultLocationText
+      try {
+        const publicResponse = await api.get('/public/weather')
+        const publicWeather = publicResponse.data?.data
+        const publicTemp = normalizeWeatherTemp(publicWeather?.temperature)
+        if (publicResponse.data?.code === 200 && publicTemp !== '--') {
+          dashboardWeather.value = {
+            city: publicWeather.city || defaultLocationText,
+            text: publicWeather.text || '暂无天气',
+            temp: publicTemp,
+            emoji: weatherEmoji(publicWeather.text)
+          }
+          return
+        }
+      } catch {
+        // Continue with the authenticated report-weather endpoint.
+      }
+      try {
+        const res = await api.get('/operation-tracking/work-week-weather', {
+          params: { startDate: today, endDate: today }
+        })
+        const data = res.data?.data
+        const todayWeather = data?.days?.[today]
+        city = todayWeather?.city || data?.city || defaultLocationText
+        if (res.data?.code === 200 && todayWeather) {
+          const temp = normalizeWeatherTemp(todayWeather.temperature)
+          if (temp === '--') throw new Error('backend weather temperature unavailable')
+          dashboardWeather.value = {
+            city,
+            text: todayWeather.text || '暂无天气',
+            temp,
+            emoji: weatherEmoji(todayWeather.text)
+          }
+          return
+        }
+      } catch {
+        // Fall through to the browser-side weather provider using the IP-derived city.
+      }
+      try {
+        dashboardWeather.value = await loadOpenMeteoWeather(city, today)
+      } catch {
+        dashboardWeather.value = { city, text: '暂无天气', temp: '--', emoji: '☁️' }
+      }
+    }
+
+    async function saveWorkDailyRows(day = '') {
+      if (isSalesConsultant.value && !day) {
+        ElMessage.warning('请在对应日期下方保存日报')
+        return false
+      }
+      if (isSalesConsultant.value && workDailySaved[day]) {
+        ElMessage.warning('该日报已保存，不可再次修改')
+        return false
+      }
+      const targetDays = day ? [day] : weekDays
+      const rows = targetDays.flatMap(item => (workDailyRows[item] || []).map(row => ({ day: item, ...row })))
       if (isDemoToken(token.value)) {
+        if (day) workDailySaved[day] = true
         ElMessage.success('工作日报已保存')
         return true
       }
-      const res = await api.post('/operation-tracking/work-daily/batch', { period: workWeekLabel.value, rows })
+      const res = await api.post('/operation-tracking/work-daily/batch', {
+        period: workWeekLabel.value,
+        day,
+        ownerId: canManageOperationReports.value ? selectedWorkReportOwnerId.value : undefined,
+        rows
+      })
       if (res.data.code !== 200) {
         ElMessage.warning(res.data.message || '工作日报保存失败')
         return false
       }
-      ElMessage.success('工作日报已保存')
+      if (day) workDailySaved[day] = true
+      ElMessage.success(day ? `${day}日报已保存` : '工作日报已保存')
       return true
+    }
+
+    async function changeWorkReportOwner() {
+      workReportVisible.value = false
+      await loadWorkDailyRows()
     }
 
 
@@ -3499,7 +4040,69 @@ const App = {
     async function loadSystemLoginLogs() {
       if (isDemoToken(token.value)) return
       const res = await api.get('/system/login-logs', { params: { keyword: keyword.value } })
-      if (res.data.code === 200) systemLoginLogs.value = Array.isArray(res.data.data) ? res.data.data : (res.data.data.records || [])
+      if (res.data.code === 200) {
+        systemLoginLogs.value = Array.isArray(res.data.data) ? res.data.data : (res.data.data.records || [])
+        selectedLoginLogIds.value = []
+      }
+    }
+
+    function onLoginLogSelectionChange(rows) {
+      selectedLoginLogIds.value = rows.map(row => row.id).filter(Boolean)
+    }
+
+    async function deleteLoginLog(row) {
+      if (!isSystemAdmin.value) {
+        ElMessage.warning('仅系统管理员可以删除登录日志')
+        return
+      }
+      try {
+        await ElMessageBox.confirm(
+          `确认删除账号“${row.username || '-'}”在 ${row.login_time || '-'} 的登录日志吗？删除后无法恢复。`,
+          '删除登录日志',
+          { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' }
+        )
+        const res = await api.delete(`/system/login-logs/${row.id}`)
+        if (res.data.code !== 200) {
+          ElMessage.error(res.data.message || '删除失败')
+          return
+        }
+        ElMessage.success('登录日志已删除')
+        await loadSystemLoginLogs()
+      } catch (error) {
+        if (error !== 'cancel' && error !== 'close') {
+          ElMessage.error(error?.response?.data?.message || '删除失败')
+        }
+      }
+    }
+
+    async function batchDeleteLoginLogs() {
+      if (!isSystemAdmin.value) {
+        ElMessage.warning('仅系统管理员可以删除登录日志')
+        return
+      }
+      const ids = selectedLoginLogIds.value
+      if (!ids.length) {
+        ElMessage.warning('请先选择需要删除的登录日志')
+        return
+      }
+      try {
+        await ElMessageBox.confirm(
+          `确认永久删除选中的 ${ids.length} 条登录日志吗？此操作无法恢复。`,
+          '批量删除登录日志',
+          { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' }
+        )
+        const res = await api.post('/system/login-logs/batch-delete', { ids })
+        if (res.data.code !== 200) {
+          ElMessage.error(res.data.message || '批量删除失败')
+          return
+        }
+        ElMessage.success(`已删除 ${res.data.data?.deleted || 0} 条登录日志`)
+        await loadSystemLoginLogs()
+      } catch (error) {
+        if (error !== 'cancel' && error !== 'close') {
+          ElMessage.error(error?.response?.data?.message || '批量删除失败')
+        }
+      }
     }
 
     function openUser(row) {
@@ -3641,8 +4244,32 @@ const App = {
     }
 
     async function deleteCert(row) {
-      await api.delete(`/certifications/${row.id}`)
-      await refreshAll()
+      try {
+        await ElMessageBox.confirm(
+          `确定删除认证记录“${row.cert_no || row.certified_company || row.id}”吗？`,
+          '删除确认',
+          {
+            confirmButtonText: '确认删除',
+            cancelButtonText: '取消',
+            type: 'warning'
+          }
+        )
+      } catch {
+        return
+      }
+
+      certForm.deletingId = row.id
+      try {
+        const response = await api.delete(`/certifications/${row.id}`)
+        assertApiOk(response)
+        certifications.value = certifications.value.filter(item => item.id !== row.id)
+        ElMessage.success('认证记录已删除')
+        await Promise.allSettled([loadCertifications(), loadDashboard()])
+      } catch (error) {
+        ElMessage.error(error?.response?.data?.message || error?.message || '删除失败，请稍后重试')
+      } finally {
+        certForm.deletingId = null
+      }
     }
 
     async function openOperatorPatent(row) {
@@ -3672,7 +4299,7 @@ const App = {
 
     async function uploadOperatorPatentFile(option, category) {
       if (!operatorPatentForm.id) {
-        ElMessage.warning('请先保存运营商专利信息，再上传档案资料')
+        ElMessage.warning(isIsoBrand ? '请先保存运营商专利信息' : '该专题已下线')
         return
       }
       const form = new FormData()
@@ -4048,6 +4675,9 @@ const App = {
     onMounted(() => {
       updateLoginTime()
       setInterval(updateLoginTime, 1000)
+      setInterval(() => {
+        if (token.value) loadDashboardWeather()
+      }, 30 * 60 * 1000)
       if (token.value) refreshAll()
       if (import.meta.env.VITE_API_BASE) {
         checkBiometryAvailability()
@@ -4075,7 +4705,8 @@ const App = {
       }
     })
 
-    return { token, user, userRoleCodes, hasRole, permissions, can, canUseAi, active, appLogo, aiAssistantIcon, appVersions, appDownloadUrl, showMobileGuide, guidePage, finishGuide, nextGuide, biometricEnabled, biometricAvailable, biometricLogin, enableBiometricLogin, disableBiometricLogin, mobilePageTitle, mobileCanBack, mobileSlideDirection, mobileTrendBars, mobileContractFilter, filteredMobileContracts, notificationsEnabled, mobileReviewAlerts, unpaidProjects, dashboardPeriod, dashboardPeriodDraft, dashboardYears, quarterOptions, monthOptions, dashboardPeriodText, periodDialog, summaryFilters, activeSummaryType, overviewDrilldownType, overviewDrilldownTitle, overviewSubjectRows, overviewDetailRows, categoryChartMax, categoryChartScale, filteredSummaryCards, desktopSummaryCards, useUnifiedProjectChart, unifiedProjectChartRows, projectOverviewTotal, projectOverviewActiveTypes, projectOverviewDonutStyle, activeSummaryChartRows, desktopPatentRows, filteredDrilldownRows, dashboardClockInfo, dashboardWeather, aiOpen, assistantVisible, aiQuestion, aiSending, aiMessages, aiSuggestions, reportMode, aiReportDraftVisible, reportScope, reportDraftSections, reportCenterTab, workReportVisible, reportDataSources, weekDays, workDailyRows, workWeekLabel, workDayMetas, callRate, changeWorkWeek, resetWorkWeek, isSalesConsultant, canManageOperationReports, canViewOperationReportTabs, operationReportTitle, weeklyStats, monthlyStats, weeklyOperationStatsData, monthlyOperationStatsData, staffWorkWeeklies, weeklyReportSections, monthlyReportSections, opportunityStageReportRows, operatorPatentCarrierRows, workReportSections, activeGeneratedTitle, generateWeeklyReport, generateMonthlyReport, generateWorkReport, loadWeeklyOperationStats, loadMonthlyOperationStats, loadStaffWorkWeeklies, addWorkDailyRow, removeWorkDailyRow, saveWorkDailyRows, saveGeneratedReport, previewGeneratedReport, exportGeneratedReport, exportSavedReport, onDraftEdit, reports, filteredReports, reportArchiveRows, reportViewDialog, reportEditDialog, selectedReport, reportEditForm, knowledgeKeyword, knowledgeCategories, knowledgeCategory, knowledgeFiles, filteredKnowledgeFiles, knowledgeUploadDialog, knowledgePreviewDialog, selectedKnowledgeFile, knowledgeUploadFile, knowledgeUploadForm, isSystemAdmin, canManageAnnouncements, isSalesConsultant, announcements, announcementDialog, announcementForm, selectedAnnouncement, publishedAnnouncements, dashboardAnnouncementRows, openAnnouncement, saveAnnouncement, deleteAnnouncement, viewAnnouncement, crmCustomerKeyword, privateCustomers, publicCustomers, crmCustomerDialog, crmCustomerPool, crmCustomerForm, crmCustomerReadOnly, canManageCrmCustomer, crmCanAppendCommunication, crmCanSaveCustomer, crmCommunicationRecords, crmPublicCustomerDetail, crmPublicCommunicationContent, crmClaimDialog, crmClaimTarget, crmClaimReason, crmMarkerColorOptions, crmCommunicationStatusOptions, crmServiceInterestOptions, crmCommunicationMethodOptions, crmRegionOptions, crmRegionCascaderProps, crmReleaseDialog, crmReleaseTarget, crmReleaseForm, crmPublicFilterServiceInterest, crmPublicFilterCustomerLevel, crmPublicFilterPublicDaysMin, crmPublicFilterPublicDaysMax, crmPublicFilterPrevOwner, crmPublicViewMode, crmTodayClaimCount, crmDailyClaimMax, crmTimeoutWarnings, crmTimeoutWarningVisible, crmAssignDialog, crmAssignTarget, crmAssignForm, crmAssignUserOptions, crmPrivateFieldDialog, crmPrivateFieldTarget, crmPrivateFieldForm, crmOpportunityStageOptions, loadTimeoutWarnings, acknowledgeTimeoutWarning, openAssignCrmCustomer, confirmAssignCrmCustomer, openPrivateFieldEdit, savePrivateFields, crmDeleteDialog, crmDeleteTarget, crmDeleteAuthForm, crmDeleteError, crmDeleteSubmitting, openCrmDelete, executeCrmDelete, crmImportDialog, crmImportLoading, crmImportBatch, crmImportBatches, crmImportStrategy, crmTyyCustomers, crmTyyKeyword, crmTyyFilterServiceInterest, crmTyyFilterCustomerLevel, crmTyyFilterPrevOwner, crmTyyFilterPublicSourceStart, crmTyyFilterPublicSourceEnd, crmTyyFilterCreatedStart, crmTyyFilterCreatedEnd, crmTyyFilterPublicDays, crmTyyFilterPhoneState, crmTyyFilterSource, crmTyySortBy, crmTyyMoreFilters, crmTyyPage, crmTyyPageSize, crmTyyTotal, crmTyyLoading, crmTyyLevelTiles, crmTyyTodayClaimCount, crmTyyDailyClaimMax, crmTyyPublicCustomerDetail, crmTyyCommunicationContent, crmTyyCommunicationRecords, crmTyyClaimDialog, crmTyyClaimTarget, loadTyyCustomers, setTyyLevelFilter, resetTyyFilters, handleTyyPageChange, handleTyyPageSizeChange, claimTyyCustomer, confirmClaimTyyCustomer, openTyyCustomerDetail, closeTyyCustomerDetail, submitTyyCommunicationRecord, uploadTyyExcel, crmCustomerStats, crmTodayFollowRows, crmHighIntentRows, crmOverdueReleaseRows, loadCrmCustomers, loadCrmAll, openCrmCustomer, openPublicCrmCustomerDetail, closePublicCrmCustomerDetail, submitPublicCommunicationRecord, saveCrmCustomer, addCrmCommunicationRecord, removeCrmCommunicationRecord, claimCrmCustomer, confirmClaimCrmCustomer, openReleaseCrmCustomer, releaseCrmCustomer, autoReleaseOverdueCustomers, openCrmImport, downloadCrmImportTemplate, previewCrmImport, viewCrmImportBatch, confirmCrmImport, opportunityKeyword, opportunityStageFilter, opportunityView, opportunityDialog, opportunityStages, opportunities, opportunityForm, opportunityStats, opportunityFunnel, opportunityQuoteRows, opportunityNegotiationRows, filteredOpportunities, waitingOpportunities, dashboardOpportunityRows, latestOpportunityRecord, openOpportunity, saveOpportunity, addOpportunityRecord, removeOpportunityRecord, archiveOpportunity, returnOpportunityToPublic, convertOpportunity, convertOpportunityToContract, deleteOpportunity, handleOpportunityAttachmentChange, downloadOpportunityAttachments, removeOpportunityAttachment, persistLocalRows, projectType, projectTypes, certificationSubjectOptions, splitCertificationSubjects, loading, loginForm, loginTimeText, dashboard, projects, projectSummary, certifications, annualReviewSummary, annualReviewRows, annualReviewTotal, annualReviewPage, annualReviewPageSize, annualReviewFilter, annualReviewKeyword, annualReviewBodyFilter, annualReviewBodyList, annualReviewSelected, annualReviewTable, annualReviewRemarkVisible, annualReviewRemarkRow, annualReviewRemarkText, annualReviewBatchModifyVisible, annualReviewBatchStatus, annualReviewBatchAction, annualReviewBatchRemark, annualReviewAuthVisible, annualReviewAuthForm, annualReviewAuthSubmitting, annualReviewAuthError, annualReviewPendingOp, annualReviewDeleteConfirmVisible, annualReviewDeleteConfirmChecked, annualReviewDedupLoading, annualReviewStats, annualReviewImportSummary, annualReviewFilterLabel, annualReviewPages, annualReviewImporting, canDownloadAnnualReview, uploadAnnualReviewExcel, loadAnnualReviewData, dedupAnnualReview, downloadAnnualReview, applyAnnualReviewFilter, applyBodyFilter, onAnnualReviewSelect, cellBg, batchDeleteAnnualReviewRows, openBatchModify, saveBatchModify, submitAnnualReviewAuth, executeAnnualReviewBatchDelete, openAnnualReviewRemark, saveAnnualReviewRemark, operatorPatents, operatorPatentSummary, operatorPatentFiles, trademarks, trademarkSummary, trademarkFiles, contracts, contractSummary, contractFiles, papers, paperSummary, projectFiles, paperFiles, certFiles, stagingFiles, syncLogs, showSyncLogs, costs, files, systemUsers, systemRoles, systemPermissions, systemLoginLogs, selectedRolePermissions, keyword,
+    return { token, user, userRoleCodes, hasRole, permissions, can, canUseAi, active, appLogo, appBrand, appCompany, appWebsite, appPlatformTitle, appPlatformEn, loginSupportQr, aiAssistantIcon, appVersions, appDownloadUrl, showMobileGuide, guidePage, finishGuide, nextGuide, biometricEnabled, biometricAvailable, biometricLogin, enableBiometricLogin, disableBiometricLogin, mobilePageTitle, mobileCanBack, mobileSlideDirection, mobileTrendBars, mobileContractFilter, filteredMobileContracts, notificationsEnabled, mobileReviewAlerts, unpaidProjects, dashboardPeriod, dashboardPeriodDraft, dashboardYears, quarterOptions, monthOptions, dashboardPeriodText, periodDialog, summaryFilters, activeSummaryType, overviewDrilldownType, overviewDrilldownTitle, overviewSubjectRows, overviewDetailRows, categoryChartMax, categoryChartScale, filteredSummaryCards, desktopSummaryCards, useUnifiedProjectChart, unifiedProjectChartRows, projectOverviewTotal, projectOverviewActiveTypes, projectOverviewDonutStyle, activeSummaryChartRows, desktopPatentRows, filteredDrilldownRows, dashboardClockInfo, dashboardWeather, aiOpen, assistantVisible, aiQuestion, aiSending, aiMessages, aiSuggestions, reportMode, aiReportDraftVisible, reportScope, reportDraftSections, reportCenterTab, workReportVisible, reportDataSources, weekDays, workDailyRows, workDailySaved, workWeekLabel, workDayMetas, callRate, changeWorkWeek, resetWorkWeek, selectedWorkReportOwnerId, workReportOwnerOptions, changeWorkReportOwner, selectedReportOwner, currentSavedWorkReport, isSalesConsultant, canManageOperationReports, canMaintainSalesDaily, canViewOperationReportTabs, salesDailyDate, salesDailyLoading, salesDailyData, salesDailyStatusFilter, salesDailyViewTab, selectedSalesDailyRow, salesDailyRows, salesDailySummaryCards, salesDailyContext, salesDailyAiVisible, salesDailyAiSummary, loadSalesDailyDashboard, selectSalesDailyRow, editSalesDailyRow, createSalesDailyForMissing, deleteSalesDailyRow, generateSalesDailyAiSummary, exportSalesDaily, operationReportTitle, weeklyStats, monthlyStats, weeklyOperationStatsData, monthlyOperationStatsData, staffWorkWeeklies, weeklyReportSections, monthlyReportSections, opportunityStageReportRows, opportunityReportRows, operatorPatentCarrierRows, workReportSections, activeGeneratedTitle, generateWeeklyReport, generateMonthlyReport, generateWorkReport, loadWeeklyOperationStats, loadMonthlyOperationStats, loadStaffWorkWeeklies, addWorkDailyRow, removeWorkDailyRow, saveWorkDailyRows, saveGeneratedReport, previewGeneratedReport, exportGeneratedReport, exportSavedReport, onDraftEdit, reports, filteredReports, reportArchiveRows, reportViewDialog, reportEditDialog, selectedReport, reportEditForm, knowledgeKeyword, knowledgeCategories, knowledgeCategory, knowledgeFiles, filteredKnowledgeFiles, knowledgeUploadDialog, knowledgePreviewDialog, selectedKnowledgeFile, knowledgeUploadFile, knowledgeUploadForm, isSystemAdmin, canManageAnnouncements, isSalesConsultant, announcements, announcementDialog, announcementDetailDialog, announcementForm, selectedAnnouncement, publishedAnnouncements, dashboardAnnouncementRows, openAnnouncement, saveAnnouncement, deleteAnnouncement, viewAnnouncement, crmCustomerKeyword, privateCustomers, publicCustomers, crmPrivateCreatedRange, crmPrivateMarkerColor, crmPrivateCommunicationStatus, crmPrivateReleaseRange, crmPrivateReleaseDue, crmPrivateFilterStats, crmPrivateFilterSummary, setCrmPrivateReleaseDue, resetCrmPrivateFilters, crmCustomerDialog, crmCustomerPool, crmCustomerForm, crmCustomerReadOnly, canManageCrmCustomer, crmCanAppendCommunication, crmCanSaveCustomer, crmCommunicationRecords, crmPublicCustomerDetail, crmPublicCommunicationContent, crmClaimDialog, crmClaimTarget, crmClaimReason, crmMarkerColorOptions, crmCommunicationStatusOptions, crmServiceInterestOptions, crmCommunicationMethodOptions, crmRegionOptions, crmRegionCascaderProps, crmReleaseDialog, crmReleaseTarget, crmReleaseForm, crmPublicFilterServiceInterest, crmPublicFilterCustomerLevel, crmPublicFilterPublicDaysMin, crmPublicFilterPublicDaysMax, crmPublicFilterPrevOwner, crmPublicViewMode, crmTodayClaimCount, crmDailyClaimMax, crmTimeoutWarnings, crmTimeoutWarningVisible, crmAssignDialog, crmAssignTarget, crmAssignForm, crmAssignUserOptions, crmPrivateFieldDialog, crmPrivateFieldTarget, crmPrivateFieldForm, crmOpportunityStageOptions, loadTimeoutWarnings, acknowledgeTimeoutWarning, openAssignCrmCustomer, confirmAssignCrmCustomer, openPrivateFieldEdit, savePrivateFields, crmDeleteDialog, crmDeleteTarget, crmDeleteAuthForm, crmDeleteError, crmDeleteSubmitting, openCrmDelete, executeCrmDelete, crmImportDialog, crmImportLoading, crmImportBatch, crmImportBatches, crmImportStrategy, crmTyyCustomers, crmTyyKeyword, crmTyyFilterServiceInterest, crmTyyFilterCustomerLevel, crmTyyFilterPrevOwner, crmTyyFilterPublicSourceStart, crmTyyFilterPublicSourceEnd, crmTyyFilterCreatedStart, crmTyyFilterCreatedEnd, crmTyyFilterPublicDays, crmTyyFilterPhoneState, crmTyyFilterSource, crmTyySortBy, crmTyyMoreFilters, crmTyyPage, crmTyyPageSize, crmTyyTotal, crmTyyLoading, crmTyyLevelTiles, crmTyyTodayClaimCount, crmTyyDailyClaimMax, crmTyyPublicCustomerDetail, crmTyyCommunicationContent, crmTyyCommunicationRecords, crmTyyClaimDialog, crmTyyClaimTarget, loadTyyCustomers, setTyyLevelFilter, resetTyyFilters, handleTyyPageChange, handleTyyPageSizeChange, claimTyyCustomer, confirmClaimTyyCustomer, openTyyCustomerDetail, closeTyyCustomerDetail, submitTyyCommunicationRecord, uploadTyyExcel, crmCustomerStats, crmTodayFollowRows, crmHighIntentRows, crmOverdueReleaseRows, loadCrmCustomers, loadCrmAll, openCrmCustomer, openPublicCrmCustomerDetail, closePublicCrmCustomerDetail, submitPublicCommunicationRecord, saveCrmCustomer, addCrmCommunicationRecord, removeCrmCommunicationRecord, claimCrmCustomer, confirmClaimCrmCustomer, openReleaseCrmCustomer, releaseCrmCustomer, autoReleaseOverdueCustomers, openCrmImport, downloadCrmImportTemplate, previewCrmImport, viewCrmImportBatch, confirmCrmImport, opportunityKeyword, opportunityStageFilter, opportunityView, opportunityDialog, opportunityStages, opportunities, opportunityForm, opportunityStats, opportunityFunnel, opportunityQuoteRows, opportunityNegotiationRows, filteredOpportunities, waitingOpportunities, dashboardOpportunityRows, latestOpportunityRecord, openOpportunity, saveOpportunity, addOpportunityRecord, removeOpportunityRecord, archiveOpportunity, returnOpportunityToPublic, convertOpportunity, convertOpportunityToContract, deleteOpportunity, handleOpportunityAttachmentChange, downloadOpportunityAttachments, removeOpportunityAttachment, persistLocalRows, projectType, projectTypes, certificationSubjectOptions, splitCertificationSubjects, loading, loginForm, loginTimeText, dashboard, projects, projectSummary, certifications, annualReviewSummary, annualReviewRows, annualReviewTotal, annualReviewPage, annualReviewPageSize, annualReviewFilter, annualReviewKeyword, annualReviewBodyFilter, annualReviewBodyList, annualReviewSelected, annualReviewTable, annualReviewRemarkVisible, annualReviewRemarkRow, annualReviewRemarkText, annualReviewBatchModifyVisible, annualReviewBatchStatus, annualReviewBatchAction, annualReviewBatchRemark, annualReviewAuthVisible, annualReviewAuthForm, annualReviewAuthSubmitting, annualReviewAuthError, annualReviewPendingOp, annualReviewDeleteConfirmVisible, annualReviewDeleteConfirmChecked, annualReviewDedupLoading, annualReviewStats, annualReviewImportSummary, annualReviewFilterLabel, annualReviewPages, annualReviewImporting, canDownloadAnnualReview, uploadAnnualReviewExcel, loadAnnualReviewData, dedupAnnualReview, downloadAnnualReview, applyAnnualReviewFilter, applyBodyFilter, onAnnualReviewSelect, cellBg, batchDeleteAnnualReviewRows, openBatchModify, saveBatchModify, submitAnnualReviewAuth, executeAnnualReviewBatchDelete, openAnnualReviewRemark, saveAnnualReviewRemark, operatorPatents, operatorPatentSummary, operatorPatentFiles, trademarks, trademarkSummary, trademarkFiles, contracts, contractSummary, contractFiles, papers, paperSummary, projectFiles, paperFiles, certFiles, stagingFiles, syncLogs, showSyncLogs, costs, files, systemUsers, systemRoles, systemPermissions, systemLoginLogs, selectedRolePermissions, keyword,
+      selectedLoginLogIds, onLoginLogSelectionChange, deleteLoginLog, batchDeleteLoginLogs,
       // 批量操作 + 管理员验证
       authModalVisible, authForm, authSubmitting, authErrorMsg, authConfirmToken, authOperationDesc,
       deleteConfirmVisible, deleteConfirmChecked, batchSelectedIds, batchSelectedReports,
@@ -4121,7 +4752,7 @@ function defaultOpportunity() {
 }
 
 function defaultCrmCustomer() {
-  return { id: '', customerCode: '', customerName: '', creditCode: '', contactName: '', contactPhone: '', wechat: '', region: '', regionPath: [], industry: '', source: '电话营销', serviceInterest: [], tags: '', customerLevel: 'B', communicationStatus: '第一次沟通', status: '新客户', dealStatus: '未成交', poolType: 'private', markerColor: 'middle', pinned: false, protectedUntil: '', protectedReason: '', nextFollowDate: '', releaseAt: '', remark: '', createdByName: '', createdAt: '' }
+  return { id: '', customerCode: '', customerName: '', creditCode: '', contactName: '', contactPhone: '', wechat: '', address: '', region: '', regionPath: [], industry: '', source: '电话营销', serviceInterest: [], tags: '', customerLevel: 'B', communicationStatus: '第一次沟通', status: '新客户', dealStatus: '未成交', poolType: 'private', markerColor: 'middle', pinned: false, protectedUntil: '', protectedReason: '', nextFollowDate: '', releaseAt: '', remark: '', createdByName: '', createdAt: '' }
 }
 
 function defaultCrmCommunicationRecord() {
@@ -4145,6 +4776,7 @@ function fromCrmCustomer(row) {
     contactName: row.contactName || row.contact_name || '',
     contactPhone: row.contactPhone || row.contact_phone || '',
     wechat: row.wechat || '',
+    address: row.address || '',
     region: row.region || '',
     regionPath: regionPath,
     industry: row.industry || '',

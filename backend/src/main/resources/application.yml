@@ -16,10 +16,11 @@ spring:
       max-request-size: 100MB
 
 icoa:
+  require-https: ${ICOA_REQUIRE_HTTPS:true}
   upload-dir: ${ICOA_UPLOAD_DIR:${user.home}/icoa-system/uploads}
   excel-staging-dir: ${ICOA_EXCEL_STAGING_DIR:${user.home}/icoa-system/excel-staging}
   cors:
-    allowed-origins: ${ICOA_CORS_ORIGINS:http://localhost:5173,https://www.9001iso.cn}
+    allowed-origins: ${ICOA_CORS_ORIGINS:http://localhost:5173,https://www.9001iso.cn,https://icoa.9001rz.cn}
   token-secret: ${ICOA_TOKEN_SECRET:}
   ai:
     provider: ${ICOA_AI_PROVIDER:local}

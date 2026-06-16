@@ -36,7 +36,7 @@ services:
       ICOA_DB_PASSWORD: ${ICOA_DB_PASSWORD:?Set ICOA_DB_PASSWORD in .env}
       ICOA_TOKEN_SECRET: ${ICOA_TOKEN_SECRET:?Set ICOA_TOKEN_SECRET in .env}
       ICOA_ADMIN_PASSWORD: ${ICOA_ADMIN_PASSWORD:?Set ICOA_ADMIN_PASSWORD in .env}
-      ICOA_CORS_ORIGINS: ${ICOA_CORS_ORIGINS:-http://localhost:8080}
+      ICOA_CORS_ORIGINS: ${ICOA_CORS_ORIGINS:-http://localhost:8080,https://icoa.9001rz.cn}
       ICOA_UPLOAD_DIR: /data/uploads
       ICOA_EXCEL_STAGING_DIR: /data/excel-staging
       ICOA_AI_PROVIDER: ${ICOA_AI_PROVIDER:-local}

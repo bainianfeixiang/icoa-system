@@ -7,7 +7,7 @@ export default defineConfig(({ mode }) => {
   const isAndroid = mode === 'android' || process.env.npm_lifecycle_event === 'build:android'
 
   return {
-    base: isAndroid ? './' : '/icoa/',
+    base: process.env.VITE_BASE_PATH || (isAndroid ? './' : '/icoa/'),
     plugins: [
       vue(),
       {

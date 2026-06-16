@@ -44,13 +44,5 @@ public class PermissionRoleSyncRunner implements ApplicationRunner {
                 where role_code='sales_consultant'
                   and perm_code in ('opportunities:delete','reports:view','reports:create','reports:update','reports:delete','reports:write','reports:export')
                 """);
-        jdbcTemplate.update("""
-                delete from sys_role_permission
-                where role_code not in ('system_admin','super_admin','operation_manager','sales_consultant')
-                """);
-        jdbcTemplate.update("""
-                delete from sys_role
-                where role_code not in ('system_admin','super_admin','operation_manager','sales_consultant')
-                """);
     }
 }

@@ -6,12 +6,15 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import javax.servlet.http.HttpServletRequest;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class AuthService {
@@ -52,10 +55,10 @@ public class AuthService {
         }
 
         user.remove("password");
-        String token = jwtUtil.createToken(
-            Long.valueOf(String.valueOf(user.get("id"))),
-            username
-        );
+        Long userId = Long.valueOf(String.valueOf(user.get("id")));
+        String sessionId = UUID.randomUUID().toString().replace("-", "");
+        String token = jwtUtil.createToken(userId, username, sessionId);
+        replaceActiveSession(userId, username, sessionId, token, request);
         List<String> roleCodes = roleCodes(Long.valueOf(String.valueOf(user.get("id"))));
         List<String> permissions = permissions(user);
         user.put("role_codes", roleCodes);
@@ -76,10 +79,12 @@ public class AuthService {
 
     public Map<String, Object> userByToken(String token) {
         String username = jwtUtil.getUsername(token);
-        if (username == null) return null;
+        Long userId = jwtUtil.getUserId(token);
+        String sessionId = jwtUtil.getSessionId(token);
+        if (username == null || userId == null || sessionId == null || !isActiveSession(userId, sessionId, token)) return null;
         List<Map<String, Object>> users = jdbcTemplate.queryForList(
-                "select id, username, real_name, role_code, status from sys_user where username=? and status='enabled'",
-                username
+                "select id, username, real_name, role_code, status from sys_user where id=? and username=? and status='enabled'",
+                userId, username
         );
         if (users.isEmpty()) return null;
         Map<String, Object> user = users.get(0);
@@ -87,6 +92,20 @@ public class AuthService {
         user.put("role_codes", roleCodes);
         user.put("role_code", primaryRoleCode(roleCodes, String.valueOf(user.get("role_code"))));
         return user;
+    }
+
+    public void logout(String token) {
+        Long userId = jwtUtil.getUserId(token);
+        String sessionId = jwtUtil.getSessionId(token);
+        if (userId == null || sessionId == null) return;
+        try {
+            ensureSessionTable();
+            jdbcTemplate.update(
+                    "update sys_user_session set status='LOGOUT', updated_at=now() where user_id=? and session_id=? and status='ACTIVE'",
+                    userId, sessionId
+            );
+        } catch (Exception ignored) {
+        }
     }
 
     public boolean hasPermission(Map<String, Object> user, String method, String uri) {
@@ -152,13 +171,19 @@ public class AuthService {
 
     public boolean hasRole(Map<String, Object> user, String roleCode) {
         if (user == null || user.get("id") == null) return false;
-        if ("admin".equals(String.valueOf(user.get("username"))) && "system_admin".equals(roleCode)) return true;
+        String username = String.valueOf(user.get("username"));
+        if (("admin".equals(username) || "system_admin".equals(username))
+                && "system_admin".equals(roleCode)) return true;
         return roleCodes(Long.valueOf(String.valueOf(user.get("id")))).contains(roleCode);
     }
 
     public boolean isSystemAdmin(Map<String, Object> user) {
-        return user != null && ("admin".equals(String.valueOf(user.get("username")))
-                || hasRole(user, "system_admin"));
+        if (user == null) return false;
+        String username = String.valueOf(user.get("username"));
+        return "admin".equals(username)
+                || "system_admin".equals(username)
+                || hasRole(user, "system_admin")
+                || hasRole(user, "admin");
     }
 
     private String primaryRoleCode(List<String> roleCodes, String fallback) {
@@ -175,5 +200,100 @@ public class AuthService {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private void replaceActiveSession(Long userId, String username, String sessionId, String token, HttpServletRequest request) {
+        ensureSessionTable();
+        jdbcTemplate.update(
+                "update sys_user_session set status='KICKED', updated_at=now() where user_id=? and status='ACTIVE'",
+                userId
+        );
+        jdbcTemplate.update("""
+                insert into sys_user_session(
+                  user_id, username, session_id, token_hash, login_ip, user_agent,
+                  login_time, last_seen_at, expires_at, status, updated_at
+                ) values(?,?,?,?,?,?,now(),now(),date_add(now(), interval 24 hour),'ACTIVE',now())
+                """,
+                userId,
+                username == null ? "" : username,
+                sessionId,
+                sha256(token),
+                clientIp(request),
+                header(request, "User-Agent")
+        );
+    }
+
+    private boolean isActiveSession(Long userId, String sessionId, String token) {
+        try {
+            ensureSessionTable();
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                    select id
+                    from sys_user_session
+                    where user_id=? and session_id=? and token_hash=? and status='ACTIVE' and expires_at > now()
+                    limit 1
+                    """, userId, sessionId, sha256(token));
+            if (rows.isEmpty()) return false;
+            jdbcTemplate.update("update sys_user_session set last_seen_at=now(), updated_at=now() where id=?", rows.get(0).get("id"));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void ensureSessionTable() {
+        jdbcTemplate.execute("""
+                create table if not exists sys_user_session (
+                  id bigint primary key auto_increment,
+                  user_id bigint not null,
+                  username varchar(64) not null,
+                  session_id varchar(64) not null,
+                  token_hash varchar(64) not null,
+                  login_ip varchar(64) default null,
+                  user_agent varchar(500) default null,
+                  login_time datetime not null default current_timestamp,
+                  last_seen_at datetime default null,
+                  expires_at datetime not null,
+                  status varchar(16) not null default 'ACTIVE',
+                  updated_at datetime not null default current_timestamp,
+                  unique index uk_session_id (session_id),
+                  index idx_user_status (user_id, status),
+                  index idx_expires_at (expires_at)
+                ) engine=InnoDB default charset=utf8mb4
+                """);
+    }
+
+    private String sha256(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(String.valueOf(value).getBytes(StandardCharsets.UTF_8));
+            StringBuilder builder = new StringBuilder();
+            for (byte item : digest) {
+                builder.append(String.format("%02x", item));
+            }
+            return builder.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException("token hash failed", e);
+        }
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String[] names = {"X-Forwarded-For", "X-Real-IP", "CF-Connecting-IP"};
+        for (String name : names) {
+            String raw = header(request, name);
+            if (!raw.isBlank()) {
+                for (String part : raw.split(",")) {
+                    String ip = part.trim();
+                    if (!ip.isBlank() && !"unknown".equalsIgnoreCase(ip)) {
+                        return ip;
+                    }
+                }
+            }
+        }
+        String remote = request == null ? "" : request.getRemoteAddr();
+        return remote == null || remote.isBlank() ? "" : remote;
+    }
+
+    private String header(HttpServletRequest request, String name) {
+        String value = request == null ? "" : request.getHeader(name);
+        return value == null ? "" : value.trim();
     }
 }

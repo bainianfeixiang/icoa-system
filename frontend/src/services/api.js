@@ -1,7 +1,8 @@
 import axios from 'axios'
 import { AUTH_STORAGE_KEYS } from '../utils/storage'
 
-export const apiBase = import.meta.env.VITE_API_BASE || '/icoa/api'
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, '')
+export const apiBase = import.meta.env.VITE_API_BASE || `${basePath || ''}/api`
 export const appOrigin = import.meta.env.VITE_API_BASE
   ? new URL(import.meta.env.VITE_API_BASE).origin
   : ''

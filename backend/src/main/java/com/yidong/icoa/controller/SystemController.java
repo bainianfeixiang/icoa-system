@@ -216,6 +216,34 @@ public class SystemController {
         return ApiResponse.ok(result);
     }
 
+    @DeleteMapping("/login-logs/{id}")
+    public ApiResponse<Map<String, Object>> deleteLoginLog(@PathVariable Long id,
+                                                           HttpServletRequest request) {
+        if (!isSystemAdmin(request)) return ApiResponse.forbidden("仅系统管理员可以删除登录日志");
+        ensureLoginLogTable();
+        int deleted = jdbcTemplate.update("delete from sys_login_log where id=?", id);
+        if (deleted == 0) return ApiResponse.badRequest("登录日志不存在或已被删除");
+        auditLoginLogDelete(request, List.of(id), deleted);
+        return ApiResponse.ok(Map.of("deleted", deleted));
+    }
+
+    @PostMapping("/login-logs/batch-delete")
+    @Transactional
+    public ApiResponse<Map<String, Object>> batchDeleteLoginLogs(@RequestBody Map<String, Object> body,
+                                                                 HttpServletRequest request) {
+        if (!isSystemAdmin(request)) return ApiResponse.forbidden("仅系统管理员可以删除登录日志");
+        List<Long> ids = longIds(body.get("ids"));
+        if (ids.isEmpty()) return ApiResponse.badRequest("请选择需要删除的登录日志");
+        if (ids.size() > 300) return ApiResponse.badRequest("单次最多删除300条登录日志");
+        ensureLoginLogTable();
+        String placeholders = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
+        int deleted = jdbcTemplate.update(
+                "delete from sys_login_log where id in (" + placeholders + ")",
+                ids.toArray());
+        auditLoginLogDelete(request, ids, deleted);
+        return ApiResponse.ok(Map.of("deleted", deleted));
+    }
+
     @GetMapping("/roles/{roleCode}/permissions")
     public ApiResponse<List<String>> rolePermissions(@PathVariable String roleCode) {
         return ApiResponse.ok(jdbcTemplate.queryForList("select perm_code from sys_role_permission where role_code=?", String.class, roleCode));
@@ -293,6 +321,33 @@ public class SystemController {
                   index idx_login_status (login_status)
                 ) engine=InnoDB default charset=utf8mb4
                 """);
+    }
+
+    private List<Long> longIds(Object raw) {
+        List<Long> ids = new ArrayList<>();
+        if (!(raw instanceof List<?> values)) return ids;
+        for (Object value : values) {
+            try {
+                long id = Long.parseLong(String.valueOf(value));
+                if (id > 0 && !ids.contains(id)) ids.add(id);
+            } catch (Exception ignored) {
+            }
+        }
+        return ids;
+    }
+
+    private void auditLoginLogDelete(HttpServletRequest request, List<Long> ids, int deleted) {
+        try {
+            Map<String, Object> currentUser = dataScopeService.currentUser(request);
+            jdbcTemplate.update(
+                    "insert into sys_audit_log(action, target_type, operator_id, operator_name, admin_id, admin_name, summary, result, ip_address, user_agent) values(?,?,?,?,?,?,?,?,?,?)",
+                    "DELETE_LOGIN_LOG", "LOGIN_LOG",
+                    currentUser.get("id"), currentUser.get("real_name"),
+                    currentUser.get("id"), currentUser.get("real_name"),
+                    String.format("删除登录日志 %d 条，记录ID：%s", deleted, ids),
+                    "SUCCESS", request.getRemoteAddr(), request.getHeader("User-Agent"));
+        } catch (Exception ignored) {
+        }
     }
 
     // ======================== 数据备份专区 ========================

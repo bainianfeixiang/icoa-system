@@ -1,6 +1,7 @@
 package com.yidong.icoa.controller;
 
 import com.yidong.icoa.dto.ApiResponse;
+import com.yidong.icoa.service.AuthService;
 import com.yidong.icoa.service.DataScopeService;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -42,11 +43,13 @@ import java.util.Optional;
 public class CertificationController {
     private final JdbcTemplate jdbcTemplate;
     private final DataScopeService dataScopeService;
+    private final AuthService authService;
     private final DataFormatter dataFormatter = new DataFormatter(Locale.CHINA);
 
-    public CertificationController(JdbcTemplate jdbcTemplate, DataScopeService dataScopeService) {
+    public CertificationController(JdbcTemplate jdbcTemplate, DataScopeService dataScopeService, AuthService authService) {
         this.jdbcTemplate = jdbcTemplate;
         this.dataScopeService = dataScopeService;
+        this.authService = authService;
     }
 
     @PostConstruct
@@ -228,8 +231,13 @@ public class CertificationController {
 
     @DeleteMapping("/{id}")
     public ApiResponse<Object> delete(@PathVariable Long id, HttpServletRequest request) {
-        String scope = dataScopeService.scopeCondition(dataScopeService.currentUser(request), "", true);
-        jdbcTemplate.update("update biz_certification set deleted=1 where id=? and " + scope, id);
+        Map<String, Object> user = dataScopeService.currentUser(request);
+        if (!authService.isSystemAdmin(user)) return ApiResponse.forbidden("仅系统管理员可删除体系认证记录");
+        String scope = dataScopeService.scopeCondition(user, "", true);
+        int updated = jdbcTemplate.update("update biz_certification set deleted=1 where id=? and deleted=0 and " + scope, id);
+        if (updated == 0) {
+            return ApiResponse.forbidden("该认证记录不存在，或当前账号无权删除");
+        }
         return ApiResponse.ok(null);
     }
 

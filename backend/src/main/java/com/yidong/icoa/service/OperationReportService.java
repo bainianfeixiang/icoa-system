@@ -229,7 +229,12 @@ public class OperationReportService {
         summary.put("certExpiringCount", count("select count(*) from biz_certification where deleted=0 and expiry_date is not null and expiry_date between curdate() and date_add(curdate(), interval 60 day)"));
         summary.put("trackingOpportunityCount", count("select count(*) from biz_opportunity where deleted=0 and ifnull(archived,0)=0"));
         summary.put("periodNewOpportunityCount", count("select count(*) from biz_opportunity where deleted=0 and created_at>=? and created_at<?", periodArgs));
+        summary.put("periodFollowOpportunityCount", count("select count(distinct r.opportunity_id) from biz_opportunity_follow_record r join biz_opportunity o on o.id=r.opportunity_id and o.deleted=0 where r.deleted=0 and coalesce(r.follow_date,date(r.created_at))>=? and coalesce(r.follow_date,date(r.created_at))<?", periodArgs));
+        summary.put("periodFollowRecordCount", count("select count(*) from biz_opportunity_follow_record r join biz_opportunity o on o.id=r.opportunity_id and o.deleted=0 where r.deleted=0 and coalesce(r.follow_date,date(r.created_at))>=? and coalesce(r.follow_date,date(r.created_at))<?", periodArgs));
+        summary.put("wonArchiveTotal", count("select count(*) from biz_opportunity where deleted=0 and archived=1 and result_status='成交'"));
         summary.put("wonArchivePeriod", count("select count(*) from biz_opportunity where deleted=0 and archived=1 and result_status='成交' and archive_date>=? and archive_date<?", periodArgs));
+        summary.put("lostArchiveTotal", count("select count(*) from biz_opportunity where deleted=0 and archived=1 and result_status='丢单'"));
+        summary.put("lostArchivePeriod", count("select count(*) from biz_opportunity where deleted=0 and archived=1 and result_status='丢单' and archive_date>=? and archive_date<?", periodArgs));
         summary.put("projectPeriodNewCount", projects.get("periodNewCount"));
         summary.put("projectPeriodCompletedCount", projects.get("periodCompletedCount"));
         summary.put("projectCount", count("select count(*) from biz_project where deleted=0"));

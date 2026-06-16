@@ -43,10 +43,21 @@ public class DataScopeService {
     }
 
     public boolean canViewAll(Map<String, Object> user) {
-        if ("admin".equals(String.valueOf(user.getOrDefault("username", "")))) return true;
+        String username = String.valueOf(user.getOrDefault("username", ""));
+        if ("admin".equals(username) || "system_admin".equals(username)) return true;
         List<String> roles = roleCodes(user);
-        return roles.contains("system_admin") || roles.contains("super_admin")
-                || roles.contains("operation_manager");
+        if (roles.contains("system_admin") || roles.contains("admin") || roles.contains("super_admin")
+                || roles.contains("operation_manager")) {
+            return true;
+        }
+        if (user == null || user.get("id") == null) return false;
+        Integer count = jdbcTemplate.queryForObject("""
+                select count(*)
+                from sys_user_role ur
+                join sys_role r on r.role_code=ur.role_code and r.status='enabled'
+                where ur.user_id=? and r.data_scope='ALL'
+                """, Integer.class, user.get("id"));
+        return count != null && count > 0;
     }
 
     public String scopeCondition(Map<String, Object> user, String alias, boolean hasOwnerName) {
@@ -202,18 +213,6 @@ public class DataScopeService {
     }
 
     private void removeObsoleteRoles() {
-        jdbcTemplate.update("""
-                delete from sys_role_permission
-                where role_code not in ('system_admin','super_admin','operation_manager','sales_consultant')
-                """);
-        jdbcTemplate.update("""
-                delete from sys_user_role
-                where role_code not in ('system_admin','super_admin','operation_manager','sales_consultant')
-                """);
-        jdbcTemplate.update("""
-                delete from sys_role
-                where role_code not in ('system_admin','super_admin','operation_manager','sales_consultant')
-                """);
         jdbcTemplate.update("""
                 delete ur from sys_user_role ur
                 join sys_user u on u.id=ur.user_id

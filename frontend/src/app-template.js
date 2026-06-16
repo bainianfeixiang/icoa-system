@@ -1,13 +1,13 @@
-﻿const appTemplate = `
+const appTemplate = `
   <section v-if="showMobileGuide" class="mobile-guide mobile-only">
-    <div class="guide-brand"><img :src="appLogo" alt="亿动优创" /><strong>运营管理平台</strong></div>
+    <div class="guide-brand"><img :src="appLogo" :alt="appBrand" /><strong>运营管理平台</strong></div>
     <div class="guide-visual" :class="'guide-' + guidePage">
       <el-icon v-if="guidePage===0"><DataBoard /></el-icon>
       <el-icon v-else-if="guidePage===1"><Bell /></el-icon>
       <el-icon v-else><Pointer /></el-icon>
     </div>
     <h1>{{ ['经营数据随身掌握', '关键事项及时预警', '指纹验证安心进入'][guidePage] }}</h1>
-    <p>{{ ['项目、合同、回款和趋势汇总在一处查看', '认证年审和运营商专利动态即时跟进', '在“我的”中开启指纹登录，访问更便捷'][guidePage] }}</p>
+    <p>{{ ['项目、合同、回款和趋势汇总在一处查看', '认证年审和运营事务及时提醒', '在“我的”中开启指纹登录，访问更便捷'][guidePage] }}</p>
     <div class="guide-dots"><i v-for="index in 3" :key="index" :class="{active: guidePage===index-1}"></i></div>
     <button class="guide-next" type="button" @click="nextGuide">{{ guidePage===2 ? '进入平台' : '下一步' }}</button>
     <button v-if="guidePage<2" class="guide-skip" type="button" @click="finishGuide">跳过</button>
@@ -16,23 +16,24 @@
     <section class="login-visual">
       <div class="login-time">{{ loginTimeText }}</div>
       <div class="login-brand-center">
-        <div class="login-logo brand-logo"><img :src="appLogo" alt="亿动优创" /></div>
-        <h1 class="login-platform">智慧运营管理平台</h1>
-        <div class="login-brand-desc">Smart Operation Management Platform</div>
+        <div class="login-logo brand-logo"><img :src="appLogo" :alt="appBrand" /></div>
+        <h1 class="login-platform">{{ appPlatformTitle }}</h1>
+        <div class="login-brand-desc">{{ appPlatformEn }}</div>
       </div>
-      <div class="login-support">技术支持：WORLDWE信息技术研究中心<br />技术联系人：魏世杰&nbsp;&nbsp;联系电话：13389183057</div>
+      <section class="login-support">
+        <div class="login-support-copy">
+          <strong>技术支持：{{ appCompany }}</strong>
+          <span><em>系统设计：马飞</em><em>综合开发：魏世杰</em></span>
+          <small>如有业务或技术问题，请扫描二维码寻求技术支持</small>
+        </div>
+        <div class="login-support-qr"><img :src="loginSupportQr" alt="技术支持二维码" /></div>
+      </section>
     </section>
     <section class="login-panel">
       <div class="login-card">
-        <div class="login-card-logo"><img :src="appLogo" alt="亿动优创" /></div>
+        <div class="login-card-logo"><img :src="appLogo" :alt="appBrand" /></div>
         <h1>欢迎登录</h1>
-        <p class="login-subtitle">运营台账 · 成果资产 · 回款跟踪</p>
         <el-form :model="loginForm" label-position="top" @keyup.enter="login">
-          <el-form-item label="项目编号">
-            <el-input class="login-input-wrap" model-value="WORLDWEMOON" disabled>
-              <template #prefix><el-icon><Search /></el-icon></template>
-            </el-input>
-          </el-form-item>
           <el-form-item label="账号">
             <el-input class="login-input-wrap" v-model="loginForm.username">
               <template #prefix><el-icon><User /></el-icon></template>
@@ -45,9 +46,8 @@
           </el-form-item>
           <el-button class="login-main-btn" :loading="loading" @click="login"><el-icon><Right /></el-icon>登录</el-button>
         </el-form>
+        <div class="login-copyright">© 2018-2026 {{ appCompany }} 版权所有</div>
         <button v-if="biometricEnabled" class="biometric-login mobile-only" type="button" @click="biometricLogin"><el-icon><Pointer /></el-icon>指纹登录</button>
-        <button class="register-btn" type="button">注册</button>
-        <div class="login-links"><span>服务商管理端</span><span>手机号登录</span><span>第三方登录</span><span>账号登录</span></div>
       </div>
     </section>
   </div>
@@ -56,17 +56,16 @@
     <header v-if="active!=='mobileProfile'" class="mobile-appbar mobile-only" :class="{'mobile-page-titlebar': active!=='dashboard'}">
       <button v-if="mobileCanBack" class="mobile-back" type="button" title="返回" @click="goMobileBack"><el-icon><ArrowLeft /></el-icon></button>
       <template v-if="active==='dashboard'">
-        <img :src="appLogo" alt="亿动优创" />
-        <div><strong>亿动优创</strong><span>运营管理平台</span></div>
+        <img :src="appLogo" :alt="appBrand" />
+        <div><strong>{{ appBrand }}</strong><span>运营管理平台</span></div>
       </template>
       <strong v-else class="mobile-current-title">{{ mobilePageTitle }}</strong>
     </header>
     <el-aside width="220px">
       <div class="brand">
-        <div class="brand-mark brand-logo"><img :src="appLogo" alt="亿动优创" /></div>
-        <div>
-          <strong>亿动优创</strong>
-          <span>WORLDWEMOON</span>
+        <div class="brand-mark brand-logo"><img :src="appLogo" :alt="appBrand" /></div>
+        <div class="brand-name">
+          <strong>{{ appBrand }}</strong>
         </div>
       </div>
         <el-menu :default-active="active" @select="selectMenu">
@@ -81,23 +80,23 @@
         <el-sub-menu index="projectTrack">
           <template #title><el-icon><FolderOpened /></el-icon>项目跟踪</template>
           <el-menu-item v-if="can('projects:view')" index="projects">项目台账</el-menu-item>
-          <el-menu-item v-if="can('projects:view')" index="softTrack">软著跟踪</el-menu-item>
-          <el-menu-item v-if="can('paper:view')" index="paperTrack">论文跟踪</el-menu-item>
-          <el-menu-item v-if="can('projects:view')" index="patentTrack">专利跟踪</el-menu-item>
-          <el-menu-item v-if="can('trademark:view') || can('projects:view')" index="trademarkTrack">商标跟踪</el-menu-item>
+          <el-menu-item v-if="!isSalesConsultant && can('projects:view')" index="softTrack">软著跟踪</el-menu-item>
+          <el-menu-item v-if="!isSalesConsultant && can('paper:view')" index="paperTrack">论文跟踪</el-menu-item>
+          <el-menu-item v-if="!isSalesConsultant && can('projects:view')" index="patentTrack">专利跟踪</el-menu-item>
+          <el-menu-item v-if="!isSalesConsultant && (can('trademark:view') || can('projects:view'))" index="trademarkTrack">商标跟踪</el-menu-item>
           <el-menu-item v-if="can('cert:view')" index="certifications">认证跟踪</el-menu-item>
           <el-menu-item v-if="can('cert:view')" index="certAnnualReview">认证跟踪（年审）</el-menu-item>
-          <el-menu-item v-if="can('projects:view')" index="otherTrack">其他项目跟踪</el-menu-item>
-        </el-sub-menu>
-        <el-sub-menu index="topicTrack">
-          <template #title><el-icon><Document /></el-icon>专题跟踪</template>
-          <el-menu-item v-if="can('operatorPatent:view')" index="operatorPatents">运营商专利专题</el-menu-item>
+          <el-menu-item v-if="!isSalesConsultant && can('projects:view')" index="otherTrack">其他项目跟踪</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="operationTrack">
           <template #title><el-icon><Tickets /></el-icon>运营事务</template>
           <el-menu-item v-if="!isSalesConsultant" index="announcements">运营事务通知</el-menu-item>
           <el-menu-item v-if="can('operationTracking:view') || can('reports:view') || isSystemAdmin" index="operationTracking">运营事务跟踪</el-menu-item>
           <el-menu-item v-if="!isSalesConsultant && can('contracts:view')" index="contracts">合同管理</el-menu-item>
+        </el-sub-menu>
+        <el-sub-menu v-if="can('operatorPatent:view')" index="topicTrack">
+          <template #title><el-icon><Document /></el-icon>专题跟踪</template>
+          <el-menu-item index="operatorPatents">运营商专利专题</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="knowledgeManage">
           <template #title><el-icon><Collection /></el-icon>知识管理</template>
@@ -117,11 +116,12 @@
     <el-container>
       <el-header>
         <div class="header-brand">
-          <div class="header-logo-mark">W</div>
+          <div class="header-logo-mark"><img :src="appLogo" :alt="appBrand" /></div>
           <div>
-            <h1>智慧运营管理平台</h1>
-            <span>Smart Operation Management Platform</span>
+            <h1><b>{{ appBrand }}</b>・AI 智慧营销管理平台</h1>
+            <span>{{ appPlatformEn }}</span>
           </div>
+          <em>增长 · 线索 · 转化</em>
         </div>
         <div class="header-spacer"></div>
         <div class="header-live-card">
@@ -133,7 +133,7 @@
           <div class="live-weather">
             <em class="weather-emoji">{{ dashboardWeather.emoji || '☁️' }}</em>
             <div>
-              <b>{{ dashboardWeather.temp || '28' }}°C</b>
+              <b>{{ dashboardWeather.temp || '--' }}°C</b>
               <span>{{ dashboardWeather.city || '西安' }}</span>
             </div>
           </div>
@@ -246,18 +246,9 @@
             </article>
             <div v-if="!mobileReviewAlerts.length" class="mobile-empty">当前没有年审预警事项</div>
           </section>
-          <section class="mobile-patent-panel mobile-only" v-if="false">
-            <div class="mobile-panel-head"><strong>运营商专利动态</strong><el-button text @click="openMobilePage('operatorPatents')">更多动态</el-button></div>
-            <article v-for="row in (dashboard.operatorPatentRecent || []).slice(0, 2)" :key="'patent-' + row.id" class="mobile-patent" @click="openOperatorPatent(row)">
-              <div><strong>{{ row.patent_name }}</strong><span>{{ row.operator_customer || '运营商客户' }} · {{ row.current_progress || row.disclosure_status }}</span></div>
-              <el-tag size="small" type="primary">{{ row.payment_status || '跟进中' }}</el-tag>
-            </article>
-            <div v-if="!(dashboard.operatorPatentRecent || []).length" class="mobile-empty">暂无最新专利动态</div>
-          </section>
           <div class="mobile-actions mobile-only">
             <button type="button" @click="openProject()"><el-icon><UserFilled /></el-icon><span>新增项目</span></button>
             <button type="button" @click="openMobilePage('contracts')"><el-icon><Tickets /></el-icon><span>合同回款</span></button>
-            <button type="button" @click="openMobilePage('operatorPatents')"><el-icon><Document /></el-icon><span>专利动态</span></button>
           </div>
           <div class="dashboard-top-info-grid desktop-only">
             <section class="panel dashboard-announcement-panel top-info-panel">
@@ -397,23 +388,6 @@
               </div>
             </div>
           </section>
-          <section v-if="false" class="panel operator-panel">
-            <div class="panel-title-row"><h2>运营商专利动态</h2><span class="muted-text">交底、检索、回款、档案状态</span></div>
-            <div class="operator-stat-grid">
-              <div><label>专利总数</label><b>{{ dashboard.operatorPatentStatus?.total || 0 }}</b></div>
-              <div><label>待交底</label><b>{{ dashboard.operatorPatentStatus?.pendingDisclosure || 0 }}</b></div>
-              <div><label>检索中</label><b>{{ dashboard.operatorPatentStatus?.searching || 0 }}</b></div>
-              <div><label>撰写中</label><b>{{ dashboard.operatorPatentStatus?.writing || 0 }}</b></div>
-              <div><label>待提交</label><b>{{ dashboard.operatorPatentStatus?.pendingSubmit || 0 }}</b></div>
-              <div><label>已授权</label><b>{{ dashboard.operatorPatentStatus?.authorized || 0 }}</b></div>
-              <div><label>档案待补齐</label><b>{{ dashboard.operatorPatentStatus?.archivePending || 0 }}</b></div>
-              <div><label>未回款</label><b>{{ dashboard.operatorPatentStatus?.unpaid || 0 }}</b></div>
-            </div>
-            <div class="operator-recent-list">
-              <div class="operator-list-head"><span>专利名称</span><span>运营商</span><span>状态</span><span>更新时间</span></div>
-              <article v-for="row in desktopPatentRows" :key="row.id || row.patent_name"><strong>{{ row.patent_name }}</strong><span>{{ row.operator_customer }}</span><el-tag size="small" :type="row.current_progress==='待补正' ? 'warning' : row.current_progress==='已受理' ? 'success' : 'primary'">{{ row.current_progress }}</el-tag><time>{{ row.updated_at || row.updatedAt || '今天' }}</time></article>
-            </div>
-          </section>
             <section v-if="false" class="panel report-snapshot">
               <div class="panel-title-row"><h2>周报/月报概览</h2><el-button text @click="selectMenu('reports')">进入报表</el-button></div>
               <div class="report-tabs"><button :class="{active:reportMode==='周报'}" @click="reportMode='周报'">周报</button><button :class="{active:reportMode==='月报'}" @click="reportMode='月报'">月报</button></div>
@@ -421,8 +395,8 @@
             </section>
           </div>
           <footer class="dashboard-footer desktop-only">
-            <span>©2022-2026 西安亿动优创企业管理咨询有限公司</span>
-            <span>www.9001iso.cn</span>
+            <span>©2022-2026 {{ appCompany }}</span>
+            <span>{{ appWebsite }}</span>
             <span>版权所有</span>
             <a href="https://beian.miit.gov.cn/#/Integrated/index" target="_blank" rel="noopener noreferrer">陕ICP备2023000383号</a>
             <a href="https://beian.mps.gov.cn/#/query/webSearch" target="_blank" rel="noopener noreferrer">陕公网安备61019002002329号</a>
@@ -657,8 +631,15 @@
             <el-table-column prop="owner_name" label="负责人" width="100" />
             <el-table-column label="操作" width="150" fixed="right">
               <template #default="{row}">
-                <el-button text @click="openCert(row)">编辑</el-button>
-                <el-button text type="danger" @click="deleteCert(row)">删除</el-button>
+                <el-button v-if="isSystemAdmin || can('cert:write')" text @click="openCert(row)">编辑</el-button>
+                <el-button
+                  v-if="isSystemAdmin"
+                  text
+                  type="danger"
+                  :loading="certForm.deletingId === row.id"
+                  :disabled="certForm.deletingId != null"
+                  @click="deleteCert(row)"
+                >删除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -942,15 +923,43 @@
 
         <section v-if="active==='privateCustomers'" class="opportunity-page">
           <div v-if="crmTimeoutWarningVisible" style="margin-bottom:12px">
-            <el-alert v-for="w in crmTimeoutWarnings" :key="w.id" :title="'客户【' + w.customerName + '】将在' + w.daysLeft + '天后超时退回公海（' + w.releaseAt + '），请尽快跟进'"
+            <el-alert v-for="w in crmTimeoutWarnings" :key="w.id" :title="'客户【' + w.customerName + '】将在' + w.daysLeft + '天后到达转公海时间（' + w.releaseAt + '），请及时跟进'"
               type="warning" show-icon :closable="true" @close="acknowledgeTimeoutWarning(w.id)"
               style="margin-bottom:8px" />
           </div>
-          <div class="screen-title"><div><h1>私域客户档案管理</h1><p>认领后7天内需添加跟进记录，超时自动退回公海；客户编号、录入时间和拟释放时间自动生成</p></div><div><el-button v-if="can('crm:update')" @click="autoReleaseOverdueCustomers">自动释放超期客户</el-button><el-button v-if="can('crm:create')" type="primary" @click="openCrmCustomer('private')">新增客户</el-button></div></div>
-          <div class="toolbar project-toolbar"><el-input v-model="crmCustomerKeyword" placeholder="搜索客户编号、客户、联系人、电话、意向业务、录入人" clearable /><el-button @click="loadCrmCustomers('private')">查询</el-button></div>
-          <el-table class="project-ledger-table" :data="privateCustomers" stripe height="calc(100vh - 290px)">
+          <div class="screen-title"><div><h1>私域客户档案管理</h1><p>客户进入私域后自动生成转公海时间，默认为录入或认领后2个月；客户编号、录入时间和转公海时间自动生成</p></div><div><el-button v-if="can('crm:update')" @click="autoReleaseOverdueCustomers">自动释放超期客户</el-button><el-button v-if="can('crm:create')" type="primary" @click="openCrmCustomer('private')">新增客户</el-button></div></div>
+          <div class="toolbar project-toolbar crm-private-filter">
+            <div class="crm-private-filter-row">
+              <el-input v-model="crmCustomerKeyword" placeholder="搜索客户编号、客户、前业务员、联系人、电话、意向业务、录入人" clearable @keyup.enter="loadCrmCustomers('private')" />
+              <el-date-picker v-model="crmPrivateCreatedRange" type="daterange" range-separator="至" start-placeholder="录入开始" end-placeholder="录入结束" value-format="YYYY-MM-DD" />
+              <el-date-picker v-model="crmPrivateReleaseRange" type="daterange" range-separator="至" start-placeholder="转公海开始" end-placeholder="转公海结束" value-format="YYYY-MM-DD" />
+              <el-select v-model="crmPrivateMarkerColor" placeholder="意向标记" clearable>
+                <el-option v-for="item in crmMarkerColorOptions" :key="item.value" :label="item.label" :value="item.value" />
+              </el-select>
+              <el-select v-model="crmPrivateCommunicationStatus" placeholder="沟通状态" clearable>
+                <el-option v-for="item in crmCommunicationStatusOptions" :key="item" :label="item" :value="item" />
+              </el-select>
+              <el-button-group class="crm-release-shortcuts">
+                <el-button :type="crmPrivateReleaseDue==='3days' ? 'primary' : ''" @click="setCrmPrivateReleaseDue('3days')">3天内转公海</el-button>
+                <el-button :type="crmPrivateReleaseDue==='7days' ? 'primary' : ''" @click="setCrmPrivateReleaseDue('7days')">7天内转公海</el-button>
+                <el-button :type="crmPrivateReleaseDue==='overdue' ? 'danger' : ''" @click="setCrmPrivateReleaseDue('overdue')">已超期</el-button>
+              </el-button-group>
+              <span class="crm-private-filter-summary">当前筛选：{{ crmPrivateFilterSummary }}</span>
+              <el-button type="primary" @click="loadCrmCustomers('private')">查询</el-button>
+              <el-button @click="resetCrmPrivateFilters">重置</el-button>
+            </div>
+          </div>
+          <div class="metric-grid crm-private-filter-metrics">
+            <div class="metric"><label>筛选结果</label><b>{{ crmPrivateFilterStats.total }}</b></div>
+            <div class="metric"><label>高意向客户</label><b>{{ crmPrivateFilterStats.highIntent }}</b></div>
+            <div class="metric"><label>待签约/已报价</label><b>{{ crmPrivateFilterStats.quoteOrSign }}</b></div>
+            <div class="metric warn"><label>7天内转公海</label><b>{{ crmPrivateFilterStats.releaseSoon }}</b></div>
+            <div class="metric warn"><label>已超期</label><b>{{ crmPrivateFilterStats.overdue }}</b></div>
+          </div>
+          <el-table class="project-ledger-table" :data="privateCustomers" stripe height="calc(100vh - 420px)">
             <el-table-column label="意向标记" width="120" fixed="left"><template #default="{row}"><span :class="['crm-intent-box', row.markerColor || 'middle']">{{ crmMarkerColorOptions.find(item => item.value === (row.markerColor || 'middle'))?.label || '中意向' }}</span></template></el-table-column>
             <el-table-column prop="customerCode" label="客户编号" width="150" fixed="left" />
+            <el-table-column prop="publicSourceOwnerName" label="前业务员" width="110" fixed="left"><template #default="{row}">{{ row.publicSourceOwnerName || '-' }}</template></el-table-column>
             <el-table-column prop="customerName" label="客户名称" min-width="210" fixed="left" show-overflow-tooltip />
             <el-table-column prop="contactName" label="联系人" width="110" />
             <el-table-column prop="contactPhone" label="电话" width="140" />
@@ -1256,6 +1265,7 @@
           <div class="report-tabs page-tabs">
             <button v-if="canViewOperationReportTabs" :class="{active:reportCenterTab==='weekly'}" @click="reportCenterTab='weekly'">运营周报</button>
             <button v-if="canViewOperationReportTabs" :class="{active:reportCenterTab==='monthly'}" @click="reportCenterTab='monthly'">运营月报</button>
+            <button v-if="canViewOperationReportTabs" :class="{active:reportCenterTab==='salesDaily'}" @click="reportCenterTab='salesDaily';loadSalesDailyDashboard()">日报（销售顾问）</button>
             <button :class="{active:reportCenterTab==='work'}" @click="reportCenterTab='work'">工作周报</button>
           </div>
 
@@ -1265,7 +1275,7 @@
               <div class="report-module-head">
                 <div>
                   <h2>运营周报</h2>
-                  <p>仅运营主管和系统管理员可生成。数据来源：① 员工工作周报 ② 认证跟踪（年审）③ 合同管理新增合同</p>
+                  <p>仅运营主管和系统管理员可生成。数据来源：① 员工工作周报 ② 商机管理 ③ 认证跟踪（年审）④ 合同管理新增合同</p>
                 </div>
                 <div class="report-action-row">
                   <el-button type="primary" :disabled="!canManageOperationReports" @click="generateWeeklyReport">AI生成运营周报</el-button>
@@ -1280,6 +1290,27 @@
                   <span>{{ item.hint }}</span>
                 </article>
               </div>
+            </section>
+            <!-- 商机管理统计 -->
+            <section v-if="weeklyOperationStatsData?.opportunities" class="panel">
+              <div class="panel-title-row"><h2>商机管理统计</h2><span class="muted-text">数据来源：商机管理</span></div>
+              <div class="report-stat-grid">
+                <article class="cyan"><label>跟进中商机</label><b>{{ weeklyOperationStatsData.summary?.trackingOpportunityCount || 0 }}</b></article>
+                <article class="green"><label>本期新增</label><b>{{ weeklyOperationStatsData.summary?.periodNewOpportunityCount || 0 }}</b></article>
+                <article class="cyan"><label>本期跟进商机</label><b>{{ weeklyOperationStatsData.summary?.periodFollowOpportunityCount || 0 }}</b><span>记录 {{ weeklyOperationStatsData.summary?.periodFollowRecordCount || 0 }} 条</span></article>
+                <article class="green"><label>成交归档</label><b>{{ weeklyOperationStatsData.summary?.wonArchivePeriod || 0 }}</b></article>
+                <article class="amber"><label>丢单归档</label><b>{{ weeklyOperationStatsData.summary?.lostArchivePeriod || 0 }}</b></article>
+              </div>
+              <el-table :data="opportunityReportRows(weeklyOperationStatsData)" stripe size="small">
+                <el-table-column prop="employeeName" label="员工" width="120" />
+                <el-table-column label="跟进中" width="100"><template #default="{row}">{{ row.trackingOpportunityCount || 0 }}</template></el-table-column>
+                <el-table-column label="本期新增" width="100"><template #default="{row}">{{ row.periodNewOpportunityCount || 0 }}</template></el-table-column>
+                <el-table-column label="本期跟进" width="100"><template #default="{row}">{{ row.periodFollowOpportunityCount || 0 }}</template></el-table-column>
+                <el-table-column label="跟进记录" width="100"><template #default="{row}">{{ row.periodFollowRecordCount || 0 }}</template></el-table-column>
+                <el-table-column label="本期成交" width="100"><template #default="{row}">{{ row.wonArchivePeriod || 0 }}</template></el-table-column>
+                <el-table-column label="本期丢单" width="100"><template #default="{row}">{{ row.lostArchivePeriod || 0 }}</template></el-table-column>
+                <el-table-column label="累计商机" min-width="100"><template #default="{row}">{{ row.totalOpportunityCount || 0 }}</template></el-table-column>
+              </el-table>
             </section>
             <!-- 认证到期预警 -->
             <section v-if="weeklyOperationStatsData?.certificationAlerts" class="panel">
@@ -1316,7 +1347,7 @@
             </section>
             <!-- AI生成报告草稿 -->
             <section v-if="aiReportDraftVisible" class="panel report-draft-panel">
-              <div class="panel-title-row"><div><h2>{{ activeGeneratedTitle() }}</h2><span class="muted-text">AI基于工作周报、认证跟踪、合同管理关键数据生成</span></div><div><el-button @click="saveGeneratedReport('草稿')">保存草稿</el-button><el-button @click="previewGeneratedReport">预览</el-button><el-button type="success" @click="saveGeneratedReport('已提交')">提交</el-button></div></div>
+              <div class="panel-title-row"><div><h2>{{ activeGeneratedTitle() }}</h2><span class="muted-text">AI基于工作周报、商机管理、认证跟踪、合同管理关键数据生成</span></div><div><el-button @click="saveGeneratedReport('草稿')">保存草稿</el-button><el-button @click="previewGeneratedReport">预览</el-button><el-button type="success" @click="saveGeneratedReport('已提交')">提交</el-button></div></div>
               <div class="draft-section-grid"><article v-for="section in weeklyReportSections" :key="section.title"><header><strong>{{ section.title }}</strong></header><p contenteditable="true" @input="onDraftEdit(section.title, $event)">{{ section.content }}</p></article></div>
             </section>
           </section>
@@ -1327,7 +1358,7 @@
               <div class="report-module-head">
                 <div>
                   <h2>运营月报</h2>
-                  <p>仅运营主管和系统管理员可生成。数据来源：① 员工工作周报 ② 认证跟踪（年审）③ 合同管理新增合同 + 月度环比趋势</p>
+                  <p>仅运营主管和系统管理员可生成。数据来源：① 员工工作周报 ② 商机管理 ③ 认证跟踪（年审）④ 合同管理新增合同 + 月度环比趋势</p>
                 </div>
                 <div class="report-action-row">
                   <el-button type="primary" :disabled="!canManageOperationReports" @click="generateMonthlyReport">AI生成运营月报</el-button>
@@ -1341,6 +1372,27 @@
                   <span>{{ item.hint }}</span>
                 </article>
               </div>
+            </section>
+            <!-- 商机管理统计 -->
+            <section v-if="monthlyOperationStatsData?.opportunities" class="panel">
+              <div class="panel-title-row"><h2>商机管理统计</h2><span class="muted-text">数据来源：商机管理</span></div>
+              <div class="report-stat-grid">
+                <article class="cyan"><label>跟进中商机</label><b>{{ monthlyOperationStatsData.summary?.trackingOpportunityCount || 0 }}</b></article>
+                <article class="green"><label>本期新增</label><b>{{ monthlyOperationStatsData.summary?.periodNewOpportunityCount || 0 }}</b></article>
+                <article class="cyan"><label>本期跟进商机</label><b>{{ monthlyOperationStatsData.summary?.periodFollowOpportunityCount || 0 }}</b><span>记录 {{ monthlyOperationStatsData.summary?.periodFollowRecordCount || 0 }} 条</span></article>
+                <article class="green"><label>成交归档</label><b>{{ monthlyOperationStatsData.summary?.wonArchivePeriod || 0 }}</b></article>
+                <article class="amber"><label>丢单归档</label><b>{{ monthlyOperationStatsData.summary?.lostArchivePeriod || 0 }}</b></article>
+              </div>
+              <el-table :data="opportunityReportRows(monthlyOperationStatsData)" stripe size="small">
+                <el-table-column prop="employeeName" label="员工" width="120" />
+                <el-table-column label="跟进中" width="100"><template #default="{row}">{{ row.trackingOpportunityCount || 0 }}</template></el-table-column>
+                <el-table-column label="本期新增" width="100"><template #default="{row}">{{ row.periodNewOpportunityCount || 0 }}</template></el-table-column>
+                <el-table-column label="本期跟进" width="100"><template #default="{row}">{{ row.periodFollowOpportunityCount || 0 }}</template></el-table-column>
+                <el-table-column label="跟进记录" width="100"><template #default="{row}">{{ row.periodFollowRecordCount || 0 }}</template></el-table-column>
+                <el-table-column label="本期成交" width="100"><template #default="{row}">{{ row.wonArchivePeriod || 0 }}</template></el-table-column>
+                <el-table-column label="本期丢单" width="100"><template #default="{row}">{{ row.lostArchivePeriod || 0 }}</template></el-table-column>
+                <el-table-column label="累计商机" min-width="100"><template #default="{row}">{{ row.totalOpportunityCount || 0 }}</template></el-table-column>
+              </el-table>
             </section>
             <!-- 周趋势对比 -->
             <section v-if="monthlyOperationStatsData?.trends" class="panel">
@@ -1393,8 +1445,174 @@
             </section>
             <!-- AI生成报告草稿 -->
             <section v-if="aiReportDraftVisible" class="panel report-draft-panel">
-              <div class="panel-title-row"><div><h2>{{ activeGeneratedTitle() }}</h2><span class="muted-text">AI基于工作周报、认证跟踪、合同管理及环比趋势数据生成</span></div><div><el-button @click="saveGeneratedReport('草稿')">保存草稿</el-button><el-button @click="previewGeneratedReport">预览</el-button><el-button type="success" @click="saveGeneratedReport('已提交')">提交</el-button></div></div>
+              <div class="panel-title-row"><div><h2>{{ activeGeneratedTitle() }}</h2><span class="muted-text">AI基于工作周报、商机管理、认证跟踪、合同管理及环比趋势数据生成</span></div><div><el-button @click="saveGeneratedReport('草稿')">保存草稿</el-button><el-button @click="previewGeneratedReport">预览</el-button><el-button type="success" @click="saveGeneratedReport('已提交')">提交</el-button></div></div>
               <div class="draft-section-grid"><article v-for="section in monthlyReportSections" :key="section.title"><header><strong>{{ section.title }}</strong></header><p contenteditable="true" @input="onDraftEdit(section.title, $event)">{{ section.content }}</p></article></div>
+            </section>
+          </section>
+
+          <section v-if="reportCenterTab==='salesDaily'" class="report-module sales-daily-module" v-loading="salesDailyLoading">
+            <section class="panel report-generator-panel">
+              <div class="report-module-head">
+                <div>
+                  <h2>日报（销售顾问）</h2>
+                  <p>按日期查看每个销售顾问当日工作日报，运营主管可维护，超级管理员和系统管理员仅查看与导出。</p>
+                </div>
+                <div class="report-action-row work-week-actions">
+                  <el-date-picker v-model="salesDailyDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width:150px" @change="loadSalesDailyDashboard" />
+                  <el-select v-model="salesDailyStatusFilter" style="width:130px">
+                    <el-option label="全部状态" value="全部" />
+                    <el-option label="已提交" value="已提交" />
+                    <el-option label="待关注" value="待关注" />
+                    <el-option label="未提交" value="未提交" />
+                  </el-select>
+                  <el-button v-if="canMaintainSalesDaily" @click="createSalesDailyForMissing">新增日报</el-button>
+                  <el-button type="primary" @click="generateSalesDailyAiSummary">AI汇总生成</el-button>
+                  <el-button @click="exportSalesDaily('word')">导出Word</el-button>
+                  <el-button @click="exportSalesDaily('pdf')">导出PDF</el-button>
+                </div>
+              </div>
+              <div v-if="!canMaintainSalesDaily" class="report-permission-note">当前账号为只读查看：可查看销售顾问日报并导出，不提供新增、编辑、删除入口。</div>
+              <div class="report-stat-grid sales-daily-stats">
+                <article v-for="item in salesDailySummaryCards" :key="item.label" :class="item.tone">
+                  <label>{{ item.label }}</label>
+                  <b>{{ item.value }}</b>
+                  <span>{{ item.hint }}</span>
+                </article>
+              </div>
+            </section>
+
+            <div class="report-tabs sales-daily-sub-tabs">
+              <button :class="{active:salesDailyViewTab==='overview'}" @click="salesDailyViewTab='overview'">汇总概览</button>
+              <button :class="{active:salesDailyViewTab==='daily'}" @click="salesDailyViewTab='daily'">当天日报</button>
+              <button :class="{active:salesDailyViewTab==='ai'}" @click="salesDailyViewTab='ai'">AI汇总</button>
+              <button :class="{active:salesDailyViewTab==='export'}" @click="salesDailyViewTab='export'">导出记录</button>
+            </div>
+
+            <section v-if="salesDailyViewTab==='overview'" class="sales-daily-layout">
+              <section class="panel sales-daily-table-panel">
+                <div class="panel-title-row">
+                  <div>
+                    <h2>销售顾问日报概览</h2>
+                    <span class="muted-text">{{ salesDailyData?.date || salesDailyDate }} · {{ salesDailyContext.period }} · {{ salesDailyContext.day }}</span>
+                  </div>
+                  <el-button @click="loadSalesDailyDashboard">刷新</el-button>
+                </div>
+                <el-table :data="salesDailyRows" stripe highlight-current-row @current-change="selectSalesDailyRow">
+                  <el-table-column prop="ownerName" label="销售顾问" width="120" />
+                  <el-table-column prop="status" label="状态" width="100">
+                    <template #default="{row}">
+                      <el-tag :type="!row.submitted ? 'danger' : row.status==='待关注' ? 'warning' : 'success'">{{ row.status }}</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="电话" width="115"><template #default="{row}">{{ row.callActual || 0 }} / {{ row.callTarget || 0 }}</template></el-table-column>
+                  <el-table-column label="接通率" width="95"><template #default="{row}"><el-tag type="primary">{{ row.callRate || '0%' }}</el-tag></template></el-table-column>
+                  <el-table-column label="意向" width="105"><template #default="{row}">{{ row.intentActual || 0 }} / {{ row.intentTarget || 0 }}</template></el-table-column>
+                  <el-table-column label="微信" width="105"><template #default="{row}">{{ row.wechatActual || 0 }} / {{ row.wechatTarget || 0 }}</template></el-table-column>
+                  <el-table-column prop="updated" label="最后提交" min-width="145" />
+                  <el-table-column label="操作" width="180" fixed="right">
+                    <template #default="{row}">
+                      <el-button text @click="selectSalesDailyRow(row)">详情</el-button>
+                      <el-button v-if="canMaintainSalesDaily" text @click="editSalesDailyRow(row)">编辑</el-button>
+                      <el-button v-if="canMaintainSalesDaily && row.submitted" text type="danger" @click="deleteSalesDailyRow(row)">删除</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </section>
+
+              <aside class="panel sales-daily-detail-panel">
+                <div class="panel-title-row">
+                  <div>
+                    <h2>{{ selectedSalesDailyRow?.ownerName || '销售顾问详情' }}</h2>
+                    <span class="muted-text">{{ selectedSalesDailyRow?.submitted ? (selectedSalesDailyRow.savedAt || selectedSalesDailyRow.updated || '已提交') : '未提交日报' }}</span>
+                  </div>
+                  <el-tag v-if="selectedSalesDailyRow" :type="!selectedSalesDailyRow.submitted ? 'danger' : selectedSalesDailyRow.status==='待关注' ? 'warning' : 'success'">{{ selectedSalesDailyRow.status }}</el-tag>
+                </div>
+                <template v-if="selectedSalesDailyRow">
+                  <div class="sales-daily-detail-grid">
+                    <article><label>电话目标/实际</label><b>{{ selectedSalesDailyRow.callTarget || 0 }} / {{ selectedSalesDailyRow.callActual || 0 }}</b></article>
+                    <article><label>接通数量</label><b>{{ selectedSalesDailyRow.callConnected || 0 }}</b></article>
+                    <article><label>意向客户</label><b>{{ selectedSalesDailyRow.intentTarget || 0 }} / {{ selectedSalesDailyRow.intentActual || 0 }}</b></article>
+                    <article><label>微信新增</label><b>{{ selectedSalesDailyRow.wechatTarget || 0 }} / {{ selectedSalesDailyRow.wechatActual || 0 }}</b></article>
+                  </div>
+                  <div class="sales-daily-other">
+                    <h3>其他事项</h3>
+                    <p>{{ selectedSalesDailyRow.otherText || '暂无其他事项' }}</p>
+                  </div>
+                  <div v-if="canMaintainSalesDaily" class="report-action-row">
+                    <el-button @click="editSalesDailyRow(selectedSalesDailyRow)">编辑日报</el-button>
+                    <el-button type="danger" :disabled="!selectedSalesDailyRow.submitted" @click="deleteSalesDailyRow(selectedSalesDailyRow)">删除日报</el-button>
+                  </div>
+                </template>
+                <el-empty v-else description="暂无销售顾问数据" />
+              </aside>
+            </section>
+
+            <section v-if="salesDailyViewTab==='daily'" class="panel sales-daily-daily-panel">
+              <div class="panel-title-row">
+                <div>
+                  <h2>当天日报明细</h2>
+                  <span class="muted-text">{{ salesDailyData?.date || salesDailyDate }} · 展示当前筛选状态下的销售顾问日报原始行</span>
+                </div>
+                <el-button @click="loadSalesDailyDashboard">刷新</el-button>
+              </div>
+              <div class="sales-daily-card-grid">
+                <article v-for="row in salesDailyRows" :key="row.ownerId" class="sales-daily-person-card">
+                  <header>
+                    <div>
+                      <strong>{{ row.ownerName }}</strong>
+                      <span>{{ row.savedAt || row.updated || '暂无提交时间' }}</span>
+                    </div>
+                    <el-tag :type="!row.submitted ? 'danger' : row.status==='待关注' ? 'warning' : 'success'">{{ row.status }}</el-tag>
+                  </header>
+                  <template v-if="row.submitted && row.rows?.length">
+                    <div v-for="item in row.rows" :key="item.id || item.no || item.project" class="sales-daily-line">
+                      <strong>{{ item.project || '事项' }}</strong>
+                      <span>目标 {{ item.target ?? '-' }}</span>
+                      <span>实际 {{ item.actual ?? '-' }}</span>
+                      <span v-if="item.connected !== null && item.connected !== undefined">接通 {{ item.connected }}</span>
+                      <p>{{ item.content || item.remark || '暂无填写内容' }}</p>
+                    </div>
+                  </template>
+                  <div v-else class="sales-daily-empty-line">当天未提交日报</div>
+                  <footer v-if="canMaintainSalesDaily">
+                    <el-button size="small" @click="editSalesDailyRow(row)">{{ row.submitted ? '编辑日报' : '补录日报' }}</el-button>
+                    <el-button v-if="row.submitted" size="small" type="danger" @click="deleteSalesDailyRow(row)">删除</el-button>
+                  </footer>
+                </article>
+              </div>
+              <el-empty v-if="!salesDailyRows.length" description="暂无销售顾问日报数据" />
+            </section>
+
+            <section v-if="salesDailyViewTab==='ai'" class="panel sales-daily-ai-panel">
+              <div class="panel-title-row">
+                <div>
+                  <h2>AI汇总预览</h2>
+                  <span class="muted-text">可直接随 Word/PDF 导出，作为当日销售日报汇总说明。</span>
+                </div>
+                <el-button type="primary" @click="generateSalesDailyAiSummary">重新生成</el-button>
+              </div>
+              <p class="sales-daily-ai-text">{{ salesDailyAiVisible ? salesDailyAiSummary : '点击“AI汇总生成”后展示当日销售顾问日报摘要、异常人员和明日建议。' }}</p>
+            </section>
+
+            <section v-if="salesDailyViewTab==='export'" class="panel sales-daily-export-panel">
+              <div class="panel-title-row">
+                <div>
+                  <h2>导出记录</h2>
+                  <span class="muted-text">按当前日期导出销售顾问日报汇总，导出内容包含概览、当天日报明细和AI汇总。</span>
+                </div>
+              </div>
+              <div class="sales-daily-export-actions">
+                <article>
+                  <strong>Word 汇总</strong>
+                  <span>适合内部流转、二次编辑和归档。</span>
+                  <el-button type="primary" @click="exportSalesDaily('word')">导出 Word</el-button>
+                </article>
+                <article>
+                  <strong>PDF 汇总</strong>
+                  <span>适合固定版式留存、发送和打印。</span>
+                  <el-button @click="exportSalesDaily('pdf')">导出 PDF</el-button>
+                </article>
+              </div>
             </section>
           </section>
 
@@ -1406,7 +1624,9 @@
                   <el-button @click="changeWorkWeek(-1)">上一周</el-button>
                   <el-button @click="resetWorkWeek">本周</el-button>
                   <el-button @click="changeWorkWeek(1)">下一周</el-button>
-                  <el-button @click="saveWorkDailyRows">保存日报</el-button>
+                  <el-select v-if="canManageOperationReports" v-model="selectedWorkReportOwnerId" placeholder="选择销售顾问" style="width:180px" @change="changeWorkReportOwner">
+                    <el-option v-for="item in workReportOwnerOptions" :key="item.id" :label="item.name" :value="item.id" />
+                  </el-select>
                   <el-button type="primary" @click="generateWorkReport">AI生成工作周报</el-button>
                 </div>
               </div>
@@ -1416,23 +1636,30 @@
                     <div class="daily-work-title" :class="{ 'is-today': workDayMetas[day].isToday }">
                       <strong>{{ workDayMetas[day].title }}</strong>
                       <em v-if="workDayMetas[day].isToday">今天</em>
+                      <el-tag v-if="workDailySaved[day]" type="success" size="small">已保存</el-tag>
                       <span>{{ workDayMetas[day].city }} · {{ workDayMetas[day].weather }}<template v-if="workDayMetas[day].temperature"> · {{ workDayMetas[day].temperature }}</template></span>
                     </div>
+                    <el-button
+                      size="small"
+                      :type="workDailySaved[day] ? 'success' : 'primary'"
+                      :disabled="isSalesConsultant && workDailySaved[day]"
+                      @click="saveWorkDailyRows(day)"
+                    >{{ workDailySaved[day] ? '已保存' : '保存日报' }}</el-button>
                   </header>
                   <el-table :data="workDailyRows[day]" size="small" border>
                     <el-table-column prop="no" label="序号" width="60" />
                     <el-table-column prop="project" label="项目" min-width="130" />
-                    <el-table-column label="目标" width="120"><template #default="{row}"><el-input-number v-if="row.project!=='其他'" v-model="row.target" :min="0" :controls="false" /></template></el-table-column>
-                    <el-table-column label="实际完成" width="120"><template #default="{row}"><el-input-number v-if="row.project!=='其他'" v-model="row.actual" :min="0" :controls="false" /></template></el-table-column>
-                    <el-table-column label="接通" width="120"><template #default="{row}"><el-input-number v-if="row.project==='电话数量'" v-model="row.connected" :min="0" :controls="false" /><span v-else class="muted-text">-</span></template></el-table-column>
+                    <el-table-column label="目标" width="120"><template #default="{row}"><el-input-number v-if="row.project!=='其他'" v-model="row.target" :min="0" :controls="false" :disabled="isSalesConsultant && workDailySaved[day]" /></template></el-table-column>
+                    <el-table-column label="实际完成" width="120"><template #default="{row}"><el-input-number v-if="row.project!=='其他'" v-model="row.actual" :min="0" :controls="false" :disabled="isSalesConsultant && workDailySaved[day]" /></template></el-table-column>
+                    <el-table-column label="接通" width="120"><template #default="{row}"><el-input-number v-if="row.project==='电话数量'" v-model="row.connected" :min="0" :controls="false" :disabled="isSalesConsultant && workDailySaved[day]" /><span v-else class="muted-text">-</span></template></el-table-column>
                     <el-table-column label="接通率" width="110"><template #default="{row}"><el-tag v-if="row.project==='电话数量'" type="primary">{{ callRate(row) }}</el-tag><span v-else class="muted-text">-</span></template></el-table-column>
-                    <el-table-column label="备注/其他" min-width="240"><template #default="{row}"><el-input v-if="row.project==='其他'" v-model="row.content" placeholder="填写其他工作事项" /><el-input v-else v-model="row.remark" placeholder="可填写异常说明或重点客户" /></template></el-table-column>
+                    <el-table-column label="备注/其他" min-width="240"><template #default="{row}"><el-input v-if="row.project==='其他'" v-model="row.content" placeholder="填写其他工作事项" :disabled="isSalesConsultant && workDailySaved[day]" /><el-input v-else v-model="row.remark" placeholder="可填写异常说明或重点客户" :disabled="isSalesConsultant && workDailySaved[day]" /></template></el-table-column>
                   </el-table>
                 </article>
               </div>
             </section>
             <section v-if="workReportVisible" class="panel report-draft-panel">
-              <div class="panel-title-row"><div><h2>{{ activeGeneratedTitle() }}</h2><span class="muted-text">由每日工作日报汇总生成</span></div><div><el-button @click="saveGeneratedReport('草稿')">保存草稿</el-button><el-button @click="previewGeneratedReport">预览</el-button><el-button type="success" @click="saveGeneratedReport('已提交')">提交</el-button></div></div>
+              <div class="panel-title-row"><div><h2>{{ activeGeneratedTitle() }}</h2><span class="muted-text">由每日工作日报汇总生成</span><el-tag v-if="currentSavedWorkReport" type="success" size="small" style="margin-left:10px">已保存 · {{ currentSavedWorkReport.status }}</el-tag></div><div><el-button @click="saveGeneratedReport('草稿')">保存草稿</el-button><el-button @click="previewGeneratedReport">预览</el-button><el-button type="success" @click="saveGeneratedReport('已提交')">提交</el-button></div></div>
               <div class="draft-section-grid"><article v-for="section in workReportSections" :key="section.title"><header><strong>{{ section.title }}</strong></header><p contenteditable="true" @input="onDraftEdit(section.title, $event)">{{ section.content }}</p></article></div>
             </section>
           </section>
@@ -1441,6 +1668,9 @@
             <div class="panel-title-row">
               <h2>报告留存</h2>
               <span class="muted-text">{{ isSalesConsultant ? '仅展示本人保存的工作周报' : '仅展示新报告中心保存后的记录，旧周报/月报业务入口已废弃' }}</span>
+              <el-select v-if="canManageOperationReports" v-model="selectedReportOwner" clearable placeholder="筛选销售顾问周报" style="width:190px">
+                <el-option v-for="item in workReportOwnerOptions" :key="item.id" :label="item.name" :value="item.name" />
+              </el-select>
               <span v-if="isSystemAdmin && batchSelectedIds.length" style="margin-left:auto;display:flex;gap:8px;">
                 <el-button type="warning" size="small" @click="handleBatchUpdate">批量修改 ({{ batchSelectedIds.length }})</el-button>
                 <el-button type="danger" size="small" @click="handleBatchDelete">批量删除 ({{ batchSelectedIds.length }})</el-button>
@@ -1540,9 +1770,13 @@
         </section>
 
         <section v-if="active==='systemLoginLogs'">
-          <div class="screen-title"><div><h1>登录日志</h1><p>记录账号登录时间、IP、位置、设备和状态</p></div></div>
+          <div class="screen-title">
+            <div><h1>登录日志</h1><p>记录账号登录时间、IP、位置、设备和状态</p></div>
+            <el-button v-if="isSystemAdmin" type="danger" :disabled="!selectedLoginLogIds.length" @click="batchDeleteLoginLogs">批量删除（{{ selectedLoginLogIds.length }}）</el-button>
+          </div>
           <div class="toolbar"><el-input v-model="keyword" placeholder="搜索账号、姓名或IP" clearable @keyup.enter="loadSystemLoginLogs" /><el-button @click="loadSystemLoginLogs">搜索</el-button></div>
-          <el-table :data="systemLoginLogs" stripe>
+          <el-table :data="systemLoginLogs" stripe @selection-change="onLoginLogSelectionChange">
+            <el-table-column v-if="isSystemAdmin" type="selection" width="48" />
             <el-table-column prop="username" label="账号" width="130" />
             <el-table-column prop="real_name" label="姓名" width="120" />
             <el-table-column prop="role_code" label="角色" width="110" />
@@ -1553,6 +1787,7 @@
             <el-table-column prop="login_status" label="状态" width="100"><template #default="{row}"><el-tag :type="row.login_status==='成功' ? 'success' : 'danger'">{{ row.login_status }}</el-tag></template></el-table-column>
             <el-table-column prop="fail_reason" label="失败原因" min-width="160" show-overflow-tooltip />
             <el-table-column prop="login_time" label="登录时间" width="180" />
+            <el-table-column v-if="isSystemAdmin" label="操作" width="82" fixed="right"><template #default="{row}"><el-button text type="danger" @click="deleteLoginLog(row)">删除</el-button></template></el-table-column>
           </el-table>
         </section>
 
@@ -1591,8 +1826,8 @@
         </section>
         <section v-if="active==='mobileProfile'" class="mobile-profile-page">
           <div class="mobile-profile-hero">
-            <div class="profile-avatar"><img :src="appLogo" alt="亿动优创" /></div>
-            <div><h1>{{ user?.real_name || user?.username || '用户' }}</h1><p>亿动优创 · 科技有限公司</p></div>
+            <div class="profile-avatar"><img :src="appLogo" :alt="appBrand" /></div>
+            <div><h1>{{ user?.real_name || user?.username || '用户' }}</h1><p>{{ appBrand }} · 企业管理咨询</p></div>
             <el-icon><ArrowRight /></el-icon>
           </div>
           <div class="mobile-profile-shortcuts">
@@ -1616,7 +1851,7 @@
           </div>
           <div class="download-version-list">
             <article v-for="item in appVersions" :key="item.file" class="download-version">
-              <img :src="appLogo" alt="亿动优创" />
+              <img :src="appLogo" :alt="appBrand" />
               <div class="download-meta">
                 <div class="download-title"><strong>运营管理平台 {{ item.version }}</strong><el-tag v-if="item.latest" type="success">最新版本</el-tag></div>
                 <p>{{ item.name }} · 发布日期 {{ item.date }} · Android 6.0 及以上</p>
@@ -1842,13 +2077,14 @@
       <div v-if="crmCustomerForm.id" class="crm-auto-info full">
         <article><label>客户编号</label><strong>{{ crmCustomerForm.customerCode || '保存后生成' }}</strong></article>
         <article><label>录入时间</label><strong>{{ crmCustomerForm.createdAt || '保存后生成' }}</strong></article>
-        <article><label>转公海时间</label><strong>{{ crmCustomerForm.releaseAt || '首次登记后60天' }}</strong></article>
+        <article><label>转公海时间</label><strong>{{ crmCustomerForm.releaseAt || '录入后2个月' }}</strong></article>
       </div>
       <el-alert v-if="crmCustomerReadOnly && crmCustomerForm.id" class="full" title="客户档案已录入保存，无法自行修改。如需调整客户名称、联系人、意向业务等信息，请联系运营主管协助处理。" type="warning" :closable="false" show-icon />
       <el-form-item label="客户名称" required><el-input v-model="crmCustomerForm.customerName" :disabled="crmCustomerReadOnly" /></el-form-item>
       <el-form-item label="录入人"><el-input :model-value="crmCustomerForm.createdByName || user?.real_name || user?.username" disabled /></el-form-item>
       <el-form-item label="联系人" required><el-input v-model="crmCustomerForm.contactName" :disabled="crmCustomerReadOnly" /></el-form-item>
       <el-form-item label="联系电话" required><el-input v-model="crmCustomerForm.contactPhone" :disabled="crmCustomerReadOnly" /></el-form-item>
+      <el-form-item label="地址"><el-input v-model="crmCustomerForm.address" placeholder="请输入客户详细地址，系统将自动匹配地区" :disabled="crmCustomerReadOnly" /></el-form-item>
       <el-form-item label="地区" required><el-cascader v-model="crmCustomerForm.regionPath" :options="crmRegionOptions" :props="crmRegionCascaderProps" placeholder="请选择省 / 市 / 区县" filterable clearable :disabled="crmCustomerReadOnly" /></el-form-item>
       <el-form-item label="意向标记">
         <el-radio-group v-model="crmCustomerForm.markerColor" class="crm-intent-radio" :disabled="crmCustomerReadOnly">
@@ -1891,7 +2127,7 @@
       <p>联系电话：<strong>{{ crmClaimTarget.contactPhone || '-' }}</strong></p>
       <p v-if="crmClaimTarget.serviceInterest">认证项目：<strong>{{ crmClaimTarget.serviceInterest }}</strong></p>
     </div>
-    <p style="color:#666;font-size:13px">领取后需在<strong>7天内</strong>添加跟进记录，超时将自动退回公海。</p>
+    <p style="color:#666;font-size:13px">领取后系统将按进入私域时间自动生成<strong>2个月后</strong>的转公海时间。</p>
     <p style="color:#666;font-size:13px">今日已认领：<strong>{{ crmTodayClaimCount }}/{{ crmDailyClaimMax }}</strong></p>
     <template #footer>
       <el-button @click="crmClaimDialog=false">取消</el-button>
@@ -1906,7 +2142,7 @@
       <p>联系电话：<strong>{{ crmTyyClaimTarget.contactPhone || '-' }}</strong></p>
       <p v-if="crmTyyClaimTarget.serviceInterest">认证项目：<strong>{{ crmTyyClaimTarget.serviceInterest }}</strong></p>
     </div>
-    <p style="color:#666;font-size:13px">认领后需在<strong>7天内</strong>添加跟进记录，超时将自动退回公海。</p>
+    <p style="color:#666;font-size:13px">认领后系统将按进入私域时间自动生成<strong>2个月后</strong>的转公海时间。</p>
     <p style="color:#666;font-size:13px">今日已认领：<strong>{{ crmTyyTodayClaimCount }}/{{ crmTyyDailyClaimMax }}</strong></p>
     <template #footer>
       <el-button @click="crmTyyClaimDialog=false">取消</el-button>
@@ -2310,7 +2546,6 @@
 
   <el-dialog v-model="operatorPatentDialog" title="运营商专利信息" width="920px">
     <el-form :model="operatorPatentForm" label-width="130px" class="project-form">
-      <div class="form-section full">基础信息</div>
       <el-form-item label="编号"><el-input v-model="operatorPatentForm.patentNo" placeholder="保存后自动生成 DZL-0001" disabled /></el-form-item>
       <el-form-item label="运营商客户"><el-input v-model="operatorPatentForm.operatorCustomer" /></el-form-item>
       <el-form-item label="委托公司"><el-input v-model="operatorPatentForm.belongCompany" /></el-form-item>
@@ -2319,20 +2554,22 @@
       <el-form-item label="专利类型"><el-select v-model="operatorPatentForm.patentType"><el-option label="发明专利" value="发明专利" /><el-option label="实用新型" value="实用新型" /><el-option label="外观设计" value="外观设计" /><el-option label="技术交底书" value="技术交底书" /></el-select></el-form-item>
       <el-form-item label="客户对接人"><el-input v-model="operatorPatentForm.customerContact" /></el-form-item>
       <el-form-item label="专利摘要" class="full"><el-input v-model="operatorPatentForm.patentSummary" type="textarea" :rows="3" /></el-form-item>
-      <div class="form-section full">金额信息</div>
+      <el-form-item label="报价金额"><el-input-number v-model="operatorPatentForm.quoteAmount" :min="0" :precision="2" /></el-form-item>
       <el-form-item label="订单金额"><el-input-number v-model="operatorPatentForm.orderAmount" :min="0" :precision="2" /></el-form-item>
       <el-form-item label="采购金额"><el-input-number v-model="operatorPatentForm.purchaseAmount" :min="0" :precision="2" /></el-form-item>
       <el-form-item label="回款金额"><el-input-number v-model="operatorPatentForm.paymentAmount" :min="0" :precision="2" /></el-form-item>
       <el-form-item label="未回款金额"><el-input :model-value="money(Math.max(Number(operatorPatentForm.orderAmount || 0) - Number(operatorPatentForm.paymentAmount || 0), 0))" disabled /></el-form-item>
-      <div class="form-section full">流程状态</div>
+      <el-form-item label="采购供应商"><el-input v-model="operatorPatentForm.purchaseVendor" /></el-form-item>
       <el-form-item label="当前进度"><el-select v-model="operatorPatentForm.currentProgress"><el-option label="待交底" value="待交底" /><el-option label="检索中" value="检索中" /><el-option label="撰写中" value="撰写中" /><el-option label="待提交" value="待提交" /><el-option label="已授权" value="已授权" /></el-select></el-form-item>
       <el-form-item label="交底状态"><el-select v-model="operatorPatentForm.disclosureStatus"><el-option label="未提供" value="未提供" /><el-option label="已通知" value="已通知" /><el-option label="需补充" value="需补充" /><el-option label="已提供" value="已提供" /></el-select></el-form-item>
       <el-form-item label="检索状态"><el-select v-model="operatorPatentForm.searchReportStatus"><el-option label="未检索" value="未检索" /><el-option label="检索中" value="检索中" /><el-option label="需复核" value="需复核" /><el-option label="已完成" value="已完成" /></el-select></el-form-item>
-      <div class="form-section full">档案资料</div>
+      <el-form-item label="受理号"><el-input v-model="operatorPatentForm.acceptanceNo" /></el-form-item>
+      <el-form-item label="申请日期"><el-date-picker v-model="operatorPatentForm.applicationDate" value-format="YYYY-MM-DD" /></el-form-item>
+      <el-form-item label="授权日期"><el-date-picker v-model="operatorPatentForm.authorizationDate" value-format="YYYY-MM-DD" /></el-form-item>
       <el-form-item label="档案信息" class="full">
-        <div class="archive-panel">
-          <div class="archive-actions">
-            <el-upload :http-request="uploadDisclosureFile" :show-file-list="false"><el-button>上传交底书</el-button></el-upload>
+        <div class="dialog-file-zone">
+          <div class="dialog-upload-actions">
+            <el-upload :http-request="uploadDisclosureFile" :show-file-list="false"><el-button>上传技术交底书</el-button></el-upload>
             <el-upload :http-request="uploadSearchReportFile" :show-file-list="false"><el-button>上传检索报告</el-button></el-upload>
             <el-upload :http-request="uploadOtherPatentFile" :show-file-list="false"><el-button>上传其他资料</el-button></el-upload>
           </div>
@@ -2341,17 +2578,14 @@
             <div v-if="!operatorPatentFiles.length" class="mobile-empty">保存后可上传档案资料</div>
           </div>
           <el-table class="dialog-file-table" :data="operatorPatentFiles" size="small" empty-text="保存后可上传档案资料">
-            <el-table-column prop="file_category" label="资料类型" width="110" />
-            <el-table-column prop="file_name" label="文件名" min-width="220" />
-            <el-table-column label="操作" width="140">
-              <template #default="{row}">
-                <el-button text @click="openFileUrl(row.file_url)">下载</el-button>
-                <el-button text type="danger" @click="deleteOperatorPatentFile(row)">删除</el-button>
-              </template>
-            </el-table-column>
+            <el-table-column prop="file_category" label="类型" width="120" />
+            <el-table-column prop="file_name" label="文件名" min-width="220" show-overflow-tooltip />
+            <el-table-column prop="uploaded_at" label="上传时间" width="150" />
+            <el-table-column label="操作" width="120"><template #default="{row}"><el-button text @click="openFileUrl(row.file_url)">下载</el-button><el-button text type="danger" @click="deleteOperatorPatentFile(row)">删除</el-button></template></el-table-column>
           </el-table>
         </div>
       </el-form-item>
+      <el-form-item label="档案状态"><el-select v-model="operatorPatentForm.archiveStatus"><el-option label="待补齐" value="待补齐" /><el-option label="已上传" value="已上传" /><el-option label="已归档" value="已归档" /></el-select></el-form-item>
       <el-form-item label="备注" class="full"><el-input v-model="operatorPatentForm.remark" type="textarea" /></el-form-item>
     </el-form>
     <template #footer><el-button @click="operatorPatentDialog=false">取消</el-button><el-button type="primary" @click="saveOperatorPatent">保存</el-button></template>

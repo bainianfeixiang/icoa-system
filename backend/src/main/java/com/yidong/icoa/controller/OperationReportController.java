@@ -24,6 +24,13 @@ import org.springframework.web.bind.annotation.*;
 import javax.annotation.PostConstruct;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStreamWriter;
 import java.math.BigDecimal;
@@ -43,6 +50,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.imageio.ImageIO;
 
 @RestController
 @RequestMapping({"/api/reports", "/api/operation-tracking"})
@@ -50,6 +58,9 @@ public class OperationReportController {
     private static final Set<String> SUPPORTED_REPORT_TYPES = new java.util.LinkedHashSet<>(java.util.Arrays.asList("周报", "月报", "运营周报", "运营月报", "工作周报", "公司规划", "周计划", "月计划", "公司运营周报", "公司运营月报", "公司工作周报", "公司运营规划"));
     private static final DateTimeFormatter EXPORT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final long WEATHER_CACHE_TTL_MS = 30L * 60L * 1000L;
+    private static final String DEFAULT_WEATHER_CITY = "\u897f\u5b89";
+    private static final double DEFAULT_WEATHER_LAT = 34.2583D;
+    private static final double DEFAULT_WEATHER_LON = 108.9286D;
 
     private final JdbcTemplate jdbcTemplate;
     private final AuthService authService;
@@ -108,6 +119,13 @@ public class OperationReportController {
         addColumn("biz_operation_report", "generated_at", "datetime default null");
         addColumn("biz_operation_report", "generated_by", "bigint default null");
         addColumn("biz_operation_report", "generated_by_name", "varchar(100) default null");
+        jdbcTemplate.update("""
+                update biz_operation_report
+                set owner_id=generated_by, owner_name=coalesce(generated_by_name, owner_name)
+                where report_type in ('工作周报','公司工作周报')
+                  and generated_by is not null
+                  and (owner_id is null or owner_id=0)
+                """);
         jdbcTemplate.execute("""
                 create table if not exists biz_operation_report_stat_snapshot (
                   id bigint primary key auto_increment,
@@ -170,6 +188,7 @@ public class OperationReportController {
                   plan_finish_date date default null,
                   owner_id bigint default null,
                   owner_name varchar(100) default null,
+                  finalized_at datetime default null,
                   created_at datetime not null default current_timestamp,
                   updated_at datetime not null default current_timestamp on update current_timestamp,
                   deleted tinyint not null default 0,
@@ -182,6 +201,7 @@ public class OperationReportController {
         addColumn("biz_work_daily", "actual_count", "int default null");
         addColumn("biz_work_daily", "connected_count", "int default null");
         addColumn("biz_work_daily", "remark", "text");
+        addColumn("biz_work_daily", "finalized_at", "datetime default null");
         jdbcTemplate.execute("""
                 create table if not exists biz_next_week_plan_item (
                   id bigint primary key auto_increment,
@@ -311,7 +331,7 @@ public class OperationReportController {
         Map<String, Object> user = currentUser(request);
         if (user == null) return ApiResponse.unauthorized("login expired");
         if (isSalesConsultant(user)) {
-            if (type != null && !type.isBlank() && !"宸ヤ綔鍛ㄦ姤".equals(type)) {
+            if (type != null && !type.isBlank() && !"工作周报".equals(type)) {
                 return ApiResponse.ok(List.of());
             }
             return ApiResponse.ok(jdbcTemplate.queryForList("""
@@ -320,7 +340,7 @@ public class OperationReportController {
                            date_format(generated_at, '%Y-%m-%d %H:%i') as `generated`,
                            date_format(updated_at, '%Y-%m-%d %H:%i') as updated, content
                     from biz_operation_report
-                    where deleted=0 and report_type='宸ヤ綔鍛ㄦ姤' and owner_id=?
+                    where deleted=0 and report_type='工作周报' and owner_id=?
                     order by updated_at desc
                     limit 300
                     """, user.get("id")));
@@ -432,20 +452,173 @@ public class OperationReportController {
         return ApiResponse.ok(reportService.aggregateStaffWorkWeeklies(periodLabel));
     }
 
-    @GetMapping("/work-daily")
-    public ApiResponse<List<Map<String, Object>>> workDaily(@RequestParam String period, HttpServletRequest request) {
+    @GetMapping("/work-report-owners")
+    public ApiResponse<List<Map<String, Object>>> workReportOwners(HttpServletRequest request) {
         Map<String, Object> user = currentUser(request);
         if (user == null) return ApiResponse.unauthorized("login expired");
+        if (!canManageAllWorkReports(user)) return ApiResponse.forbidden("forbidden");
+        return ApiResponse.ok(jdbcTemplate.queryForList("""
+                select distinct u.id, u.real_name, u.username
+                from sys_user u
+                left join sys_user_role ur on ur.user_id=u.id
+                where ifnull(u.status,'enabled')='enabled'
+                  and (u.role_code='sales_consultant' or ur.role_code='sales_consultant')
+                order by u.real_name, u.id
+                """));
+    }
+
+    @GetMapping("/work-daily")
+    public ApiResponse<List<Map<String, Object>>> workDaily(@RequestParam String period,
+                                                            @RequestParam(required = false) Long ownerId,
+                                                            HttpServletRequest request) {
+        Map<String, Object> user = currentUser(request);
+        if (user == null) return ApiResponse.unauthorized("login expired");
+        boolean privileged = canManageAllWorkReports(user);
+        Long effectiveOwnerId = privileged && ownerId != null ? ownerId : number(user.get("id"));
         return ApiResponse.ok(jdbcTemplate.queryForList("""
                 select id, work_day as day, row_no as no, project,
                        target_count as target, actual_count as actual, connected_count as connected,
                        completed_content as content, remark,
                        date_format(plan_finish_date, '%Y-%m-%d') as due,
-                       owner_id, owner_name, date_format(updated_at, '%Y-%m-%d %H:%i') as updated
+                       owner_id, owner_name, finalized_at is not null as saved,
+                       date_format(finalized_at, '%Y-%m-%d %H:%i') as saved_at,
+                       date_format(updated_at, '%Y-%m-%d %H:%i') as updated
                 from biz_work_daily
-                where deleted=0 and period_label=? and (? or owner_id=?)
+                where deleted=0 and period_label=? and owner_id=?
                 order by field(work_day,'周一','周二','周三','周四','周五','周六','周日'), row_no, id
-                """, period, isSystemAdmin(user) || isOperator(user), user.get("id")));
+                """, period, effectiveOwnerId));
+    }
+
+    @GetMapping("/sales-daily")
+    public ApiResponse<Map<String, Object>> salesDaily(@RequestParam String period,
+                                                       @RequestParam String day,
+                                                       @RequestParam(required = false) String date,
+                                                       HttpServletRequest request) {
+        Map<String, Object> user = currentUser(request);
+        if (user == null) return ApiResponse.unauthorized("login expired");
+        if (!canViewSalesDaily(user)) return ApiResponse.forbidden("forbidden");
+        Map<String, Object> data = buildSalesDailyData(period, day, date);
+        return ApiResponse.ok(data);
+    }
+
+    @DeleteMapping("/sales-daily")
+    public ApiResponse<Object> deleteSalesDaily(@RequestParam String period,
+                                                @RequestParam String day,
+                                                @RequestParam Long ownerId,
+                                                HttpServletRequest request) {
+        Map<String, Object> user = currentUser(request);
+        if (user == null) return ApiResponse.unauthorized("login expired");
+        if (!isOperator(user)) return ApiResponse.forbidden("only operation manager can delete sales daily reports");
+        int updated = jdbcTemplate.update("""
+                update biz_work_daily
+                set deleted=1
+                where period_label=? and work_day=? and owner_id=?
+                """, period, day, ownerId);
+        audit(null, "delete_sales_daily", "delete sales consultant daily report", user, request);
+        return ApiResponse.ok(Map.of("deleted", updated, "ownerId", ownerId));
+    }
+
+    @GetMapping("/sales-daily/export/word")
+    public void exportSalesDailyWord(@RequestParam String period,
+                                     @RequestParam String day,
+                                     @RequestParam(required = false) String date,
+                                     HttpServletRequest request,
+                                     HttpServletResponse response) throws Exception {
+        Map<String, Object> user = currentUser(request);
+        if (user == null || !canViewSalesDaily(user)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        Map<String, Object> data = buildSalesDailyData(period, day, date);
+        String title = "销售顾问日报汇总-" + String.valueOf(data.getOrDefault("date", day));
+        response.setContentType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''"
+                + URLEncoder.encode(title + ".docx", StandardCharsets.UTF_8).replace("+", "%20"));
+        try (XWPFDocument document = new XWPFDocument()) {
+            addParagraph(document, title, true, 20, ParagraphAlignment.CENTER);
+            addParagraph(document, "周期：" + period + "　日期：" + String.valueOf(data.get("date")) + "　导出时间：" + LocalDateTime.now().format(EXPORT_TIME), false, 10, ParagraphAlignment.CENTER);
+            addParagraph(document, "", false, 8, ParagraphAlignment.LEFT);
+
+            Map<String, Object> summary = map(data.get("summary"));
+            XWPFTable summaryTable = document.createTable(2, 6);
+            styleTable(summaryTable, "E5E7EB", "1F2937", 10);
+            String[] summaryHeaders = {"应提交", "已提交", "未提交", "电话", "接通率", "意向客户"};
+            String[] summaryValues = {
+                    String.valueOf(summary.getOrDefault("total", 0)),
+                    String.valueOf(summary.getOrDefault("submitted", 0)),
+                    String.valueOf(summary.getOrDefault("missing", 0)),
+                    summary.getOrDefault("callActual", 0) + "/" + summary.getOrDefault("callTarget", 0),
+                    String.valueOf(summary.getOrDefault("callRate", "0%")),
+                    summary.getOrDefault("intentActual", 0) + "/" + summary.getOrDefault("intentTarget", 0)
+            };
+            for (int i = 0; i < summaryHeaders.length; i++) {
+                setCell(summaryTable.getRow(0).getCell(i), summaryHeaders[i], true, "FFFFFF", "2563EB", 10);
+                setCell(summaryTable.getRow(1).getCell(i), summaryValues[i], false, "1F2937", "F8FAFC", 10);
+            }
+            addParagraph(document, "", false, 8, ParagraphAlignment.LEFT);
+            addStyledHeading(document, "一、AI汇总", 15);
+            for (String line : salesDailyAnalysis(data).split("\\n")) {
+                if (!line.isBlank()) addParagraph(document, line, false, 10, ParagraphAlignment.LEFT);
+            }
+            addStyledHeading(document, "二、销售顾问明细", 15);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> rows = (List<Map<String, Object>>) data.getOrDefault("rows", List.of());
+            XWPFTable table = document.createTable(rows.size() + 1, 8);
+            styleTable(table, "E5E7EB", "1F2937", 9);
+            String[] headers = {"销售顾问", "状态", "电话", "接通率", "意向", "微信", "其他事项", "更新时间"};
+            for (int i = 0; i < headers.length; i++) setCell(table.getRow(0).getCell(i), headers[i], true, "FFFFFF", "374151", 9);
+            for (int r = 0; r < rows.size(); r++) {
+                Map<String, Object> row = rows.get(r);
+                String bg = r % 2 == 0 ? "FFFFFF" : "F9FAFB";
+                XWPFTableRow tr = table.getRow(r + 1);
+                setCell(tr.getCell(0), String.valueOf(row.get("ownerName")), true, "1F2937", bg, 9);
+                setCell(tr.getCell(1), String.valueOf(row.get("status")), false, "1F2937", bg, 9);
+                setCell(tr.getCell(2), row.get("callActual") + "/" + row.get("callTarget"), false, "1F2937", bg, 9);
+                setCell(tr.getCell(3), String.valueOf(row.get("callRate")), false, "1F2937", bg, 9);
+                setCell(tr.getCell(4), row.get("intentActual") + "/" + row.get("intentTarget"), false, "1F2937", bg, 9);
+                setCell(tr.getCell(5), row.get("wechatActual") + "/" + row.get("wechatTarget"), false, "1F2937", bg, 9);
+                setCell(tr.getCell(6), String.valueOf(row.getOrDefault("otherText", "")), false, "4B5563", bg, 9);
+                setCell(tr.getCell(7), String.valueOf(row.getOrDefault("updated", "")), false, "4B5563", bg, 9);
+            }
+            document.write(response.getOutputStream());
+        }
+    }
+
+    @GetMapping("/sales-daily/export/pdf")
+    public void exportSalesDailyPdf(@RequestParam String period,
+                                    @RequestParam String day,
+                                    @RequestParam(required = false) String date,
+                                    HttpServletRequest request,
+                                    HttpServletResponse response) throws Exception {
+        Map<String, Object> user = currentUser(request);
+        if (user == null || !canViewSalesDaily(user)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        Map<String, Object> data = buildSalesDailyData(period, day, date);
+        String title = "销售顾问日报汇总-" + String.valueOf(data.getOrDefault("date", day));
+        StringBuilder text = new StringBuilder();
+        text.append(title).append("\n\n");
+        text.append("周期：").append(period).append("\n");
+        text.append("日期：").append(data.get("date")).append("\n");
+        text.append("导出时间：").append(LocalDateTime.now().format(EXPORT_TIME)).append("\n\n");
+        text.append("AI汇总\n").append(salesDailyAnalysis(data)).append("\n\n");
+        text.append("销售顾问明细\n");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) data.getOrDefault("rows", List.of());
+        for (Map<String, Object> row : rows) {
+            text.append(row.get("ownerName")).append("  ")
+                    .append(row.get("status")).append("  电话 ")
+                    .append(row.get("callActual")).append("/").append(row.get("callTarget"))
+                    .append("  接通率 ").append(row.get("callRate"))
+                    .append("  意向 ").append(row.get("intentActual")).append("/").append(row.get("intentTarget"))
+                    .append("  微信 ").append(row.get("wechatActual")).append("/").append(row.get("wechatTarget"))
+                    .append("\n");
+        }
+        response.setContentType("application/pdf");
+        response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''"
+                + URLEncoder.encode(title + ".pdf", StandardCharsets.UTF_8).replace("+", "%20"));
+        response.getOutputStream().write(simpleChinesePdf(text.toString()));
     }
 
     @GetMapping("/work-week-weather")
@@ -474,7 +647,9 @@ public class OperationReportController {
         data.put("city", city);
         data.put("days", days);
         data.put("source", "ip-api/open-meteo");
-        weatherCache.put(cacheKey, new CachedWeather(data, now));
+        if (hasWeatherTemperature(days)) {
+            weatherCache.put(cacheKey, new CachedWeather(data, now));
+        }
         return ApiResponse.ok(data);
     }
 
@@ -484,24 +659,52 @@ public class OperationReportController {
         if (user == null) return ApiResponse.unauthorized("login expired");
         String period = val(body, "period");
         if (period.isBlank()) return ApiResponse.badRequest("period required");
-        jdbcTemplate.update("update biz_work_daily set deleted=1 where period_label=? and owner_id=?", period, user.get("id"));
+        String requestedDay = val(body, "day");
+        boolean privileged = canManageAllWorkReports(user);
+        Long requestedOwnerId = nullableLong(body.get("ownerId"));
+        Long ownerId = privileged && requestedOwnerId != null ? requestedOwnerId : number(user.get("id"));
+        String ownerName = String.valueOf(user.get("real_name"));
+        if (privileged && !String.valueOf(ownerId).equals(String.valueOf(user.get("id")))) {
+            List<Map<String, Object>> owners = jdbcTemplate.queryForList(
+                    "select real_name from sys_user where id=? and ifnull(status,'enabled')='enabled'", ownerId);
+            if (owners.isEmpty()) return ApiResponse.badRequest("selected consultant not found");
+            ownerName = String.valueOf(owners.get(0).get("real_name"));
+        }
+        if (!privileged && requestedDay.isBlank()) {
+            return ApiResponse.badRequest("销售顾问请按日期保存日报");
+        }
+        if (!privileged) {
+            Integer finalized = jdbcTemplate.queryForObject("""
+                    select count(*) from biz_work_daily
+                    where deleted=0 and period_label=? and work_day=? and owner_id=? and finalized_at is not null
+                    """, Integer.class, period, requestedDay, ownerId);
+            if (finalized != null && finalized > 0) {
+                return ApiResponse.forbidden("该日报已保存，销售顾问不可再次修改");
+            }
+        }
+        if (requestedDay.isBlank()) {
+            jdbcTemplate.update("update biz_work_daily set deleted=1 where period_label=? and owner_id=?", period, ownerId);
+        } else {
+            jdbcTemplate.update("update biz_work_daily set deleted=1 where period_label=? and work_day=? and owner_id=?",
+                    period, requestedDay, ownerId);
+        }
         int saved = 0;
         for (Map<String, Object> row : list(body.get("rows"))) {
             String day = val(row, "day");
             String project = val(row, "project");
             String content = val(row, "content");
             String remark = val(row, "remark");
-            if (day.isBlank() || project.isBlank()) continue;
+            if (day.isBlank() || project.isBlank() || (!requestedDay.isBlank() && !requestedDay.equals(day))) continue;
             jdbcTemplate.update("""
                     insert into biz_work_daily(period_label, work_day, row_no, project, target_count,
-                      actual_count, connected_count, completed_content, remark, plan_finish_date, owner_id, owner_name)
-                    values(?,?,?,?,?,?,?,?,?,?,?,?)
+                      actual_count, connected_count, completed_content, remark, plan_finish_date, owner_id, owner_name, finalized_at)
+                    values(?,?,?,?,?,?,?,?,?,?,?,?,now())
                     """, period, day, number(row.get("no")), project, nullableNumber(row.get("target")),
                     nullableNumber(row.get("actual")), nullableNumber(row.get("connected")), content, remark, nullableDate(val(row, "due")),
-                    user.get("id"), user.get("real_name"));
+                    ownerId, ownerName);
             saved++;
         }
-        return ApiResponse.ok(Map.of("saved", saved));
+        return ApiResponse.ok(Map.of("saved", saved, "day", requestedDay, "ownerId", ownerId));
     }
 
     @GetMapping("/next-week-plan")
@@ -558,6 +761,17 @@ public class OperationReportController {
         ApiResponse<Object> dataValidation = validateDataSnapshot(type, val(body, "sourceSnapshot"));
         if (dataValidation != null) return dataValidation;
         if (title.isBlank() || period.isBlank()) return ApiResponse.badRequest("title and period required");
+        Object ownerId = reportOwnerId(type, user);
+        String ownerName = reportOwnerName(type, user);
+        Long requestedOwnerId = nullableLong(body.get("ownerId"));
+        if (("工作周报".equals(type) || "公司工作周报".equals(type))
+                && canManageAllWorkReports(user) && requestedOwnerId != null) {
+            List<Map<String, Object>> owners = jdbcTemplate.queryForList(
+                    "select id, real_name from sys_user where id=? and ifnull(status,'enabled')='enabled'", requestedOwnerId);
+            if (owners.isEmpty()) return ApiResponse.badRequest("selected consultant not found");
+            ownerId = owners.get(0).get("id");
+            ownerName = String.valueOf(owners.get(0).get("real_name"));
+        }
 
         jdbcTemplate.update("""
                 insert into biz_operation_report(title, report_type, period_label, report_scope, content, status,
@@ -572,7 +786,7 @@ public class OperationReportController {
                   generated_by_name = values(generated_by_name),
                   updated_at = now()
                 """, title, type, period, val(body, "scope"), val(body, "content"), val(body, "status", "草稿"),
-                reportOwnerId(type, user), reportOwnerName(type, user), sourceLabel(type), val(body, "sourceSnapshot"),
+                ownerId, ownerName, sourceLabel(type), val(body, "sourceSnapshot"),
                 user.get("id"), user.get("real_name"));
         return ApiResponse.ok(Map.of("saved", true));
     }
@@ -606,7 +820,7 @@ public class OperationReportController {
         Map<String, Object> user = currentUser(request);
         if (user == null) return ApiResponse.unauthorized("login expired");
         if (!isSystemAdmin(user)) return ApiResponse.forbidden("only system admins can delete reports");
-        jdbcTemplate.update("update biz_operation_report set deleted=1 where id=?", id);
+        softDeleteReport(id);
         return ApiResponse.ok(Map.of("deleted", true));
     }
 
@@ -673,7 +887,7 @@ public class OperationReportController {
         String backupBatchId = backupReports(reportIds, "BATCH_DELETE", user, admin);
         int deleted = 0;
         for (Long reportId : reportIds) {
-            int affected = jdbcTemplate.update("update biz_operation_report set deleted=1 where id=? and deleted=0", reportId);
+            int affected = softDeleteReport(reportId);
             if (affected > 0) deleted++;
         }
         auditLog(null, "BATCH_DELETE", "REPORT", toJson(reportIds), backupBatchId, user, admin,
@@ -719,6 +933,16 @@ public class OperationReportController {
         result.put("updatedCount", updated);
         result.put("backupBatchId", backupBatchId);
         return ApiResponse.ok(result);
+    }
+
+    private int softDeleteReport(Long reportId) {
+        return jdbcTemplate.update("""
+                update biz_operation_report
+                set title=concat(left(title, 220), ' [deleted-', id, '-', date_format(now(), '%Y%m%d%H%i%s'), ']'),
+                    deleted=1,
+                    updated_at=now()
+                where id=? and deleted=0
+                """, reportId);
     }
 
     private Map<String, Object> consumeAdminToken(String confirmToken, String operationType, String targetType,
@@ -915,12 +1139,15 @@ public class OperationReportController {
                 addKpiRow(kpiTable.getRow(1), 0, "电话数量", kpi.callTarget, kpi.callActual, kpi.callActual, kpiBg[0]);
                 addKpiRow(kpiTable.getRow(2), 1, "微信数量", kpi.wechatTarget, kpi.wechatActual, kpi.wechatActual, kpiBg[1]);
                 addKpiRow(kpiTable.getRow(3), 2, "意向客户", kpi.intentTarget, kpi.intentActual, kpi.intentActual, kpiBg[0]);
-                addKpiRow(kpiTable.getRow(4), 3, "电话接通", 0, kpi.callConnected, kpi.callActual, kpiBg[1]);
+                addKpiRow(kpiTable.getRow(4), 3, "电话接通", kpi.callActual, kpi.callConnected, kpi.callActual, kpiBg[1]);
 
+                addParagraph(document, "", false, 10, ParagraphAlignment.LEFT);
+                addStyledHeading(document, "二、绩效结果图表", 16);
+                addKpiChart(document, kpi);
                 addParagraph(document, "", false, 10, ParagraphAlignment.LEFT);
 
                 // ── Section 2: Daily Breakdown Table ──
-                addStyledHeading(document, "二、每日工作明细", 16);
+                addStyledHeading(document, "三、每日工作明细", 16);
 
                 if (kpi.dailyRows != null && !kpi.dailyRows.isEmpty()) {
                     int colCount = 5;
@@ -950,26 +1177,11 @@ public class OperationReportController {
                 }
             }
 
-            // ── Section 3: Content text ──
-            addStyledHeading(document, "三、详细报告", 16);
-            String content = String.valueOf(row.get("content") == null ? "" : row.get("content"));
-            for (String block : content.split("\\R\\R+")) {
-                String trimmed = block.trim();
-                if (trimmed.isEmpty()) continue;
-                boolean isHeader = trimmed.startsWith("一、") || trimmed.startsWith("二、") || trimmed.startsWith("三、") || trimmed.startsWith("四、") || trimmed.startsWith("五、");
-                if (isHeader) {
-                    XWPFParagraph hp = document.createParagraph();
-                    hp.setAlignment(ParagraphAlignment.LEFT);
-                    hp.setSpacingBefore(160);
-                    hp.setSpacingAfter(60);
-                    XWPFRun hr = hp.createRun();
-                    hr.setFontFamily("Microsoft YaHei");
-                    hr.setFontSize(12);
-                    hr.setBold(true);
-                    hr.setColor("374151");
-                    hr.setText(trimmed);
-                } else {
-                    addParagraph(document, block, false, 10, ParagraphAlignment.LEFT);
+            if (!"工作周报".equals(reportType) && !"公司工作周报".equals(reportType)) {
+                addStyledHeading(document, "四、详细报告", 16);
+                String content = String.valueOf(row.get("content") == null ? "" : row.get("content"));
+                for (String block : content.split("\\R\\R+")) {
+                    if (!block.isBlank()) addParagraph(document, block, false, 10, ParagraphAlignment.LEFT);
                 }
             }
 
@@ -981,7 +1193,7 @@ public class OperationReportController {
             footerRun.setFontFamily("Microsoft YaHei");
             footerRun.setFontSize(8);
             footerRun.setColor("9CA3AF");
-            footerRun.setText("— 本报告由 ICOA 运营管理平台自动生成 —");
+            footerRun.setText("— 本报告由亿动优创运营管理平台自动生成 —");
 
             document.write(response.getOutputStream());
         }
@@ -1045,16 +1257,14 @@ public class OperationReportController {
                     } else if (project.contains("其他")) {
                         dr.otherContent = String.valueOf(r.getOrDefault("content", r.getOrDefault("remark", "")));
                     }
-                    if (!project.contains("其他")) {
-                        kpi.callTarget += dr.callTarget;
-                        kpi.callActual += dr.callActual;
-                        kpi.callConnected += dr.callConnected;
-                        kpi.wechatTarget += dr.wechatTarget;
-                        kpi.wechatActual += dr.wechatActual;
-                        kpi.intentTarget += dr.intentTarget;
-                        kpi.intentActual += dr.intentActual;
-                    }
                 }
+                kpi.callTarget += dr.callTarget;
+                kpi.callActual += dr.callActual;
+                kpi.callConnected += dr.callConnected;
+                kpi.wechatTarget += dr.wechatTarget;
+                kpi.wechatActual += dr.wechatActual;
+                kpi.intentTarget += dr.intentTarget;
+                kpi.intentActual += dr.intentActual;
                 kpi.dailyRows.add(dr);
             }
             return kpi;
@@ -1097,6 +1307,59 @@ public class OperationReportController {
         run.setBold(true);
         run.setColor("1F2937");
         run.setText(text);
+    }
+
+    private void addKpiChart(XWPFDocument document, KpiData kpi) throws Exception {
+        int width = 1200;
+        int height = 520;
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, width, height);
+        g.setFont(new Font("Microsoft YaHei", Font.PLAIN, 24));
+        String[] labels = {"电话数量", "微信数量", "意向客户"};
+        int[] targets = {kpi.callTarget, kpi.wechatTarget, kpi.intentTarget};
+        int[] actuals = {kpi.callActual, kpi.wechatActual, kpi.intentActual};
+        int max = 1;
+        for (int value : targets) max = Math.max(max, value);
+        for (int value : actuals) max = Math.max(max, value);
+        int left = 120;
+        int bottom = 410;
+        int chartHeight = 320;
+        int groupWidth = 300;
+        g.setColor(new Color(0xD1D5DB));
+        g.setStroke(new BasicStroke(2));
+        g.drawLine(left, bottom, 1080, bottom);
+        for (int i = 0; i < labels.length; i++) {
+            int x = left + 90 + i * groupWidth;
+            int targetHeight = (int) Math.round(targets[i] * chartHeight / (double) max);
+            int actualHeight = (int) Math.round(actuals[i] * chartHeight / (double) max);
+            g.setColor(new Color(0x93C5FD));
+            g.fillRoundRect(x, bottom - targetHeight, 72, targetHeight, 12, 12);
+            g.setColor(new Color(0x2563EB));
+            g.fillRoundRect(x + 88, bottom - actualHeight, 72, actualHeight, 12, 12);
+            g.setColor(new Color(0x1F2937));
+            g.drawString(String.valueOf(targets[i]), x + 18, bottom - targetHeight - 10);
+            g.drawString(String.valueOf(actuals[i]), x + 106, bottom - actualHeight - 10);
+            g.drawString(labels[i], x + 22, bottom + 42);
+        }
+        g.setColor(new Color(0x93C5FD));
+        g.fillRect(830, 28, 32, 20);
+        g.setColor(new Color(0x374151));
+        g.drawString("目标", 875, 48);
+        g.setColor(new Color(0x2563EB));
+        g.fillRect(970, 28, 32, 20);
+        g.setColor(new Color(0x374151));
+        g.drawString("实际", 1015, 48);
+        g.dispose();
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", output);
+        XWPFParagraph paragraph = document.createParagraph();
+        paragraph.setAlignment(ParagraphAlignment.CENTER);
+        XWPFRun run = paragraph.createRun();
+        run.addPicture(new ByteArrayInputStream(output.toByteArray()), XWPFDocument.PICTURE_TYPE_PNG,
+                "work-report-kpi.png", 600 * 9525, 260 * 9525);
     }
 
     private void styleTable(XWPFTable table, String borderColor, String textColor, int fontSize) {
@@ -1177,19 +1440,172 @@ public class OperationReportController {
     }
     private boolean canExport(Map<String, Object> user, Map<String, Object> row) {
         String type = String.valueOf(row.get("report_type"));
-        if (isSystemAdmin(user) || isOperator(user)) return true;
-        return "宸ヤ綔鍛ㄦ姤".equals(type) && String.valueOf(user.get("id")).equals(String.valueOf(row.get("owner_id")));
+        if (canManageAllWorkReports(user)) return true;
+        return "工作周报".equals(type) && String.valueOf(user.get("id")).equals(String.valueOf(row.get("owner_id")));
+    }
+
+    private boolean canViewSalesDaily(Map<String, Object> user) {
+        return isSystemAdmin(user) || isOperator(user);
+    }
+
+    private Map<String, Object> buildSalesDailyData(String period, String day, String date) {
+        List<Map<String, Object>> owners = jdbcTemplate.queryForList("""
+                select distinct u.id, u.real_name, u.username
+                from sys_user u
+                left join sys_user_role ur on ur.user_id=u.id
+                where ifnull(u.status,'enabled')='enabled'
+                  and (u.role_code='sales_consultant' or ur.role_code='sales_consultant')
+                order by u.real_name, u.id
+                """);
+        List<Map<String, Object>> dailyRows = jdbcTemplate.queryForList("""
+                select id, work_day as day, row_no as no, project,
+                       target_count as target, actual_count as actual, connected_count as connected,
+                       completed_content as content, remark, owner_id, owner_name,
+                       finalized_at is not null as saved,
+                       date_format(finalized_at, '%Y-%m-%d %H:%i') as saved_at,
+                       date_format(updated_at, '%Y-%m-%d %H:%i') as updated
+                from biz_work_daily
+                where deleted=0 and period_label=? and work_day=?
+                order by owner_name, row_no, id
+                """, period, day);
+        Map<Long, List<Map<String, Object>>> rowsByOwner = new LinkedHashMap<>();
+        for (Map<String, Object> row : dailyRows) {
+            Long ownerId = nullableLong(row.get("owner_id"));
+            if (ownerId != null) rowsByOwner.computeIfAbsent(ownerId, ignored -> new ArrayList<>()).add(row);
+        }
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        long callTarget = 0, callActual = 0, callConnected = 0;
+        long intentTarget = 0, intentActual = 0, wechatTarget = 0, wechatActual = 0;
+        int submitted = 0;
+        for (Map<String, Object> owner : owners) {
+            Long ownerId = nullableLong(owner.get("id"));
+            Map<String, Object> item = summarizeSalesDailyOwner(owner, ownerId == null ? List.of() : rowsByOwner.getOrDefault(ownerId, List.of()));
+            rows.add(item);
+            if (Boolean.TRUE.equals(item.get("submitted"))) submitted++;
+            callTarget += number(item.get("callTarget"));
+            callActual += number(item.get("callActual"));
+            callConnected += number(item.get("callConnected"));
+            intentTarget += number(item.get("intentTarget"));
+            intentActual += number(item.get("intentActual"));
+            wechatTarget += number(item.get("wechatTarget"));
+            wechatActual += number(item.get("wechatActual"));
+        }
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("total", owners.size());
+        summary.put("submitted", submitted);
+        summary.put("missing", Math.max(owners.size() - submitted, 0));
+        summary.put("submitRate", owners.isEmpty() ? "0%" : String.format("%.1f%%", submitted * 100.0 / owners.size()));
+        summary.put("callTarget", callTarget);
+        summary.put("callActual", callActual);
+        summary.put("callConnected", callConnected);
+        summary.put("callRate", callActual == 0 ? "0%" : String.format("%.1f%%", callConnected * 100.0 / callActual));
+        summary.put("intentTarget", intentTarget);
+        summary.put("intentActual", intentActual);
+        summary.put("wechatTarget", wechatTarget);
+        summary.put("wechatActual", wechatActual);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("period", period);
+        data.put("day", day);
+        data.put("date", date == null || date.isBlank() ? day : date);
+        data.put("summary", summary);
+        data.put("rows", rows);
+        data.put("analysis", salesDailyAnalysis(Map.of("summary", summary, "rows", rows)));
+        return data;
+    }
+
+    private Map<String, Object> summarizeSalesDailyOwner(Map<String, Object> owner, List<Map<String, Object>> items) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("ownerId", nullableLong(owner.get("id")));
+        row.put("ownerName", String.valueOf(owner.get("real_name") == null ? owner.get("username") : owner.get("real_name")));
+        row.put("username", String.valueOf(owner.get("username") == null ? "" : owner.get("username")));
+        row.put("submitted", !items.isEmpty());
+        row.put("status", items.isEmpty() ? "未提交" : "已提交");
+        row.put("rows", items);
+        long callTarget = 0, callActual = 0, callConnected = 0;
+        long intentTarget = 0, intentActual = 0, wechatTarget = 0, wechatActual = 0;
+        StringBuilder other = new StringBuilder();
+        String updated = "";
+        String savedAt = "";
+        for (Map<String, Object> item : items) {
+            String project = String.valueOf(item.getOrDefault("project", ""));
+            long target = number(item.get("target"));
+            long actual = number(item.get("actual"));
+            long connected = number(item.get("connected"));
+            if (project.contains("电话")) {
+                callTarget += target;
+                callActual += actual;
+                callConnected += connected;
+            } else if (project.contains("意向")) {
+                intentTarget += target;
+                intentActual += actual;
+            } else if (project.contains("微信")) {
+                wechatTarget += target;
+                wechatActual += actual;
+            } else {
+                String text = String.valueOf(item.get("content") == null ? item.getOrDefault("remark", "") : item.get("content")).trim();
+                if (!text.isBlank()) {
+                    if (other.length() > 0) other.append("；");
+                    other.append(text);
+                }
+            }
+            if (item.get("updated") != null) updated = String.valueOf(item.get("updated"));
+            if (item.get("saved_at") != null) savedAt = String.valueOf(item.get("saved_at"));
+        }
+        row.put("callTarget", callTarget);
+        row.put("callActual", callActual);
+        row.put("callConnected", callConnected);
+        row.put("callRate", callActual == 0 ? "0%" : String.format("%.1f%%", callConnected * 100.0 / callActual));
+        row.put("intentTarget", intentTarget);
+        row.put("intentActual", intentActual);
+        row.put("wechatTarget", wechatTarget);
+        row.put("wechatActual", wechatActual);
+        row.put("otherText", other.toString());
+        row.put("updated", updated);
+        row.put("savedAt", savedAt);
+        if (!items.isEmpty() && (callTarget > 0 && callActual < callTarget || intentTarget > 0 && intentActual < intentTarget || wechatTarget > 0 && wechatActual < wechatTarget)) {
+            row.put("status", "待关注");
+        }
+        return row;
+    }
+
+    @SuppressWarnings("unchecked")
+    private String salesDailyAnalysis(Map<String, Object> data) {
+        Map<String, Object> summary = map(data.get("summary"));
+        List<Map<String, Object>> rows = data.get("rows") instanceof List<?> values ? (List<Map<String, Object>>) values : List.of();
+        List<String> missing = rows.stream().filter(row -> !Boolean.TRUE.equals(row.get("submitted"))).map(row -> String.valueOf(row.get("ownerName"))).toList();
+        List<String> watch = rows.stream().filter(row -> "待关注".equals(String.valueOf(row.get("status")))).map(row -> String.valueOf(row.get("ownerName"))).toList();
+        List<String> good = rows.stream()
+                .filter(row -> Boolean.TRUE.equals(row.get("submitted"))
+                        && number(row.get("callTarget")) > 0
+                        && number(row.get("callActual")) >= number(row.get("callTarget"))
+                        && number(row.get("intentActual")) >= number(row.get("intentTarget"))
+                        && number(row.get("wechatActual")) >= number(row.get("wechatTarget")))
+                .map(row -> String.valueOf(row.get("ownerName")))
+                .toList();
+        StringBuilder text = new StringBuilder();
+        text.append("今日销售顾问日报应提交 ").append(summary.getOrDefault("total", 0))
+                .append(" 人，已提交 ").append(summary.getOrDefault("submitted", 0))
+                .append(" 人，提交率 ").append(summary.getOrDefault("submitRate", "0%"))
+                .append("。电话实际完成 ").append(summary.getOrDefault("callActual", 0))
+                .append(" 次，整体接通率 ").append(summary.getOrDefault("callRate", "0%"))
+                .append("；意向客户 ").append(summary.getOrDefault("intentActual", 0))
+                .append(" 个，微信新增 ").append(summary.getOrDefault("wechatActual", 0)).append(" 个。\n");
+        text.append(good.isEmpty() ? "暂无全部核心指标均达标的销售顾问。" : "完成情况较好的销售顾问：" + String.join("、", good) + "。");
+        if (!watch.isEmpty()) text.append(" 需关注完成率偏低人员：").append(String.join("、", watch)).append("。");
+        if (!missing.isEmpty()) text.append(" 未提交日报人员：").append(String.join("、", missing)).append("，建议运营主管及时提醒补录。");
+        text.append("\n建议明日重点跟进未提交日报、电话完成不足和意向客户转化不足的人员，并将优秀沟通话术沉淀到销售知识库。");
+        return text.toString();
     }
 
     private boolean isSystemAdmin(Map<String, Object> user) {
-        String role = String.valueOf(user.get("role_code"));
-        return "system_admin".equals(role)
+        return hasAnyRole(user, "system_admin", "super_admin")
                 || "admin".equals(String.valueOf(user.get("username")));
     }
 
     private boolean isOperator(Map<String, Object> user) {
-        String role = String.valueOf(user.get("role_code"));
-        return "operation_manager".equals(role);
+        return hasAnyRole(user, "operation_manager");
     }
 
     private boolean isSalesConsultant(Map<String, Object> user) {
@@ -1199,7 +1615,33 @@ public class OperationReportController {
     }
 
     private Object reportOwnerId(String type, Map<String, Object> user) {
-        return "宸ヤ綔鍛ㄦ姤".equals(type) ? user.get("id") : 0;
+        return ("工作周报".equals(type) || "公司工作周报".equals(type)) ? user.get("id") : 0;
+    }
+
+    private boolean canManageAllWorkReports(Map<String, Object> user) {
+        return isSystemAdmin(user) || isOperator(user);
+    }
+
+    private boolean hasAnyRole(Map<String, Object> user, String... expected) {
+        Set<String> roles = new java.util.HashSet<>();
+        roles.add(String.valueOf(user.get("role_code")));
+        Object roleCodes = user.get("role_codes");
+        if (roleCodes instanceof List<?> values) {
+            for (Object value : values) roles.add(String.valueOf(value));
+        }
+        for (String role : expected) {
+            if (roles.contains(role)) return true;
+        }
+        return false;
+    }
+
+    private Long nullableLong(Object value) {
+        if (value == null || String.valueOf(value).isBlank()) return null;
+        try {
+            return Long.valueOf(String.valueOf(value));
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private String reportOwnerName(String type, Map<String, Object> user) {
@@ -1315,7 +1757,9 @@ public class OperationReportController {
 
     private Map<String, Object> resolveIpLocation(String ip) {
         Map<String, Object> fallback = new LinkedHashMap<>();
-        fallback.put("city", "登录IP定位");
+        fallback.put("city", DEFAULT_WEATHER_CITY);
+        fallback.put("lat", DEFAULT_WEATHER_LAT);
+        fallback.put("lon", DEFAULT_WEATHER_LON);
         if (ip == null || ip.isBlank() || ip.startsWith("127.") || ip.startsWith("192.168.") || ip.startsWith("10.") || "0:0:0:0:0:0:0:1".equals(ip)) {
             return fallback;
         }
@@ -1323,12 +1767,20 @@ public class OperationReportController {
             String url = "http://ip-api.com/json/" + URLEncoder.encode(ip, StandardCharsets.UTF_8) + "?fields=status,city,lat,lon&lang=zh-CN";
             Map<String, Object> data = parseRemoteJson(url);
             if (!"success".equals(String.valueOf(data.get("status")))) return fallback;
-            fallback.put("city", String.valueOf(data.getOrDefault("city", "登录IP定位")));
+            fallback.put("city", String.valueOf(data.getOrDefault("city", DEFAULT_WEATHER_CITY)));
             fallback.put("lat", data.get("lat"));
             fallback.put("lon", data.get("lon"));
         } catch (Exception ignored) {
         }
         return fallback;
+    }
+
+    private boolean hasWeatherTemperature(Map<String, Object> days) {
+        return days.values().stream()
+                .filter(Map.class::isInstance)
+                .map(Map.class::cast)
+                .map(item -> item.get("temperature"))
+                .anyMatch(value -> value != null && !String.valueOf(value).isBlank());
     }
 
     @SuppressWarnings("unchecked")
@@ -1420,13 +1872,28 @@ public class OperationReportController {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> parseRemoteJson(String urlValue) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(urlValue).openConnection();
-        connection.setConnectTimeout(1200);
-        connection.setReadTimeout(1200);
-        connection.setRequestProperty("User-Agent", "icoa-operation-report/1.0");
-        try (var input = connection.getInputStream()) {
-            return objectMapper.readValue(input, Map.class);
+        Exception lastError = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(urlValue).openConnection();
+                connection.setConnectTimeout(5000);
+                connection.setReadTimeout(5000);
+                connection.setRequestProperty("User-Agent", "icoa-operation-report/1.0");
+                int status = connection.getResponseCode();
+                if (status < 200 || status >= 300) {
+                    throw new IllegalStateException("remote weather service returned HTTP " + status);
+                }
+                try (var input = connection.getInputStream()) {
+                    return objectMapper.readValue(input, Map.class);
+                }
+            } catch (Exception error) {
+                lastError = error;
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
         }
+        throw lastError == null ? new IllegalStateException("remote weather service unavailable") : lastError;
     }
 
     private record CachedWeather(Map<String, Object> data, long createdAt) {

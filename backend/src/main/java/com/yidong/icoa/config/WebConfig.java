@@ -14,6 +14,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.util.Arrays;
 import java.util.Map;
 
 @Configuration
@@ -21,8 +22,11 @@ public class WebConfig implements WebMvcConfigurer {
     private final AuthService authService;
     private final ObjectMapper objectMapper;
 
-    @Value("${icoa.cors.allowed-origins:http://localhost:5173,https://www.9001iso.cn}")
+    @Value("${icoa.cors.allowed-origins:http://localhost:5173,https://www.9001iso.cn,https://icoa.9001rz.cn}")
     private String allowedOrigins;
+
+    @Value("${icoa.require-https:true}")
+    private boolean requireHttps;
 
     public WebConfig(AuthService authService, ObjectMapper objectMapper) {
         this.authService = authService;
@@ -32,10 +36,17 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/api/**")
-                .allowedOriginPatterns(allowedOrigins.split(","))
+                .allowedOriginPatterns(parseAllowedOrigins())
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .allowCredentials(true);
+    }
+
+    private String[] parseAllowedOrigins() {
+        return Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toArray(String[]::new);
     }
 
     @Override
@@ -52,13 +63,21 @@ public class WebConfig implements WebMvcConfigurer {
                 writeJson(response, ApiResponse.forbidden("HTTPS is required"));
                 return false;
             }
-            if ("OPTIONS".equalsIgnoreCase(request.getMethod()) || uri.startsWith("/api/auth/login")) return true;
+            if ("OPTIONS".equalsIgnoreCase(request.getMethod())
+                    || uri.startsWith("/api/auth/login")
+                    || uri.startsWith("/api/auth/logout")
+                    || uri.startsWith("/api/public/weather")) return true;
 
             String token = request.getHeader("Authorization");
             if (token != null && token.startsWith("Bearer ")) token = token.substring(7);
 
             Map<String, Object> user = token == null ? null : authService.userByToken(token);
-            if (user == null || !authService.hasPermission(user, request.getMethod(), uri)) {
+            if (user == null) {
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                writeJson(response, ApiResponse.unauthorized("该账号已在其他设备登录，当前登录已失效"));
+                return false;
+            }
+            if (!authService.hasPermission(user, request.getMethod(), uri)) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 writeJson(response, ApiResponse.forbidden("无权限访问"));
                 return false;
@@ -69,7 +88,7 @@ public class WebConfig implements WebMvcConfigurer {
 
         private boolean isInsecureProxyRequest(HttpServletRequest request) {
             String forwardedProto = request.getHeader("X-Forwarded-Proto");
-            return forwardedProto != null && !"https".equalsIgnoreCase(forwardedProto);
+            return requireHttps && forwardedProto != null && !"https".equalsIgnoreCase(forwardedProto);
         }
 
         private void writeJson(HttpServletResponse response, ApiResponse<?> body) throws Exception {

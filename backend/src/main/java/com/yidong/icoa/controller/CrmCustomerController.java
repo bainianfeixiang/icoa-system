@@ -62,6 +62,7 @@ public class CrmCustomerController {
                   contact_name varchar(100) default null,
                   contact_phone varchar(100) default null,
                   wechat varchar(100) default null,
+                  address varchar(500) default null,
                   region varchar(100) default null,
                   industry varchar(100) default null,
                   source varchar(100) default null,
@@ -211,6 +212,7 @@ public class CrmCustomerController {
         addColumn("crm_customer", "protected_until", "date default null");
         addColumn("crm_customer", "protected_reason", "varchar(500) default null");
         addColumn("crm_customer", "customer_code", "varchar(64) default null");
+        addColumn("crm_customer", "address", "varchar(500) default null");
         addColumn("crm_customer", "release_at", "date default null");
         addColumn("crm_customer", "pinned", "tinyint not null default 0");
         addColumn("crm_customer", "marker_color", "varchar(32) default null");
@@ -230,7 +232,7 @@ public class CrmCustomerController {
                 set private_started_at=ifnull(private_started_at, created_at),
                     last_private_owner_id=ifnull(last_private_owner_id, owner_id),
                     last_private_owner_name=ifnull(last_private_owner_name, owner_name),
-                    release_at=date_add(date(created_at), interval 60 day)
+                    release_at=date_add(date(ifnull(private_started_at, created_at)), interval 2 month)
                 where deleted=0 and pool_type='private'
                 """);
         jdbcTemplate.update("""
@@ -288,6 +290,11 @@ public class CrmCustomerController {
                                                        @RequestParam(defaultValue = "") String publicSourceEnd,
                                                        @RequestParam(defaultValue = "") String createdStart,
                                                        @RequestParam(defaultValue = "") String createdEnd,
+                                                       @RequestParam(defaultValue = "") String markerColor,
+                                                       @RequestParam(defaultValue = "") String communicationStatus,
+                                                       @RequestParam(defaultValue = "") String releaseStart,
+                                                       @RequestParam(defaultValue = "") String releaseEnd,
+                                                       @RequestParam(defaultValue = "") String releaseDue,
                                                        @RequestParam(defaultValue = "") String phoneState,
                                                        @RequestParam(defaultValue = "") String sourceFilter,
                                                        @RequestParam(defaultValue = "updatedAt") String sortBy,
@@ -305,7 +312,7 @@ public class CrmCustomerController {
 
         StringBuilder sql = new StringBuilder("""
                 select id, customer_code customerCode, customer_name customerName, credit_code creditCode,
-                       contact_name contactName, contact_phone contactPhone, wechat, region, industry, source,
+                       contact_name contactName, contact_phone contactPhone, wechat, address, region, industry, source,
                        service_interest serviceInterest, customer_level customerLevel,
                        communication_status communicationStatus, status,
                        deal_status dealStatus, pool_type poolType, owner_id ownerId, owner_name ownerName,
@@ -343,7 +350,7 @@ public class CrmCustomerController {
                 where deleted=0 and pool_type=?
                   and (ifnull(customer_code,'') like ?
                     or ifnull(customer_name,'') like ? or ifnull(contact_name,'') like ?
-                    or ifnull(contact_phone,'') like ? or ifnull(service_interest,'') like ?
+                    or ifnull(contact_phone,'') like ? or ifnull(address,'') like ? or ifnull(service_interest,'') like ?
                     or ifnull(owner_name,'') like ?
                     or ifnull(public_source_owner_name,'') like ?
                     or ifnull(created_by_name,'') like ?)
@@ -352,7 +359,7 @@ public class CrmCustomerController {
         List<Object> argList = new ArrayList<>();
         argList.add(pool);
         argList.add(like); argList.add(like); argList.add(like); argList.add(like);
-        argList.add(like); argList.add(like); argList.add(like); argList.add(like);
+        argList.add(like); argList.add(like); argList.add(like); argList.add(like); argList.add(like);
 
         // 公海池额外过滤
         if (publicPool) {
@@ -435,6 +442,37 @@ public class CrmCustomerController {
                 sql.append(" and ifnull(opportunity_stage,'')=?");
                 argList.add(opportunityStage);
             }
+            if (!createdStart.isBlank()) {
+                sql.append(" and date(created_at) >= ?");
+                argList.add(createdStart);
+            }
+            if (!createdEnd.isBlank()) {
+                sql.append(" and date(created_at) <= ?");
+                argList.add(createdEnd);
+            }
+            if (!markerColor.isBlank()) {
+                sql.append(" and ifnull(marker_color,'middle')=?");
+                argList.add(markerColor);
+            }
+            if (!communicationStatus.isBlank()) {
+                sql.append(" and ifnull(communication_status,'')=?");
+                argList.add(communicationStatus);
+            }
+            if (!releaseStart.isBlank()) {
+                sql.append(" and date(release_at) >= ?");
+                argList.add(releaseStart);
+            }
+            if (!releaseEnd.isBlank()) {
+                sql.append(" and date(release_at) <= ?");
+                argList.add(releaseEnd);
+            }
+            if ("3days".equals(releaseDue)) {
+                sql.append(" and release_at >= curdate() and release_at <= date_add(curdate(), interval 3 day)");
+            } else if ("7days".equals(releaseDue)) {
+                sql.append(" and release_at >= curdate() and release_at <= date_add(curdate(), interval 7 day)");
+            } else if ("overdue".equals(releaseDue)) {
+                sql.append(" and release_at < curdate()");
+            }
         }
 
         String countSql = "select count(*) from (" + sql + ") t";
@@ -485,7 +523,7 @@ public class CrmCustomerController {
         requireVisible(id, request);
         return ApiResponse.ok(jdbcTemplate.queryForMap("""
                 select id,customer_code customerCode,customer_name customerName,credit_code creditCode,
-                       contact_name contactName,contact_phone contactPhone,wechat,region,industry,source,
+                       contact_name contactName,contact_phone contactPhone,wechat,address,region,industry,source,
                        service_interest serviceInterest,customer_level customerLevel,
                        communication_status communicationStatus,status,deal_status dealStatus,pool_type poolType,
                        owner_id ownerId,owner_name ownerName,created_by createdBy,created_by_name createdByName,
@@ -613,15 +651,15 @@ public class CrmCustomerController {
         String duplicateMessage = duplicateCustomerMessage(body, null);
         if (!duplicateMessage.isBlank()) return ApiResponse.badRequest(duplicateMessage);
         jdbcTemplate.update("""
-                insert into crm_customer(customer_code, customer_name, credit_code, contact_name, contact_phone, wechat, region,
+                insert into crm_customer(customer_code, customer_name, credit_code, contact_name, contact_phone, wechat, address, region,
                   industry, source, service_interest, tags, customer_level, communication_status, status, deal_status, pool_type,
                   owner_id, owner_name, private_started_at, last_private_owner_id, last_private_owner_name,
                   public_source_owner_id, public_source_owner_name, public_source_at, release_reason,
                   protected_until, protected_reason, next_follow_date, release_at, pinned, marker_color,
                   remark, created_by, created_by_name, business_line)
-                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """, customerCode, required(body, "customerName"), val(body, "creditCode", ""), required(body, "contactName"),
-                required(body, "contactPhone"), val(body, "wechat", ""), required(body, "region"),
+                required(body, "contactPhone"), val(body, "wechat", ""), val(body, "address", ""), required(body, "region"),
                 val(body, "industry", ""), source, required(body, "serviceInterest"),
                 "", val(body, "customerLevel", "中意向"), communicationStatus(body), val(body, "status", "新客户"),
                 val(body, "dealStatus", "未成交"), pool, ownerId, ownerName,
@@ -629,7 +667,7 @@ public class CrmCustomerController {
                 longOrNull(body.get("publicSourceOwnerId")), val(body, "publicSourceOwnerName", ""),
                 dateTime(body.get("publicSourceAt")), val(body, "releaseReason", ""),
                 date(body.get("protectedUntil")), val(body, "protectedReason", ""),
-                date(body.get("nextFollowDate")), privatePool ? LocalDate.now().plusDays(7).toString() : null,
+                date(body.get("nextFollowDate")), privatePool ? LocalDate.now().plusMonths(2).toString() : null,
                 bool(body.get("pinned")), markerColor(body), val(body, "remark", ""), userId, realName, businessLine);
         Long id = jdbcTemplate.queryForObject("select last_insert_id()", Long.class);
         insertInitialCommunicationRecords(id, body.get("communicationRecords"), user);
@@ -651,13 +689,13 @@ public class CrmCustomerController {
         String duplicateMessage = duplicateCustomerMessage(body, id);
         if (!duplicateMessage.isBlank()) return ApiResponse.badRequest(duplicateMessage);
         int updated = jdbcTemplate.update("""
-                update crm_customer set customer_name=?, credit_code=?, contact_name=?, contact_phone=?, wechat=?,
+                update crm_customer set customer_name=?, credit_code=?, contact_name=?, contact_phone=?, wechat=?, address=?,
                   region=?, industry=?, source=?, service_interest=?, tags=?, customer_level=?, communication_status=?, status=?,
                   deal_status=?, protected_until=?, protected_reason=?, next_follow_date=?, pinned=?,
                   marker_color=?, remark=?
                 where id=? and deleted=0 and (pool_type='public' or owner_id=? or ?)
                 """, required(body, "customerName"), val(body, "creditCode", ""), val(body, "contactName", ""),
-                val(body, "contactPhone", ""), val(body, "wechat", ""), val(body, "region", ""),
+                val(body, "contactPhone", ""), val(body, "wechat", ""), val(body, "address", ""), val(body, "region", ""),
                 val(body, "industry", ""), source, val(body, "serviceInterest", ""),
                 "", val(body, "customerLevel", "中意向"), communicationStatus(body), val(body, "status", "新客户"),
                 val(body, "dealStatus", "未成交"), date(body.get("protectedUntil")), val(body, "protectedReason", ""),
@@ -691,7 +729,7 @@ public class CrmCustomerController {
                 update crm_customer
                 set pool_type='private', owner_id=?, owner_name=?, status='已领取',
                     customer_code=ifnull(customer_code, ?), private_started_at=now(),
-                    release_at=date_add(curdate(), interval 7 day),
+                    release_at=date_add(curdate(), interval 2 month),
                     last_private_owner_id=?, last_private_owner_name=?,
                     claim_reason=?, protected_until=null, next_follow_date=curdate()
                 where id=? and deleted=0 and pool_type='public'
@@ -758,7 +796,7 @@ public class CrmCustomerController {
                   and ifnull(c.deal_status,'未成交') <> '已成交'
                   and ifnull(c.status,'') <> '已成交'
                   and ifnull(c.protected_until, '1900-01-01') < curdate()
-                  and ifnull(c.release_at, date_add(date(c.created_at), interval 7 day)) < curdate()
+                  and ifnull(c.release_at, date_add(date(ifnull(c.private_started_at, c.created_at)), interval 2 month)) < curdate()
                   and not exists (
                     select 1 from biz_opportunity o
                     where o.deleted=0 and o.crm_customer_id=c.id
@@ -769,7 +807,7 @@ public class CrmCustomerController {
         int count = 0;
         for (Map<String, Object> row : rows) {
             Long id = ((Number) row.get("id")).longValue();
-            String reason = "私域超过7天未跟进自动转公海";
+            String reason = "私域转公海时间到期自动转公海";
             int updated = releaseCustomer(id, reason, user, true);
             if (updated > 0) {
                 // 自动释放也设置3天保护期
@@ -813,7 +851,7 @@ public class CrmCustomerController {
                     update crm_customer
                     set pool_type='private', owner_id=?, owner_name=?, status='已分配',
                         customer_code=ifnull(customer_code, ?), private_started_at=now(),
-                        release_at=date_add(curdate(), interval 7 day),
+                        release_at=date_add(curdate(), interval 2 month),
                         last_private_owner_id=?, last_private_owner_name=?,
                         claim_reason='管理员分配', protected_until=null, next_follow_date=curdate()
                     where id=? and deleted=0 and pool_type='public'
@@ -824,7 +862,8 @@ public class CrmCustomerController {
                     update crm_customer
                     set owner_id=?, owner_name=?, last_private_owner_id=?,
                         last_private_owner_name=?, claim_reason='管理员转分配',
-                        release_at=date_add(curdate(), interval 7 day),
+                        private_started_at=now(),
+                        release_at=date_add(curdate(), interval 2 month),
                         next_follow_date=curdate()
                     where id=? and deleted=0 and (owner_id=? or ?)
                     """, targetUserId, targetUserName,

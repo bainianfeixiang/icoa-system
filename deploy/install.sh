@@ -45,7 +45,7 @@ ICOA_DB_PASSWORD=${DB_PASSWORD}
 ICOA_TOKEN_SECRET=${TOKEN_SECRET}
 ICOA_UPLOAD_DIR=/var/lib/icoa/uploads
 ICOA_EXCEL_STAGING_DIR=/var/lib/icoa/excel-staging
-ICOA_CORS_ORIGINS=${ICOA_CORS_ORIGINS:-http://localhost}
+ICOA_CORS_ORIGINS=${ICOA_CORS_ORIGINS:-http://localhost,https://icoa.9001rz.cn}
 SPRING_DATASOURCE_URL=jdbc:mysql://127.0.0.1:3306/${DB_NAME}?useUnicode=true&characterEncoding=utf8&useSSL=true&serverTimezone=Asia/Shanghai
 SPRING_SQL_INIT_MODE=never
 EOF

@@ -22,11 +22,12 @@ public class JwtUtil {
         this.key = Keys.hmacShaKeyFor(digest);
     }
 
-    public String createToken(Long userId, String username) {
+    public String createToken(Long userId, String username, String sessionId) {
         long now = System.currentTimeMillis();
         return Jwts.builder()
                 .subject(username)
                 .claim("uid", userId)
+                .claim("sid", sessionId)
                 .issuedAt(new Date(now))
                 .expiration(new Date(now + 24 * 60 * 60 * 1000))
                 .signWith(key)
@@ -44,6 +45,24 @@ public class JwtUtil {
     public String getUsername(String token) {
         try {
             return parseToken(token).getSubject();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public Long getUserId(String token) {
+        try {
+            Object value = parseToken(token).get("uid");
+            return value == null ? null : Long.valueOf(String.valueOf(value));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public String getSessionId(String token) {
+        try {
+            Object value = parseToken(token).get("sid");
+            return value == null ? null : String.valueOf(value);
         } catch (Exception e) {
             return null;
         }

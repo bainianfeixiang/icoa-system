@@ -61,4 +61,13 @@ public class AuthController {
             PasswordUtil.encode(newPassword), userId);
         return ApiResponse.ok(Map.of("message", "密码修改成功"));
     }
+
+    @PostMapping("/logout")
+    public ApiResponse<Map<String, Object>> logout(HttpServletRequest request) {
+        String token = request.getHeader("Authorization");
+        if (token != null && token.startsWith("Bearer ")) {
+            authService.logout(token.substring(7));
+        }
+        return ApiResponse.ok(Map.of("message", "退出成功"));
+    }
 }
