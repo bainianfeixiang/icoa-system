@@ -1776,9 +1776,23 @@ h2 { font-size: 18px; margin: 20px 0 12px; }
 .sales-daily-export-actions article { display: grid; gap: 10px; align-content: start; min-height: 130px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
 .sales-daily-export-actions strong { color: #0f172a; font-size: 16px; }
 .sales-daily-export-actions span { color: #64748b; line-height: 1.6; font-size: 13px; }
+.daily-reminder-dialog { display: grid; gap: 14px; }
+.daily-reminder-dialog p { margin: 0; color: #334155; line-height: 1.7; }
+.notification-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.notification-title-row h3 { margin: 0; color: #0f172a; font-size: 18px; }
+.notification-body { display: grid; gap: 12px; }
+.notification-body p { margin: 0; color: #334155; line-height: 1.8; font-size: 15px; }
+.notification-rich-content { max-height: 46vh; overflow: auto; color: #334155; line-height: 1.8; font-size: 15px; word-break: break-word; }
+.notification-rich-content p { margin: 0 0 8px; }
+.notification-rich-content ul, .notification-rich-content ol { margin: 0 0 8px 20px; padding: 0; }
+.notification-attachment { display: inline-flex; align-items: center; justify-content: center; width: fit-content; max-width: 100%; padding: 8px 12px; border: 1px solid #bfdbfe; border-radius: 8px; background: #eff6ff; color: #1d4ed8; text-decoration: none; overflow-wrap: anywhere; }
+.notification-meta { display: grid; gap: 6px; padding: 12px; border: 1px solid #dbeafe; border-radius: 8px; background: #eff6ff; color: #1d4ed8; font-size: 13px; }
+.global-popup-rich-preview { display: block; padding: 12px 14px; border: 1px dashed #bfdbfe; border-radius: 8px; background: #f8fbff; color: #334155; line-height: 1.7; word-break: break-word; }
+.global-popup-admin-dialog .el-select { width: 100%; }
 @media (max-width: 900px) { .report-edit-form { grid-template-columns: 1fr; } }
 @media (max-width: 1100px) { .report-stat-grid, .report-source-grid, .report-chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sales-daily-layout { grid-template-columns: 1fr; } .sales-daily-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .report-module-head, .screen-title { flex-direction: column; } .report-stat-grid, .report-source-grid, .report-chart-grid, .sales-daily-stats, .sales-daily-detail-grid, .sales-daily-card-grid, .sales-daily-export-actions { grid-template-columns: 1fr; } .sales-daily-line { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) { .daily-notification-dialog { width: calc(100vw - 24px) !important; } .notification-title-row { align-items: flex-start; flex-direction: column; } .notification-body { max-height: 62vh; overflow: auto; } .notification-body .notification-meta { padding: 10px; } .notification-attachment { width: 100%; } .global-popup-admin-dialog { width: calc(100vw - 24px) !important; } }
 .knowledge-upload-form .el-upload { width: 100%; }
 .knowledge-upload-form .el-upload-dragger { width: 100%; }
 .knowledge-category-list { display: grid; gap: 16px; }

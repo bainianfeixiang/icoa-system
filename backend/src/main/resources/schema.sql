@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS sys_user (
   username VARCHAR(64) NOT NULL UNIQUE,
   password VARCHAR(128) NOT NULL,
   real_name VARCHAR(64) NOT NULL,
+  department_name VARCHAR(100) DEFAULT NULL,
   phone VARCHAR(32) DEFAULT NULL,
   email VARCHAR(100) DEFAULT NULL,
   role_code VARCHAR(32) NOT NULL DEFAULT 'sales_consultant',
@@ -184,6 +185,61 @@ CREATE TABLE IF NOT EXISTS biz_announcement (
   INDEX idx_announcement_status (status),
   INDEX idx_announcement_pinned (pinned),
   INDEX idx_announcement_publish_date (publish_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS biz_user_notification (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  receiver_id BIGINT NOT NULL,
+  receiver_name VARCHAR(100) DEFAULT NULL,
+  sender_id BIGINT DEFAULT NULL,
+  sender_name VARCHAR(100) DEFAULT NULL,
+  notify_type VARCHAR(64) NOT NULL,
+  send_mode VARCHAR(32) NOT NULL DEFAULT 'manual',
+  title VARCHAR(200) NOT NULL,
+  content TEXT DEFAULT NULL,
+  biz_date DATE DEFAULT NULL,
+  period_label VARCHAR(120) DEFAULT NULL,
+  work_day VARCHAR(20) DEFAULT NULL,
+  target_url VARCHAR(255) DEFAULT NULL,
+  reminder_key VARCHAR(160) DEFAULT NULL,
+  read_at DATETIME DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted TINYINT NOT NULL DEFAULT 0,
+  UNIQUE KEY uk_notification_reminder_key (reminder_key),
+  INDEX idx_notification_receiver (receiver_id, deleted, read_at),
+  INDEX idx_notification_type_date (notify_type, biz_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS biz_global_popup (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  title VARCHAR(200) NOT NULL,
+  content TEXT NOT NULL,
+  level VARCHAR(32) NOT NULL DEFAULT '普通',
+  receive_scope VARCHAR(200) NOT NULL DEFAULT '全员',
+  target_type VARCHAR(32) NOT NULL DEFAULT 'all',
+  target_role_codes VARCHAR(1000) DEFAULT NULL,
+  target_department_names VARCHAR(1000) DEFAULT NULL,
+  target_user_ids VARCHAR(1000) DEFAULT NULL,
+  repeat_mode VARCHAR(32) NOT NULL DEFAULT 'once',
+  content_format VARCHAR(32) NOT NULL DEFAULT 'text',
+  status VARCHAR(32) NOT NULL DEFAULT '草稿',
+  effective_at DATETIME DEFAULT NULL,
+  expire_at DATETIME DEFAULT NULL,
+  require_confirm TINYINT NOT NULL DEFAULT 1,
+  target_url VARCHAR(255) DEFAULT NULL,
+  attachment_name VARCHAR(255) DEFAULT NULL,
+  attachment_url VARCHAR(500) DEFAULT NULL,
+  attachment_type VARCHAR(64) DEFAULT NULL,
+  published_at DATETIME DEFAULT NULL,
+  stopped_at DATETIME DEFAULT NULL,
+  created_by BIGINT DEFAULT NULL,
+  created_by_name VARCHAR(100) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted TINYINT NOT NULL DEFAULT 0,
+  INDEX idx_global_popup_status (status, deleted),
+  INDEX idx_global_popup_effective (effective_at, expire_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS biz_file (
@@ -417,10 +473,14 @@ INSERT IGNORE INTO sys_permission (perm_code, perm_name, perm_type, parent_code,
 ('opportunities:view','商机管理','menu',NULL,'GET:/api/opportunities/**',65),
 ('opportunities:write','商机维护','button','opportunities:view','POST:/api/opportunities/**;PUT:/api/opportunities/**;DELETE:/api/opportunities/**',66),
 ('announcements:view','运营事务通知','menu',NULL,'GET:/api/announcements/**',67),
-('announcements:write','运营事务通知维护','button','announcements:view','POST:/api/announcements/**;PUT:/api/announcements/**;DELETE:/api/announcements/**',68);
+('announcements:write','运营事务通知维护','button','announcements:view','POST:/api/announcements/**;PUT:/api/announcements/**;DELETE:/api/announcements/**',68),
+('notifications:view','站内通知查看','button','dashboard:view','GET:/api/notifications/**;POST:/api/notifications/**',69),
+('notifications:write','站内通知发送','button','operationTracking:view','POST:/api/operation-tracking/sales-daily/remind',70),
+('globalPopup:view','全员弹窗提示','menu','announcements:view','GET:/api/global-popups/**',71),
+('globalPopup:write','全员弹窗维护','button','globalPopup:view','POST:/api/global-popups/**;PUT:/api/global-popups/**;DELETE:/api/global-popups/**',72);
 
 INSERT IGNORE INTO sys_role_permission (role_code, perm_code)
-SELECT 'system_admin', perm_code FROM sys_permission WHERE perm_code IN ('opportunities:view','opportunities:write','announcements:view','announcements:write');
+SELECT 'system_admin', perm_code FROM sys_permission WHERE perm_code IN ('opportunities:view','opportunities:write','announcements:view','announcements:write','notifications:view','notifications:write');
 INSERT IGNORE INTO sys_role_permission (role_code, perm_code) VALUES
 ('super_admin','opportunities:view'),('super_admin','opportunities:write'),
 ('operation_manager','opportunities:view'),('operation_manager','opportunities:write'),
@@ -431,7 +491,17 @@ INSERT IGNORE INTO sys_role_permission (role_code, perm_code) VALUES
 ('operation_manager','announcements:view'),('operation_manager','announcements:write'),
 ('investment_manager','announcements:view'),
 ('sales_consultant','announcements:view'),
-('investment_consultant','announcements:view');
+('investment_consultant','announcements:view'),
+('super_admin','notifications:view'),('super_admin','notifications:write'),
+('operation_manager','notifications:view'),('operation_manager','notifications:write'),
+('business_admin','notifications:view'),('business_admin','notifications:write'),
+('sales_consultant','notifications:view'),
+('investment_manager','notifications:view'),
+('investment_consultant','notifications:view'),
+('system_admin','globalPopup:view'),('system_admin','globalPopup:write'),
+('super_admin','globalPopup:view'),('super_admin','globalPopup:write'),
+('business_admin','globalPopup:view'),('business_admin','globalPopup:write'),
+('operation_manager','globalPopup:view'),('operation_manager','globalPopup:write');
 
 INSERT INTO biz_project (project_no, project_name, project_type, company_name, owner_name, status, current_stage, priority, planned_finish_date, latest_progress)
 SELECT 'P20260001', '公司项目运营与成果资产管理系统', '软著', '亿动优创', '系统管理员', '进行中', '系统开发', '高', DATE_ADD(CURDATE(), INTERVAL 30 DAY), '系统已完成基础环境配置，进入开发阶段'

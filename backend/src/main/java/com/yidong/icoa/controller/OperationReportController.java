@@ -3,6 +3,7 @@ package com.yidong.icoa.controller;
 import com.yidong.icoa.dto.ApiResponse;
 import com.yidong.icoa.service.AuthService;
 import com.yidong.icoa.service.AiChatService;
+import com.yidong.icoa.service.NotificationService;
 import com.yidong.icoa.service.OperationReportService;
 import com.yidong.icoa.service.OperationReportService.PeriodRange;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -65,18 +66,21 @@ public class OperationReportController {
     private final JdbcTemplate jdbcTemplate;
     private final AuthService authService;
     private final AiChatService aiChatService;
+    private final NotificationService notificationService;
     private final OperationReportService reportService;
     private final ObjectMapper objectMapper;
     private final Map<String, CachedWeather> weatherCache = new ConcurrentHashMap<>();
 
     public OperationReportController(JdbcTemplate jdbcTemplate, AuthService authService,
                                      AiChatService aiChatService, ObjectMapper objectMapper,
-                                     OperationReportService reportService) {
+                                     OperationReportService reportService,
+                                     NotificationService notificationService) {
         this.jdbcTemplate = jdbcTemplate;
         this.authService = authService;
         this.aiChatService = aiChatService;
         this.objectMapper = objectMapper;
         this.reportService = reportService;
+        this.notificationService = notificationService;
     }
 
     @PostConstruct
@@ -516,6 +520,64 @@ public class OperationReportController {
                 """, period, day, ownerId);
         audit(null, "delete_sales_daily", "delete sales consultant daily report", user, request);
         return ApiResponse.ok(Map.of("deleted", updated, "ownerId", ownerId));
+    }
+
+    @PostMapping("/sales-daily/remind")
+    public ApiResponse<Map<String, Object>> remindSalesDaily(@RequestBody Map<String, Object> body,
+                                                             HttpServletRequest request) {
+        Map<String, Object> user = currentUser(request);
+        if (user == null) return ApiResponse.unauthorized("login expired");
+        if (!canManageAllWorkReports(user)) return ApiResponse.forbidden("only operation manager or admins can remind sales consultants");
+        String period = val(body, "period");
+        String day = val(body, "day");
+        LocalDate date = parseLocalDate(val(body, "date"));
+        if (period.isBlank() || day.isBlank() || date == null) return ApiResponse.badRequest("period, day and date required");
+        List<Long> ownerIds = extractLongIds(body.get("ownerIds"));
+        Long singleOwnerId = nullableLong(body.get("ownerId"));
+        if (ownerIds.isEmpty() && singleOwnerId != null) ownerIds.add(singleOwnerId);
+        if (ownerIds.isEmpty()) return ApiResponse.badRequest("please select sales consultants");
+        String remark = val(body, "remark", "你今天的销售顾问日报尚未提交，请尽快补充并保存。");
+
+        int sent = 0;
+        int skippedSubmitted = 0;
+        int skippedRecent = 0;
+        for (Long ownerId : ownerIds) {
+            List<Map<String, Object>> owners = jdbcTemplate.queryForList("""
+                    select distinct u.id, u.real_name, u.username
+                    from sys_user u
+                    left join sys_user_role ur on ur.user_id=u.id
+                    where u.id=? and ifnull(u.status,'enabled')='enabled'
+                      and (u.role_code='sales_consultant' or ur.role_code='sales_consultant')
+                    """, ownerId);
+            if (owners.isEmpty()) continue;
+            Integer submitted = jdbcTemplate.queryForObject("""
+                    select count(*) from biz_work_daily
+                    where deleted=0 and period_label=? and work_day=? and owner_id=? and finalized_at is not null
+                    """, Integer.class, period, day, ownerId);
+            if (submitted != null && submitted > 0) {
+                skippedSubmitted++;
+                continue;
+            }
+            Map<String, Object> owner = owners.get(0);
+            int affected = notificationService.createSalesDailyReminder(
+                    ownerId,
+                    String.valueOf(owner.get("real_name") == null ? owner.get("username") : owner.get("real_name")),
+                    nullableLong(user.get("id")),
+                    String.valueOf(user.get("real_name")),
+                    date,
+                    period,
+                    day,
+                    remark,
+                    "manual"
+            );
+            if (affected > 0) sent++;
+            else skippedRecent++;
+        }
+        return ApiResponse.ok(Map.of(
+                "sent", sent,
+                "skippedSubmitted", skippedSubmitted,
+                "skippedRecent", skippedRecent
+        ));
     }
 
     @GetMapping("/sales-daily/export/word")
@@ -1491,10 +1553,22 @@ public class OperationReportController {
             wechatTarget += number(item.get("wechatTarget"));
             wechatActual += number(item.get("wechatActual"));
         }
+        Map<Long, Map<String, Object>> reminderStats = notificationService.salesDailyReminderStats(
+                date == null || date.isBlank() ? LocalDate.now() : LocalDate.parse(date));
+        for (Map<String, Object> row : rows) {
+            Long ownerId = nullableLong(row.get("ownerId"));
+            Map<String, Object> reminder = ownerId == null ? null : reminderStats.get(ownerId);
+            long reminderCount = reminder == null ? 0 : number(reminder.get("reminderCount"));
+            long readCount = reminder == null ? 0 : number(reminder.get("readCount"));
+            row.put("reminderCount", reminderCount);
+            row.put("lastRemindedAt", reminder == null ? "" : String.valueOf(reminder.getOrDefault("lastRemindedAt", "")));
+            row.put("reminderStatus", reminderCount == 0 ? "未提醒" : readCount > 0 ? "已读" : "未读");
+        }
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("total", owners.size());
         summary.put("submitted", submitted);
         summary.put("missing", Math.max(owners.size() - submitted, 0));
+        summary.put("reminded", rows.stream().filter(row -> number(row.get("reminderCount")) > 0).count());
         summary.put("submitRate", owners.isEmpty() ? "0%" : String.format("%.1f%%", submitted * 100.0 / owners.size()));
         summary.put("callTarget", callTarget);
         summary.put("callActual", callActual);
@@ -2511,6 +2585,11 @@ public class OperationReportController {
     private Object nullableDate(String value) {
         if (value == null || value.isBlank()) return null;
         return value;
+    }
+
+    private LocalDate parseLocalDate(String value) {
+        if (value == null || value.isBlank()) return null;
+        return LocalDate.parse(value);
     }
 
     private Map<String, Object> fallbackError(Exception e, String label) {

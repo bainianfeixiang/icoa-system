@@ -22,6 +22,9 @@ icoa:
   cors:
     allowed-origins: ${ICOA_CORS_ORIGINS:http://localhost:5173,https://www.9001iso.cn,https://icoa.9001rz.cn}
   token-secret: ${ICOA_TOKEN_SECRET:}
+  sales-daily-reminder:
+    enabled: ${ICOA_SALES_DAILY_REMINDER_ENABLED:true}
+    cron: ${ICOA_SALES_DAILY_REMINDER_CRON:0 30 17 * * ?}
   ai:
     provider: ${ICOA_AI_PROVIDER:local}
     deepseek:

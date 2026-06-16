@@ -91,12 +91,13 @@ const appTemplate = `
         <el-sub-menu index="operationTrack">
           <template #title><el-icon><Tickets /></el-icon>运营事务</template>
           <el-menu-item v-if="!isSalesConsultant" index="announcements">运营事务通知</el-menu-item>
+          <el-menu-item v-if="canManageGlobalPopups" index="globalPopups">全员弹窗提示</el-menu-item>
           <el-menu-item v-if="can('operationTracking:view') || can('reports:view') || isSystemAdmin" index="operationTracking">运营事务跟踪</el-menu-item>
           <el-menu-item v-if="!isSalesConsultant && can('contracts:view')" index="contracts">合同管理</el-menu-item>
         </el-sub-menu>
-        <el-sub-menu v-if="can('operatorPatent:view')" index="topicTrack">
+        <el-sub-menu v-if="can('operatorPatent:view') && !isRetiredPage('operatorPatents')" index="topicTrack">
           <template #title><el-icon><Document /></el-icon>专题跟踪</template>
-          <el-menu-item index="operatorPatents">运营商专利专题</el-menu-item>
+          <el-menu-item v-if="!isRetiredPage('operatorPatents')" index="operatorPatents">运营商专利专题</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="knowledgeManage">
           <template #title><el-icon><Collection /></el-icon>知识管理</template>
@@ -861,6 +862,45 @@ const appTemplate = `
           </section>
         </section>
 
+        <section v-if="active==='globalPopups'" class="announcement-page">
+          <div class="screen-title">
+            <div><h1>全员弹窗提示</h1><p>面向全员发布登录弹窗，支持确认统计和停用</p></div>
+            <el-button v-if="canManageGlobalPopups" type="primary" @click="openGlobalPopup()">新增弹窗</el-button>
+          </div>
+          <section class="panel announcement-admin-panel">
+            <el-table :data="globalPopups" stripe>
+              <el-table-column prop="title" label="弹窗标题" min-width="240" show-overflow-tooltip />
+              <el-table-column prop="level" label="级别" width="90">
+                <template #default="{row}"><el-tag :type="row.level==='紧急' ? 'danger' : row.level==='重要' ? 'warning' : 'info'">{{ row.level }}</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="receiveScope" label="接收范围" width="105" />
+              <el-table-column prop="repeatMode" label="重复" width="90">
+                <template #default="{row}">{{ row.repeatMode === 'daily' ? '每日' : '一次' }}</template>
+              </el-table-column>
+              <el-table-column label="附件" width="90">
+                <template #default="{row}"><el-tag v-if="row.attachmentUrl" size="small">有</el-tag><span v-else class="muted-text">无</span></template>
+              </el-table-column>
+              <el-table-column prop="effectiveAt" label="生效时间" width="150" />
+              <el-table-column prop="expireAt" label="失效时间" width="150"><template #default="{row}">{{ row.expireAt || '不限' }}</template></el-table-column>
+              <el-table-column prop="status" label="状态" width="95">
+                <template #default="{row}"><el-tag :type="row.status==='已发布' ? 'success' : row.status==='已停用' ? 'info' : 'warning'">{{ row.status }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="确认情况" width="130">
+                <template #default="{row}">{{ row.confirmedCount || 0 }} / {{ row.totalRecipients || 0 }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="285" fixed="right">
+                <template #default="{row}">
+                  <el-button text @click="viewGlobalPopupReceipts(row)">明细</el-button>
+                  <el-button v-if="row.status!=='已发布'" text @click="openGlobalPopup(row)">编辑</el-button>
+                  <el-button v-if="row.status!=='已发布'" text type="primary" @click="publishGlobalPopup(row)">发布</el-button>
+                  <el-button v-if="row.status==='已发布'" text type="warning" @click="stopGlobalPopup(row)">停用</el-button>
+                  <el-button v-if="row.status!=='已发布'" text type="danger" @click="deleteGlobalPopup(row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </section>
+        </section>
+
         <section v-if="false && active==='crmWorkbench'" class="opportunity-page">
           <div class="screen-title"><div><h1>电销行动工作台</h1><p>只展示今日待跟、高意向、待报价和合同谈判事项，全部统计来自数据库</p></div><el-button v-if="can('crm:create')" type="primary" @click="openCrmCustomer('private')">新增私域客户</el-button></div>
           <div class="metric-grid opportunity-metrics">
@@ -1466,6 +1506,7 @@ const appTemplate = `
                     <el-option label="未提交" value="未提交" />
                   </el-select>
                   <el-button v-if="canMaintainSalesDaily" @click="createSalesDailyForMissing">新增日报</el-button>
+                  <el-button v-if="canSendSalesDailyReminder" type="warning" @click="openSalesDailyReminder()">批量提醒未提交</el-button>
                   <el-button type="primary" @click="generateSalesDailyAiSummary">AI汇总生成</el-button>
                   <el-button @click="exportSalesDaily('word')">导出Word</el-button>
                   <el-button @click="exportSalesDaily('pdf')">导出PDF</el-button>
@@ -1509,9 +1550,16 @@ const appTemplate = `
                   <el-table-column label="意向" width="105"><template #default="{row}">{{ row.intentActual || 0 }} / {{ row.intentTarget || 0 }}</template></el-table-column>
                   <el-table-column label="微信" width="105"><template #default="{row}">{{ row.wechatActual || 0 }} / {{ row.wechatTarget || 0 }}</template></el-table-column>
                   <el-table-column prop="updated" label="最后提交" min-width="145" />
-                  <el-table-column label="操作" width="180" fixed="right">
+                  <el-table-column label="提醒状态" width="135">
+                    <template #default="{row}">
+                      <el-tag v-if="row.reminderCount" :type="row.reminderStatus==='已读' ? 'success' : 'warning'">{{ row.reminderStatus }} {{ row.reminderCount }}次</el-tag>
+                      <span v-else class="muted-text">未提醒</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="操作" width="230" fixed="right">
                     <template #default="{row}">
                       <el-button text @click="selectSalesDailyRow(row)">详情</el-button>
+                      <el-button v-if="canSendSalesDailyReminder && !row.submitted" text type="warning" @click="openSalesDailyReminder(row)">{{ row.reminderCount ? '再次提醒' : '提醒' }}</el-button>
                       <el-button v-if="canMaintainSalesDaily" text @click="editSalesDailyRow(row)">编辑</el-button>
                       <el-button v-if="canMaintainSalesDaily && row.submitted" text type="danger" @click="deleteSalesDailyRow(row)">删除</el-button>
                     </template>
@@ -1538,9 +1586,16 @@ const appTemplate = `
                     <h3>其他事项</h3>
                     <p>{{ selectedSalesDailyRow.otherText || '暂无其他事项' }}</p>
                   </div>
+                  <div class="sales-daily-other">
+                    <h3>提醒状态</h3>
+                    <p>{{ selectedSalesDailyRow.reminderCount ? (selectedSalesDailyRow.reminderStatus + ' · 已提醒 ' + selectedSalesDailyRow.reminderCount + ' 次 · ' + (selectedSalesDailyRow.lastRemindedAt || '')) : '今日暂未提醒' }}</p>
+                  </div>
                   <div v-if="canMaintainSalesDaily" class="report-action-row">
                     <el-button @click="editSalesDailyRow(selectedSalesDailyRow)">编辑日报</el-button>
                     <el-button type="danger" :disabled="!selectedSalesDailyRow.submitted" @click="deleteSalesDailyRow(selectedSalesDailyRow)">删除日报</el-button>
+                  </div>
+                  <div v-if="canSendSalesDailyReminder && !selectedSalesDailyRow.submitted" class="report-action-row">
+                    <el-button type="warning" @click="openSalesDailyReminder(selectedSalesDailyRow)">{{ selectedSalesDailyRow.reminderCount ? '再次提醒' : '发送提醒' }}</el-button>
                   </div>
                 </template>
                 <el-empty v-else description="暂无销售顾问数据" />
@@ -1575,8 +1630,12 @@ const appTemplate = `
                   </template>
                   <div v-else class="sales-daily-empty-line">当天未提交日报</div>
                   <footer v-if="canMaintainSalesDaily">
+                    <el-button v-if="canSendSalesDailyReminder && !row.submitted" size="small" type="warning" @click="openSalesDailyReminder(row)">{{ row.reminderCount ? '再次提醒' : '提醒' }}</el-button>
                     <el-button size="small" @click="editSalesDailyRow(row)">{{ row.submitted ? '编辑日报' : '补录日报' }}</el-button>
                     <el-button v-if="row.submitted" size="small" type="danger" @click="deleteSalesDailyRow(row)">删除</el-button>
+                  </footer>
+                  <footer v-else-if="canSendSalesDailyReminder && !row.submitted">
+                    <el-button size="small" type="warning" @click="openSalesDailyReminder(row)">{{ row.reminderCount ? '再次提醒' : '提醒' }}</el-button>
                   </footer>
                 </article>
               </div>
@@ -2069,6 +2128,89 @@ const appTemplate = `
         </template>
       </section>
     </article>
+  </el-dialog>
+
+  <el-dialog v-model="globalPopupDialog" title="全员弹窗提示" width="860px" class="global-popup-admin-dialog">
+    <el-form :model="globalPopupForm" label-width="96px" class="project-form">
+      <el-form-item label="弹窗标题" class="full"><el-input v-model="globalPopupForm.title" maxlength="100" show-word-limit placeholder="请输入弹窗标题" /></el-form-item>
+      <el-form-item label="重要级别"><el-select v-model="globalPopupForm.level"><el-option label="普通" value="普通" /><el-option label="重要" value="重要" /><el-option label="紧急" value="紧急" /></el-select></el-form-item>
+      <el-form-item label="接收范围"><el-select v-model="globalPopupForm.targetType"><el-option label="全员" value="all" /><el-option label="按角色" value="role" /><el-option label="按部门" value="department" /><el-option label="按人员" value="user" /></el-select></el-form-item>
+      <el-form-item v-if="globalPopupForm.targetType==='role'" label="目标角色" class="full"><el-select v-model="globalPopupForm.targetRoleCodes" multiple collapse-tags collapse-tags-tooltip placeholder="请选择角色"><el-option v-for="role in globalPopupTargets.roles" :key="role.roleCode" :label="role.roleName" :value="role.roleCode" /></el-select></el-form-item>
+      <el-form-item v-if="globalPopupForm.targetType==='department'" label="目标部门" class="full"><el-select v-model="globalPopupForm.targetDepartmentNames" multiple filterable allow-create default-first-option collapse-tags collapse-tags-tooltip placeholder="请选择或输入部门"><el-option v-for="dept in globalPopupTargets.departments" :key="dept.departmentName" :label="dept.departmentName" :value="dept.departmentName" /></el-select></el-form-item>
+      <el-form-item v-if="globalPopupForm.targetType==='user'" label="目标人员" class="full"><el-select v-model="globalPopupForm.targetUserIds" multiple filterable collapse-tags collapse-tags-tooltip placeholder="请选择人员"><el-option v-for="item in globalPopupTargets.users" :key="item.id" :label="(item.realName || item.username) + ' · ' + (item.roleNames || item.roleCode || '')" :value="item.id" /></el-select></el-form-item>
+      <el-form-item label="生效时间"><el-date-picker v-model="globalPopupForm.effectiveAt" type="datetime" value-format="YYYY-MM-DD HH:mm" /></el-form-item>
+      <el-form-item label="失效时间"><el-date-picker v-model="globalPopupForm.expireAt" type="datetime" value-format="YYYY-MM-DD HH:mm" placeholder="不限" /></el-form-item>
+      <el-form-item label="提醒频率"><el-select v-model="globalPopupForm.repeatMode"><el-option label="仅一次" value="once" /><el-option label="每日重复" value="daily" /></el-select></el-form-item>
+      <el-form-item label="需要确认"><el-switch v-model="globalPopupForm.requireConfirm" /></el-form-item>
+      <el-form-item label="内容格式"><el-radio-group v-model="globalPopupForm.contentFormat"><el-radio-button label="text">纯文本</el-radio-button><el-radio-button label="html">富文本</el-radio-button></el-radio-group></el-form-item>
+      <el-form-item label="跳转地址" class="full"><el-input v-model="globalPopupForm.targetUrl" placeholder="可选，例如 /operationTracking 或完整链接" /></el-form-item>
+      <el-form-item label="附件名称"><el-input v-model="globalPopupForm.attachmentName" placeholder="可选，例如 通知附件.pdf" /></el-form-item>
+      <el-form-item label="附件类型"><el-input v-model="globalPopupForm.attachmentType" placeholder="PDF / Word / 图片 / 链接" /></el-form-item>
+      <el-form-item label="附件链接" class="full"><el-input v-model="globalPopupForm.attachmentUrl" placeholder="可选，填写 http(s) 链接或系统内文件地址" /></el-form-item>
+      <el-form-item label="弹窗内容" class="full"><el-input v-model="globalPopupForm.content" type="textarea" :rows="6" maxlength="2000" show-word-limit placeholder="请输入需要提示的内容；富文本模式可填写简单 HTML" /></el-form-item>
+      <div v-if="globalPopupForm.contentFormat==='html' && globalPopupForm.content" class="global-popup-rich-preview full" v-html="globalPopupForm.content"></div>
+    </el-form>
+    <template #footer>
+      <el-button @click="globalPopupDialog=false">取消</el-button>
+      <el-button @click="saveGlobalPopup(false)">保存草稿</el-button>
+      <el-button @click="saveGlobalPopup(false, true)">定时发布</el-button>
+      <el-button type="primary" @click="saveGlobalPopup(true)">立即发布</el-button>
+    </template>
+  </el-dialog>
+
+  <el-dialog v-model="globalPopupReceiptDialog" width="760px" title="弹窗确认明细">
+    <div v-if="selectedGlobalPopup" class="panel-title-row">
+      <h2>{{ selectedGlobalPopup.title }}</h2>
+      <span class="muted-text">已确认 {{ selectedGlobalPopup.confirmedCount || 0 }} / {{ selectedGlobalPopup.totalRecipients || 0 }}</span>
+    </div>
+    <el-table :data="globalPopupReceipts" stripe height="420">
+      <el-table-column prop="realName" label="员工" width="120" />
+      <el-table-column prop="username" label="账号" width="120" />
+      <el-table-column prop="roleCode" label="角色" width="135" />
+      <el-table-column prop="deliveredAt" label="触达时间" width="150" />
+      <el-table-column prop="confirmedAt" label="确认时间" width="150"><template #default="{row}">{{ row.confirmedAt || '-' }}</template></el-table-column>
+      <el-table-column prop="status" label="状态" width="100"><template #default="{row}"><el-tag :type="row.status==='已确认' ? 'success' : 'warning'">{{ row.status }}</el-tag></template></el-table-column>
+    </el-table>
+  </el-dialog>
+
+  <el-dialog v-model="salesDailyReminderDialog" title="发送日报提醒" width="560px">
+    <div v-if="salesDailyReminderTarget" class="daily-reminder-dialog">
+      <p>将向 <strong>{{ salesDailyReminderTarget.ownerName }}</strong> 发送“销售顾问日报未提交”弹窗提醒。</p>
+      <el-alert title="销售顾问登录或进入系统后，将看到弹窗提醒其尽快补交今日日报。" type="warning" :closable="false" show-icon />
+      <el-input v-model="salesDailyReminderRemark" type="textarea" :rows="4" placeholder="可填写提醒备注" />
+    </div>
+    <template #footer>
+      <el-button @click="salesDailyReminderDialog=false">取消</el-button>
+      <el-button type="primary" :loading="salesDailyReminderSending" @click="sendSalesDailyReminder">发送提醒</el-button>
+    </template>
+  </el-dialog>
+
+  <el-dialog v-model="notificationDialog" width="520px" class="daily-notification-dialog" :show-close="false">
+    <template #header>
+      <div class="notification-title-row">
+        <h3>{{ activeNotification?.title || '系统提醒' }}</h3>
+        <el-tag v-if="isGlobalPopupNotification(activeNotification)" :type="activeNotification?.period==='紧急' ? 'danger' : activeNotification?.period==='重要' ? 'warning' : 'info'">{{ activeNotification?.period || '全员通知' }}</el-tag>
+        <el-tag v-else-if="activeNotification?.sendMode==='auto'" type="info">自动提醒</el-tag>
+        <el-tag v-else type="warning">手动提醒</el-tag>
+      </div>
+    </template>
+    <div v-if="activeNotification" class="notification-body">
+      <div v-if="isGlobalPopupNotification(activeNotification) && activeNotification.contentFormat==='html'" class="notification-rich-content" v-html="activeNotification.content || '你有一条待处理提醒。'"></div>
+      <p v-else>{{ activeNotification.content || '你有一条待处理提醒。' }}</p>
+      <div class="notification-meta">
+        <span v-if="activeNotification.bizDate && !isGlobalPopupNotification(activeNotification)">日期：{{ activeNotification.bizDate }}</span>
+        <span v-if="activeNotification.period && !isGlobalPopupNotification(activeNotification)">周期：{{ activeNotification.period }}</span>
+        <span v-if="activeNotification.senderName">提醒人：{{ activeNotification.senderName }}</span>
+      </div>
+      <a v-if="isGlobalPopupNotification(activeNotification) && activeNotification.attachmentUrl" class="notification-attachment" :href="activeNotification.attachmentUrl" target="_blank" rel="noopener">
+        {{ activeNotification.attachmentName || '查看附件' }}
+      </a>
+    </div>
+    <template #footer>
+      <el-button v-if="!isGlobalPopupNotification(activeNotification)" @click="closeNotificationPopup">稍后处理</el-button>
+      <el-button v-if="isGlobalPopupNotification(activeNotification) && activeNotification?.targetUrl" @click="goNotificationTarget">查看详情</el-button>
+      <el-button type="primary" @click="isGlobalPopupNotification(activeNotification) ? closeNotificationPopup() : goNotificationTarget()">{{ isGlobalPopupNotification(activeNotification) ? '我已知晓' : '去填写日报' }}</el-button>
+    </template>
   </el-dialog>
 
   <el-dialog v-model="crmCustomerDialog" :title="crmCustomerPool==='public' ? '公海客户' : '私域客户'" width="920px">

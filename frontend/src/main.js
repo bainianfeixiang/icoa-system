@@ -531,6 +531,13 @@ const App = {
     const salesDailyViewTab = ref('overview')
     const selectedSalesDailyRow = ref(null)
     const salesDailyAiVisible = ref(false)
+    const salesDailyReminderDialog = ref(false)
+    const salesDailyReminderTarget = ref(null)
+    const salesDailyReminderRemark = ref('请尽快补交今日日报，便于运营统计当日销售进展。')
+    const salesDailyReminderSending = ref(false)
+    const unreadNotifications = ref([])
+    const activeNotification = ref(null)
+    const notificationDialog = ref(false)
     const salesDailyContext = computed(() => {
       const date = new Date(`${salesDailyDate.value || formatIsoDate(new Date())}T00:00:00`)
       return {
@@ -553,6 +560,7 @@ const App = {
         { label: '应提交人数', value: s.total || 0, hint: '销售顾问角色', tone: 'blue' },
         { label: '已提交', value: s.submitted || 0, hint: `提交率 ${s.submitRate || '0%'}`, tone: 'green' },
         { label: '未提交', value: s.missing || 0, hint: '需运营主管提醒', tone: Number(s.missing || 0) ? 'amber' : 'green' },
+        { label: '已提醒', value: s.reminded || 0, hint: '今日提醒记录', tone: Number(s.reminded || 0) ? 'blue' : 'green' },
         { label: '电话完成', value: s.callActual || 0, hint: `目标 ${s.callTarget || 0}`, tone: 'cyan' },
         { label: '接通率', value: s.callRate || '0%', hint: `${s.callConnected || 0}/${s.callActual || 0}`, tone: 'blue' },
         { label: '意向客户', value: s.intentActual || 0, hint: `目标 ${s.intentTarget || 0}`, tone: 'amber' }
@@ -591,7 +599,8 @@ const App = {
       hasRole('admin') ||
       ['admin', 'system_admin'].includes(user.value?.username)
     )
-    const canManageAnnouncements = computed(() => isSystemAdmin.value || hasRole('super_admin') || hasRole('operation_manager'))
+    const canManageAnnouncements = computed(() => isSystemAdmin.value || hasRole('super_admin') || hasRole('business_admin') || hasRole('operation_manager'))
+    const canManageGlobalPopups = computed(() => canManageAnnouncements.value)
     const canDownloadAnnualReview = computed(() => isSystemAdmin.value || hasRole('super_admin') || hasRole('operation_manager'))
     const defaultAnnouncementRows = [
       { title: '6月认证项目资料归档要求', scope: '全员', publisher: '运营部', publishDate: '2026-06-01', expireDate: '2026-06-30', status: '已发布', pinned: true, summary: '所有认证项目需在交付后3个工作日内完成证书、审核计划、整改记录归档。' },
@@ -603,6 +612,13 @@ const App = {
     const announcementDetailDialog = ref(false)
     const announcementForm = reactive(defaultAnnouncement())
     const selectedAnnouncement = ref(null)
+    const globalPopups = ref([])
+    const globalPopupDialog = ref(false)
+    const globalPopupReceiptDialog = ref(false)
+    const globalPopupForm = reactive(defaultGlobalPopup())
+    const selectedGlobalPopup = ref(null)
+    const globalPopupReceipts = ref([])
+    const globalPopupTargets = reactive({ roles: [], departments: [], users: [] })
     const publishedAnnouncements = computed(() => announcements.value.filter(row => row.status === '已发布').sort((a, b) => Number(b.pinned) - Number(a.pinned) || String(b.publishDate || '').localeCompare(String(a.publishDate || ''))))
     const dashboardAnnouncementRows = computed(() => publishedAnnouncements.value.slice(0, 4))
     const opportunityKeyword = ref('')
@@ -816,6 +832,7 @@ const App = {
     const opportunityNegotiationRows = computed(() => opportunities.value.filter(row => !row.archived && row.stage === '合同谈判').slice(0, 6))
     const canManageOperationReports = computed(() => isSystemAdmin.value || hasRole('super_admin') || hasRole('operation_manager'))
     const canMaintainSalesDaily = computed(() => hasRole('operation_manager'))
+    const canSendSalesDailyReminder = computed(() => canManageOperationReports.value)
     const canViewOperationReportTabs = computed(() => !isSalesConsultant.value || canManageOperationReports.value)
     const workReportOwnerOptions = computed(() => {
       const systemRows = (systemUsers.value || []).filter(row => {
@@ -1074,6 +1091,7 @@ const App = {
       publicCustomers: '公海客户池',
       opportunities: '商机跟踪',
       announcements: '运营事务通知',
+      globalPopups: '全员弹窗提示',
       contracts: '合同回款',
       operationTracking: '运营事务跟踪',
       paperTrack: '论文跟踪',
@@ -1227,6 +1245,7 @@ const App = {
         localStorage.setItem('icoa_permissions', JSON.stringify(permissions.value))
         if (biometricEnabled.value) saveBiometricSession()
         const failedModules = await refreshAll()
+        await loadUnreadNotifications(true)
         if (failedModules.length) {
           ElMessage.warning(`登录成功，以下数据加载失败：${failedModules.join('、')}`)
         }
@@ -1257,6 +1276,9 @@ const App = {
       token.value = ''
       user.value = null
       permissions.value = []
+      unreadNotifications.value = []
+      activeNotification.value = null
+      notificationDialog.value = false
     }
 
     async function changeMyPassword() {
@@ -1374,6 +1396,10 @@ const App = {
 
     function can(code) {
       return permissions.value.includes(code)
+    }
+
+    function isRetiredPage(index) {
+      return retiredPages.has(index)
     }
 
     function generateAiReportDraft() {
@@ -2143,6 +2169,100 @@ const App = {
     function viewAnnouncement(row) {
       selectedAnnouncement.value = row
       announcementDetailDialog.value = true
+    }
+
+    function openGlobalPopup(row = null) {
+      selectedGlobalPopup.value = row || null
+      Object.assign(globalPopupForm, row ? normalizeGlobalPopup(row) : defaultGlobalPopup())
+      loadGlobalPopupTargets()
+      globalPopupDialog.value = true
+    }
+
+    async function loadGlobalPopups() {
+      if (isDemoToken(token.value) || !canManageGlobalPopups.value) return
+      const res = await api.get('/global-popups')
+      if (res.data.code === 200) globalPopups.value = res.data.data || []
+    }
+
+    async function loadGlobalPopupTargets() {
+      if (isDemoToken(token.value) || !canManageGlobalPopups.value) return
+      const res = await api.get('/global-popups/targets')
+      if (res.data.code === 200) Object.assign(globalPopupTargets, res.data.data || {})
+    }
+
+    function normalizeGlobalPopup(row) {
+      return {
+        ...defaultGlobalPopup(),
+        ...row,
+        targetRoleCodes: splitCsv(row.targetRoleCodes),
+        targetDepartmentNames: splitCsv(row.targetDepartmentNames),
+        targetUserIds: splitCsv(row.targetUserIds).map(value => Number(value)).filter(Boolean)
+      }
+    }
+
+    function splitCsv(value) {
+      if (Array.isArray(value)) return value
+      return String(value || '').split(',').map(item => item.trim()).filter(Boolean)
+    }
+
+    async function saveGlobalPopup(publishNow = false, scheduled = false) {
+      if (!canManageGlobalPopups.value) return
+      if (!String(globalPopupForm.title || '').trim()) {
+        ElMessage.warning('请填写弹窗标题')
+        return
+      }
+      if (!String(globalPopupForm.content || '').trim()) {
+        ElMessage.warning('请填写弹窗内容')
+        return
+      }
+      if (globalPopupForm.targetType === 'role' && !globalPopupForm.targetRoleCodes.length) {
+        ElMessage.warning('请选择目标角色')
+        return
+      }
+      if (globalPopupForm.targetType === 'department' && !globalPopupForm.targetDepartmentNames.length) {
+        ElMessage.warning('请选择或输入目标部门')
+        return
+      }
+      if (globalPopupForm.targetType === 'user' && !globalPopupForm.targetUserIds.length) {
+        ElMessage.warning('请选择目标人员')
+        return
+      }
+      const payload = { ...globalPopupForm, status: scheduled ? '待发布' : publishNow ? '已发布' : globalPopupForm.status }
+      if (selectedGlobalPopup.value?.id) {
+        await api.put(`/global-popups/${selectedGlobalPopup.value.id}`, payload)
+        if (publishNow || scheduled) await api.post(`/global-popups/${selectedGlobalPopup.value.id}/publish`)
+      } else {
+        const res = await api.post('/global-popups', payload)
+        if (publishNow && res.data?.data?.id && payload.status !== '已发布') await api.post(`/global-popups/${res.data.data.id}/publish`)
+      }
+      globalPopupDialog.value = false
+      await loadGlobalPopups()
+      ElMessage.success(scheduled ? '全员弹窗已设置定时发布' : publishNow ? '全员弹窗已发布' : '全员弹窗草稿已保存')
+    }
+
+    async function publishGlobalPopup(row) {
+      await api.post(`/global-popups/${row.id}/publish`)
+      await loadGlobalPopups()
+      ElMessage.success('全员弹窗已发布')
+    }
+
+    async function stopGlobalPopup(row) {
+      await api.post(`/global-popups/${row.id}/stop`)
+      await loadGlobalPopups()
+      ElMessage.success('全员弹窗已停用')
+    }
+
+    async function deleteGlobalPopup(row) {
+      await api.delete(`/global-popups/${row.id}`)
+      await loadGlobalPopups()
+      ElMessage.success('全员弹窗已删除')
+    }
+
+    async function viewGlobalPopupReceipts(row) {
+      selectedGlobalPopup.value = row
+      const res = await api.get(`/global-popups/${row.id}/receipts`)
+      if (res.data.code === 200) globalPopupReceipts.value = res.data.data || []
+      globalPopupReceiptDialog.value = true
     }
 
     async function loadCrmCustomers(pool = 'private') {
@@ -3100,6 +3220,7 @@ const App = {
       if (index === 'announcements') {
         if (!isDemoToken(token.value)) loadAnnouncements()
       }
+      if (index === 'globalPopups') loadGlobalPopups()
       if (index === 'contracts') loadContracts()
       if (index === 'operatorPatents') loadOperatorPatents()
       if (index === 'operationTracking') loadOperationTracking()
@@ -3121,6 +3242,7 @@ const App = {
       const loaders = [
         ['运营大屏', loadDashboard],
         ['运营事务通知', loadAnnouncements],
+        ['全员弹窗提示', loadGlobalPopups],
         ['商机管理', loadOpportunities],
         ['项目数据', loadProjects],
         ['认证数据', loadCertifications],
@@ -3259,6 +3381,52 @@ const App = {
       }
       ElMessage.success('销售顾问日报已删除')
       await loadSalesDailyDashboard()
+    }
+
+    function openSalesDailyReminder(row = null) {
+      if (!canSendSalesDailyReminder.value) return
+      const missingRows = (salesDailyData.value?.rows || []).filter(item => !item.submitted)
+      if (row && row.submitted) {
+        ElMessage.warning('该销售顾问已提交日报，无需提醒')
+        return
+      }
+      if (!row && !missingRows.length) {
+        ElMessage.success('当前没有未提交日报的销售顾问')
+        return
+      }
+      salesDailyReminderTarget.value = row || { ownerName: `${missingRows.length}名未提交销售顾问`, batch: true, rows: missingRows }
+      salesDailyReminderRemark.value = '请尽快补交今日日报，便于运营统计当日销售进展。'
+      salesDailyReminderDialog.value = true
+    }
+
+    async function sendSalesDailyReminder() {
+      if (!salesDailyReminderTarget.value || salesDailyReminderSending.value) return
+      salesDailyReminderSending.value = true
+      try {
+        const ctx = salesDailyContext.value
+        const target = salesDailyReminderTarget.value
+        const ownerIds = target.batch ? (target.rows || []).map(row => row.ownerId) : [target.ownerId]
+        const res = await api.post('/operation-tracking/sales-daily/remind', {
+          period: ctx.period,
+          day: ctx.day,
+          date: salesDailyDate.value,
+          ownerIds,
+          remark: salesDailyReminderRemark.value
+        })
+        if (res.data.code !== 200) {
+          ElMessage.warning(res.data.message || '提醒发送失败')
+          return
+        }
+        const data = res.data.data || {}
+        const tips = [`已发送 ${data.sent || 0} 条提醒`]
+        if (data.skippedRecent) tips.push(`${data.skippedRecent} 人 30 分钟内已提醒`)
+        if (data.skippedSubmitted) tips.push(`${data.skippedSubmitted} 人已提交`)
+        ElMessage.success(tips.join('，'))
+        salesDailyReminderDialog.value = false
+        await loadSalesDailyDashboard()
+      } finally {
+        salesDailyReminderSending.value = false
+      }
     }
 
     function generateSalesDailyAiSummary() {
@@ -4611,6 +4779,75 @@ const App = {
       return `${appOrigin}/icoa/download/${file}`
     }
 
+    async function loadUnreadNotifications(showPopup = false) {
+      if (!token.value || isDemoToken(token.value)) return
+      try {
+        const res = await api.get('/notifications/unread')
+        if (res.data.code !== 200) return
+        unreadNotifications.value = res.data.data || []
+        if (showPopup || !notificationDialog.value) showNextNotification()
+      } catch {
+        // Notification polling should not interrupt ordinary work.
+      }
+    }
+
+    function showNextNotification() {
+      if (notificationDialog.value || !unreadNotifications.value.length) return
+      const next = unreadNotifications.value.find(item => item.type === 'global_popup')
+        || unreadNotifications.value.find(item => item.type === 'sales_daily_missing')
+        || unreadNotifications.value[0]
+      if (!next) return
+      activeNotification.value = next
+      notificationDialog.value = true
+    }
+
+    function isGlobalPopupNotification(notification = activeNotification.value) {
+      return notification?.type === 'global_popup'
+    }
+
+    async function markNotificationRead(notification = activeNotification.value) {
+      if (!notification?.id || isDemoToken(token.value)) return
+      try {
+        await api.post(`/notifications/${notification.id}/read`)
+      } catch {
+        // Best effort; the next poll can retry if the mark-read request fails.
+      }
+      unreadNotifications.value = unreadNotifications.value.filter(item => item.id !== notification.id)
+    }
+
+    async function closeNotificationPopup() {
+      const current = activeNotification.value
+      await markNotificationRead(current)
+      notificationDialog.value = false
+      activeNotification.value = null
+      showNextNotification()
+    }
+
+    async function goNotificationTarget() {
+      const current = activeNotification.value
+      await markNotificationRead(current)
+      notificationDialog.value = false
+      activeNotification.value = null
+      if (current?.type === 'sales_daily_missing') {
+        const date = current.bizDate || formatIsoDate(new Date())
+        const todayStart = startOfMondayWeek(new Date())
+        const targetStart = startOfMondayWeek(new Date(`${date}T00:00:00`))
+        workWeekOffset.value = Math.round((targetStart - todayStart) / 604800000)
+        reportCenterTab.value = 'work'
+        active.value = 'operationTracking'
+        await loadWorkDailyRows()
+      } else if (current?.targetUrl) {
+        const target = String(current.targetUrl || '')
+        if (target.startsWith('/')) {
+          const targetPage = target.split('?')[0].replace(/^\//, '')
+          if (targetPage) active.value = targetPage
+        } else if (/^https?:\/\//.test(target)) {
+          window.open(target, '_blank')
+        }
+      }
+      showNextNotification()
+    }
+
     async function enableNotifications() {
       try {
         const { LocalNotifications } = await import('@capacitor/local-notifications')
@@ -4678,7 +4915,13 @@ const App = {
       setInterval(() => {
         if (token.value) loadDashboardWeather()
       }, 30 * 60 * 1000)
-      if (token.value) refreshAll()
+      setInterval(() => {
+        if (token.value) loadUnreadNotifications(false)
+      }, 60 * 1000)
+      if (token.value) {
+        refreshAll()
+        loadUnreadNotifications(true)
+      }
       if (import.meta.env.VITE_API_BASE) {
         checkBiometryAvailability()
         import('@capacitor/status-bar').then(({ StatusBar, Style }) => {
@@ -4705,7 +4948,7 @@ const App = {
       }
     })
 
-    return { token, user, userRoleCodes, hasRole, permissions, can, canUseAi, active, appLogo, appBrand, appCompany, appWebsite, appPlatformTitle, appPlatformEn, loginSupportQr, aiAssistantIcon, appVersions, appDownloadUrl, showMobileGuide, guidePage, finishGuide, nextGuide, biometricEnabled, biometricAvailable, biometricLogin, enableBiometricLogin, disableBiometricLogin, mobilePageTitle, mobileCanBack, mobileSlideDirection, mobileTrendBars, mobileContractFilter, filteredMobileContracts, notificationsEnabled, mobileReviewAlerts, unpaidProjects, dashboardPeriod, dashboardPeriodDraft, dashboardYears, quarterOptions, monthOptions, dashboardPeriodText, periodDialog, summaryFilters, activeSummaryType, overviewDrilldownType, overviewDrilldownTitle, overviewSubjectRows, overviewDetailRows, categoryChartMax, categoryChartScale, filteredSummaryCards, desktopSummaryCards, useUnifiedProjectChart, unifiedProjectChartRows, projectOverviewTotal, projectOverviewActiveTypes, projectOverviewDonutStyle, activeSummaryChartRows, desktopPatentRows, filteredDrilldownRows, dashboardClockInfo, dashboardWeather, aiOpen, assistantVisible, aiQuestion, aiSending, aiMessages, aiSuggestions, reportMode, aiReportDraftVisible, reportScope, reportDraftSections, reportCenterTab, workReportVisible, reportDataSources, weekDays, workDailyRows, workDailySaved, workWeekLabel, workDayMetas, callRate, changeWorkWeek, resetWorkWeek, selectedWorkReportOwnerId, workReportOwnerOptions, changeWorkReportOwner, selectedReportOwner, currentSavedWorkReport, isSalesConsultant, canManageOperationReports, canMaintainSalesDaily, canViewOperationReportTabs, salesDailyDate, salesDailyLoading, salesDailyData, salesDailyStatusFilter, salesDailyViewTab, selectedSalesDailyRow, salesDailyRows, salesDailySummaryCards, salesDailyContext, salesDailyAiVisible, salesDailyAiSummary, loadSalesDailyDashboard, selectSalesDailyRow, editSalesDailyRow, createSalesDailyForMissing, deleteSalesDailyRow, generateSalesDailyAiSummary, exportSalesDaily, operationReportTitle, weeklyStats, monthlyStats, weeklyOperationStatsData, monthlyOperationStatsData, staffWorkWeeklies, weeklyReportSections, monthlyReportSections, opportunityStageReportRows, opportunityReportRows, operatorPatentCarrierRows, workReportSections, activeGeneratedTitle, generateWeeklyReport, generateMonthlyReport, generateWorkReport, loadWeeklyOperationStats, loadMonthlyOperationStats, loadStaffWorkWeeklies, addWorkDailyRow, removeWorkDailyRow, saveWorkDailyRows, saveGeneratedReport, previewGeneratedReport, exportGeneratedReport, exportSavedReport, onDraftEdit, reports, filteredReports, reportArchiveRows, reportViewDialog, reportEditDialog, selectedReport, reportEditForm, knowledgeKeyword, knowledgeCategories, knowledgeCategory, knowledgeFiles, filteredKnowledgeFiles, knowledgeUploadDialog, knowledgePreviewDialog, selectedKnowledgeFile, knowledgeUploadFile, knowledgeUploadForm, isSystemAdmin, canManageAnnouncements, isSalesConsultant, announcements, announcementDialog, announcementDetailDialog, announcementForm, selectedAnnouncement, publishedAnnouncements, dashboardAnnouncementRows, openAnnouncement, saveAnnouncement, deleteAnnouncement, viewAnnouncement, crmCustomerKeyword, privateCustomers, publicCustomers, crmPrivateCreatedRange, crmPrivateMarkerColor, crmPrivateCommunicationStatus, crmPrivateReleaseRange, crmPrivateReleaseDue, crmPrivateFilterStats, crmPrivateFilterSummary, setCrmPrivateReleaseDue, resetCrmPrivateFilters, crmCustomerDialog, crmCustomerPool, crmCustomerForm, crmCustomerReadOnly, canManageCrmCustomer, crmCanAppendCommunication, crmCanSaveCustomer, crmCommunicationRecords, crmPublicCustomerDetail, crmPublicCommunicationContent, crmClaimDialog, crmClaimTarget, crmClaimReason, crmMarkerColorOptions, crmCommunicationStatusOptions, crmServiceInterestOptions, crmCommunicationMethodOptions, crmRegionOptions, crmRegionCascaderProps, crmReleaseDialog, crmReleaseTarget, crmReleaseForm, crmPublicFilterServiceInterest, crmPublicFilterCustomerLevel, crmPublicFilterPublicDaysMin, crmPublicFilterPublicDaysMax, crmPublicFilterPrevOwner, crmPublicViewMode, crmTodayClaimCount, crmDailyClaimMax, crmTimeoutWarnings, crmTimeoutWarningVisible, crmAssignDialog, crmAssignTarget, crmAssignForm, crmAssignUserOptions, crmPrivateFieldDialog, crmPrivateFieldTarget, crmPrivateFieldForm, crmOpportunityStageOptions, loadTimeoutWarnings, acknowledgeTimeoutWarning, openAssignCrmCustomer, confirmAssignCrmCustomer, openPrivateFieldEdit, savePrivateFields, crmDeleteDialog, crmDeleteTarget, crmDeleteAuthForm, crmDeleteError, crmDeleteSubmitting, openCrmDelete, executeCrmDelete, crmImportDialog, crmImportLoading, crmImportBatch, crmImportBatches, crmImportStrategy, crmTyyCustomers, crmTyyKeyword, crmTyyFilterServiceInterest, crmTyyFilterCustomerLevel, crmTyyFilterPrevOwner, crmTyyFilterPublicSourceStart, crmTyyFilterPublicSourceEnd, crmTyyFilterCreatedStart, crmTyyFilterCreatedEnd, crmTyyFilterPublicDays, crmTyyFilterPhoneState, crmTyyFilterSource, crmTyySortBy, crmTyyMoreFilters, crmTyyPage, crmTyyPageSize, crmTyyTotal, crmTyyLoading, crmTyyLevelTiles, crmTyyTodayClaimCount, crmTyyDailyClaimMax, crmTyyPublicCustomerDetail, crmTyyCommunicationContent, crmTyyCommunicationRecords, crmTyyClaimDialog, crmTyyClaimTarget, loadTyyCustomers, setTyyLevelFilter, resetTyyFilters, handleTyyPageChange, handleTyyPageSizeChange, claimTyyCustomer, confirmClaimTyyCustomer, openTyyCustomerDetail, closeTyyCustomerDetail, submitTyyCommunicationRecord, uploadTyyExcel, crmCustomerStats, crmTodayFollowRows, crmHighIntentRows, crmOverdueReleaseRows, loadCrmCustomers, loadCrmAll, openCrmCustomer, openPublicCrmCustomerDetail, closePublicCrmCustomerDetail, submitPublicCommunicationRecord, saveCrmCustomer, addCrmCommunicationRecord, removeCrmCommunicationRecord, claimCrmCustomer, confirmClaimCrmCustomer, openReleaseCrmCustomer, releaseCrmCustomer, autoReleaseOverdueCustomers, openCrmImport, downloadCrmImportTemplate, previewCrmImport, viewCrmImportBatch, confirmCrmImport, opportunityKeyword, opportunityStageFilter, opportunityView, opportunityDialog, opportunityStages, opportunities, opportunityForm, opportunityStats, opportunityFunnel, opportunityQuoteRows, opportunityNegotiationRows, filteredOpportunities, waitingOpportunities, dashboardOpportunityRows, latestOpportunityRecord, openOpportunity, saveOpportunity, addOpportunityRecord, removeOpportunityRecord, archiveOpportunity, returnOpportunityToPublic, convertOpportunity, convertOpportunityToContract, deleteOpportunity, handleOpportunityAttachmentChange, downloadOpportunityAttachments, removeOpportunityAttachment, persistLocalRows, projectType, projectTypes, certificationSubjectOptions, splitCertificationSubjects, loading, loginForm, loginTimeText, dashboard, projects, projectSummary, certifications, annualReviewSummary, annualReviewRows, annualReviewTotal, annualReviewPage, annualReviewPageSize, annualReviewFilter, annualReviewKeyword, annualReviewBodyFilter, annualReviewBodyList, annualReviewSelected, annualReviewTable, annualReviewRemarkVisible, annualReviewRemarkRow, annualReviewRemarkText, annualReviewBatchModifyVisible, annualReviewBatchStatus, annualReviewBatchAction, annualReviewBatchRemark, annualReviewAuthVisible, annualReviewAuthForm, annualReviewAuthSubmitting, annualReviewAuthError, annualReviewPendingOp, annualReviewDeleteConfirmVisible, annualReviewDeleteConfirmChecked, annualReviewDedupLoading, annualReviewStats, annualReviewImportSummary, annualReviewFilterLabel, annualReviewPages, annualReviewImporting, canDownloadAnnualReview, uploadAnnualReviewExcel, loadAnnualReviewData, dedupAnnualReview, downloadAnnualReview, applyAnnualReviewFilter, applyBodyFilter, onAnnualReviewSelect, cellBg, batchDeleteAnnualReviewRows, openBatchModify, saveBatchModify, submitAnnualReviewAuth, executeAnnualReviewBatchDelete, openAnnualReviewRemark, saveAnnualReviewRemark, operatorPatents, operatorPatentSummary, operatorPatentFiles, trademarks, trademarkSummary, trademarkFiles, contracts, contractSummary, contractFiles, papers, paperSummary, projectFiles, paperFiles, certFiles, stagingFiles, syncLogs, showSyncLogs, costs, files, systemUsers, systemRoles, systemPermissions, systemLoginLogs, selectedRolePermissions, keyword,
+    return { token, user, userRoleCodes, hasRole, permissions, can, isRetiredPage, canUseAi, active, appLogo, appBrand, appCompany, appWebsite, appPlatformTitle, appPlatformEn, loginSupportQr, aiAssistantIcon, appVersions, appDownloadUrl, showMobileGuide, guidePage, finishGuide, nextGuide, biometricEnabled, biometricAvailable, biometricLogin, enableBiometricLogin, disableBiometricLogin, mobilePageTitle, mobileCanBack, mobileSlideDirection, mobileTrendBars, mobileContractFilter, filteredMobileContracts, notificationsEnabled, unreadNotifications, activeNotification, notificationDialog, isGlobalPopupNotification, closeNotificationPopup, goNotificationTarget, mobileReviewAlerts, unpaidProjects, dashboardPeriod, dashboardPeriodDraft, dashboardYears, quarterOptions, monthOptions, dashboardPeriodText, periodDialog, summaryFilters, activeSummaryType, overviewDrilldownType, overviewDrilldownTitle, overviewSubjectRows, overviewDetailRows, categoryChartMax, categoryChartScale, filteredSummaryCards, desktopSummaryCards, useUnifiedProjectChart, unifiedProjectChartRows, projectOverviewTotal, projectOverviewActiveTypes, projectOverviewDonutStyle, activeSummaryChartRows, desktopPatentRows, filteredDrilldownRows, dashboardClockInfo, dashboardWeather, aiOpen, assistantVisible, aiQuestion, aiSending, aiMessages, aiSuggestions, reportMode, aiReportDraftVisible, reportScope, reportDraftSections, reportCenterTab, workReportVisible, reportDataSources, weekDays, workDailyRows, workDailySaved, workWeekLabel, workDayMetas, callRate, changeWorkWeek, resetWorkWeek, selectedWorkReportOwnerId, workReportOwnerOptions, changeWorkReportOwner, selectedReportOwner, currentSavedWorkReport, isSalesConsultant, canManageOperationReports, canMaintainSalesDaily, canSendSalesDailyReminder, canViewOperationReportTabs, salesDailyDate, salesDailyLoading, salesDailyData, salesDailyStatusFilter, salesDailyViewTab, selectedSalesDailyRow, salesDailyRows, salesDailySummaryCards, salesDailyContext, salesDailyAiVisible, salesDailyAiSummary, salesDailyReminderDialog, salesDailyReminderTarget, salesDailyReminderRemark, salesDailyReminderSending, openSalesDailyReminder, sendSalesDailyReminder, loadSalesDailyDashboard, selectSalesDailyRow, editSalesDailyRow, createSalesDailyForMissing, deleteSalesDailyRow, generateSalesDailyAiSummary, exportSalesDaily, operationReportTitle, weeklyStats, monthlyStats, weeklyOperationStatsData, monthlyOperationStatsData, staffWorkWeeklies, weeklyReportSections, monthlyReportSections, opportunityStageReportRows, opportunityReportRows, operatorPatentCarrierRows, workReportSections, activeGeneratedTitle, generateWeeklyReport, generateMonthlyReport, generateWorkReport, loadWeeklyOperationStats, loadMonthlyOperationStats, loadStaffWorkWeeklies, addWorkDailyRow, removeWorkDailyRow, saveWorkDailyRows, saveGeneratedReport, previewGeneratedReport, exportGeneratedReport, exportSavedReport, onDraftEdit, reports, filteredReports, reportArchiveRows, reportViewDialog, reportEditDialog, selectedReport, reportEditForm, knowledgeKeyword, knowledgeCategories, knowledgeCategory, knowledgeFiles, filteredKnowledgeFiles, knowledgeUploadDialog, knowledgePreviewDialog, selectedKnowledgeFile, knowledgeUploadFile, knowledgeUploadForm, isSystemAdmin, canManageAnnouncements, canManageGlobalPopups, isSalesConsultant, announcements, announcementDialog, announcementDetailDialog, announcementForm, selectedAnnouncement, publishedAnnouncements, dashboardAnnouncementRows, openAnnouncement, saveAnnouncement, deleteAnnouncement, viewAnnouncement, globalPopups, globalPopupDialog, globalPopupReceiptDialog, globalPopupForm, selectedGlobalPopup, globalPopupReceipts, globalPopupTargets, loadGlobalPopupTargets, openGlobalPopup, saveGlobalPopup, publishGlobalPopup, stopGlobalPopup, deleteGlobalPopup, viewGlobalPopupReceipts, crmCustomerKeyword, privateCustomers, publicCustomers, crmPrivateCreatedRange, crmPrivateMarkerColor, crmPrivateCommunicationStatus, crmPrivateReleaseRange, crmPrivateReleaseDue, crmPrivateFilterStats, crmPrivateFilterSummary, setCrmPrivateReleaseDue, resetCrmPrivateFilters, crmCustomerDialog, crmCustomerPool, crmCustomerForm, crmCustomerReadOnly, canManageCrmCustomer, crmCanAppendCommunication, crmCanSaveCustomer, crmCommunicationRecords, crmPublicCustomerDetail, crmPublicCommunicationContent, crmClaimDialog, crmClaimTarget, crmClaimReason, crmMarkerColorOptions, crmCommunicationStatusOptions, crmServiceInterestOptions, crmCommunicationMethodOptions, crmRegionOptions, crmRegionCascaderProps, crmReleaseDialog, crmReleaseTarget, crmReleaseForm, crmPublicFilterServiceInterest, crmPublicFilterCustomerLevel, crmPublicFilterPublicDaysMin, crmPublicFilterPublicDaysMax, crmPublicFilterPrevOwner, crmPublicViewMode, crmTodayClaimCount, crmDailyClaimMax, crmTimeoutWarnings, crmTimeoutWarningVisible, crmAssignDialog, crmAssignTarget, crmAssignForm, crmAssignUserOptions, crmPrivateFieldDialog, crmPrivateFieldTarget, crmPrivateFieldForm, crmOpportunityStageOptions, loadTimeoutWarnings, acknowledgeTimeoutWarning, openAssignCrmCustomer, confirmAssignCrmCustomer, openPrivateFieldEdit, savePrivateFields, crmDeleteDialog, crmDeleteTarget, crmDeleteAuthForm, crmDeleteError, crmDeleteSubmitting, openCrmDelete, executeCrmDelete, crmImportDialog, crmImportLoading, crmImportBatch, crmImportBatches, crmImportStrategy, crmTyyCustomers, crmTyyKeyword, crmTyyFilterServiceInterest, crmTyyFilterCustomerLevel, crmTyyFilterPrevOwner, crmTyyFilterPublicSourceStart, crmTyyFilterPublicSourceEnd, crmTyyFilterCreatedStart, crmTyyFilterCreatedEnd, crmTyyFilterPublicDays, crmTyyFilterPhoneState, crmTyyFilterSource, crmTyySortBy, crmTyyMoreFilters, crmTyyPage, crmTyyPageSize, crmTyyTotal, crmTyyLoading, crmTyyLevelTiles, crmTyyTodayClaimCount, crmTyyDailyClaimMax, crmTyyPublicCustomerDetail, crmTyyCommunicationContent, crmTyyCommunicationRecords, crmTyyClaimDialog, crmTyyClaimTarget, loadTyyCustomers, setTyyLevelFilter, resetTyyFilters, handleTyyPageChange, handleTyyPageSizeChange, claimTyyCustomer, confirmClaimTyyCustomer, openTyyCustomerDetail, closeTyyCustomerDetail, submitTyyCommunicationRecord, uploadTyyExcel, crmCustomerStats, crmTodayFollowRows, crmHighIntentRows, crmOverdueReleaseRows, loadCrmCustomers, loadCrmAll, openCrmCustomer, openPublicCrmCustomerDetail, closePublicCrmCustomerDetail, submitPublicCommunicationRecord, saveCrmCustomer, addCrmCommunicationRecord, removeCrmCommunicationRecord, claimCrmCustomer, confirmClaimCrmCustomer, openReleaseCrmCustomer, releaseCrmCustomer, autoReleaseOverdueCustomers, openCrmImport, downloadCrmImportTemplate, previewCrmImport, viewCrmImportBatch, confirmCrmImport, opportunityKeyword, opportunityStageFilter, opportunityView, opportunityDialog, opportunityStages, opportunities, opportunityForm, opportunityStats, opportunityFunnel, opportunityQuoteRows, opportunityNegotiationRows, filteredOpportunities, waitingOpportunities, dashboardOpportunityRows, latestOpportunityRecord, openOpportunity, saveOpportunity, addOpportunityRecord, removeOpportunityRecord, archiveOpportunity, returnOpportunityToPublic, convertOpportunity, convertOpportunityToContract, deleteOpportunity, handleOpportunityAttachmentChange, downloadOpportunityAttachments, removeOpportunityAttachment, persistLocalRows, projectType, projectTypes, certificationSubjectOptions, splitCertificationSubjects, loading, loginForm, loginTimeText, dashboard, projects, projectSummary, certifications, annualReviewSummary, annualReviewRows, annualReviewTotal, annualReviewPage, annualReviewPageSize, annualReviewFilter, annualReviewKeyword, annualReviewBodyFilter, annualReviewBodyList, annualReviewSelected, annualReviewTable, annualReviewRemarkVisible, annualReviewRemarkRow, annualReviewRemarkText, annualReviewBatchModifyVisible, annualReviewBatchStatus, annualReviewBatchAction, annualReviewBatchRemark, annualReviewAuthVisible, annualReviewAuthForm, annualReviewAuthSubmitting, annualReviewAuthError, annualReviewPendingOp, annualReviewDeleteConfirmVisible, annualReviewDeleteConfirmChecked, annualReviewDedupLoading, annualReviewStats, annualReviewImportSummary, annualReviewFilterLabel, annualReviewPages, annualReviewImporting, canDownloadAnnualReview, uploadAnnualReviewExcel, loadAnnualReviewData, dedupAnnualReview, downloadAnnualReview, applyAnnualReviewFilter, applyBodyFilter, onAnnualReviewSelect, cellBg, batchDeleteAnnualReviewRows, openBatchModify, saveBatchModify, submitAnnualReviewAuth, executeAnnualReviewBatchDelete, openAnnualReviewRemark, saveAnnualReviewRemark, operatorPatents, operatorPatentSummary, operatorPatentFiles, trademarks, trademarkSummary, trademarkFiles, contracts, contractSummary, contractFiles, papers, paperSummary, projectFiles, paperFiles, certFiles, stagingFiles, syncLogs, showSyncLogs, costs, files, systemUsers, systemRoles, systemPermissions, systemLoginLogs, selectedRolePermissions, keyword,
       selectedLoginLogIds, onLoginLogSelectionChange, deleteLoginLog, batchDeleteLoginLogs,
       // 批量操作 + 管理员验证
       authModalVisible, authForm, authSubmitting, authErrorMsg, authConfirmToken, authOperationDesc,
@@ -4745,6 +4988,32 @@ function loadLocalObject(key, fallback = {}) {
 
 function defaultAnnouncement() {
   return { title: '', scope: '全员', publisher: '运营部', publishDate: new Date().toISOString().slice(0, 10), expireDate: '', status: '草稿', pinned: false, summary: '' }
+}
+
+function defaultGlobalPopup() {
+  const now = new Date()
+  now.setSeconds(0, 0)
+  return {
+    id: '',
+    title: '',
+    content: '',
+    level: '普通',
+    receiveScope: '全员',
+    targetType: 'all',
+    targetRoleCodes: [],
+    targetDepartmentNames: [],
+    targetUserIds: [],
+    repeatMode: 'once',
+    contentFormat: 'text',
+    status: '草稿',
+    effectiveAt: now.toISOString().slice(0, 16).replace('T', ' '),
+    expireAt: '',
+    requireConfirm: true,
+    targetUrl: '',
+    attachmentName: '',
+    attachmentUrl: '',
+    attachmentType: ''
+  }
 }
 
 function defaultOpportunity() {
@@ -4961,3 +5230,4 @@ const app = createApp(App)
 for (const [key, component] of Object.entries(Icons)) app.component(key, component)
 app.use(ElementPlus, { locale: zhCn })
 app.mount('#app')
+
