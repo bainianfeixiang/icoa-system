@@ -1,6 +1,7 @@
 package com.yidong.icoa.controller;
 
 import com.yidong.icoa.dto.ApiResponse;
+import com.yidong.icoa.service.CustomerAiAssistantService;
 import com.yidong.icoa.service.CustomerAiProfileService;
 import com.yidong.icoa.service.DataScopeService;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,11 +18,14 @@ import java.util.Map;
 @RequestMapping("/api/crm/customer-ai")
 public class CustomerAiProfileController {
     private final CustomerAiProfileService customerAiProfileService;
+    private final CustomerAiAssistantService customerAiAssistantService;
     private final DataScopeService dataScopeService;
 
     public CustomerAiProfileController(CustomerAiProfileService customerAiProfileService,
+                                       CustomerAiAssistantService customerAiAssistantService,
                                        DataScopeService dataScopeService) {
         this.customerAiProfileService = customerAiProfileService;
+        this.customerAiAssistantService = customerAiAssistantService;
         this.dataScopeService = dataScopeService;
     }
 
@@ -45,6 +49,27 @@ public class CustomerAiProfileController {
                                                       HttpServletRequest request) {
         return ApiResponse.ok(customerAiProfileService.generateTalkTrack(
                 id, body == null ? Map.of() : body, dataScopeService.currentUser(request)));
+    }
+
+    @GetMapping("/customers/{id}/assessment")
+    public ApiResponse<Map<String, Object>> assessment(@PathVariable Long id, HttpServletRequest request) {
+        return ApiResponse.ok(customerAiAssistantService.assessment(
+                id, dataScopeService.currentUser(request)));
+    }
+
+    @PostMapping("/customers/{id}/assessment/generate")
+    public ApiResponse<Map<String, Object>> generateAssessment(@PathVariable Long id,
+                                                               HttpServletRequest request) {
+        return ApiResponse.ok(customerAiAssistantService.generateAssessment(
+                id, dataScopeService.currentUser(request)));
+    }
+
+    @PostMapping("/customers/{id}/assistant/chat")
+    public ApiResponse<Map<String, Object>> assistantChat(@PathVariable Long id,
+                                                          @RequestBody(required = false) Map<String, Object> body,
+                                                          HttpServletRequest request) {
+        return ApiResponse.ok(customerAiAssistantService.chat(id, body == null ? Map.of() : body,
+                dataScopeService.currentUser(request)));
     }
 
     @PostMapping("/feedback")

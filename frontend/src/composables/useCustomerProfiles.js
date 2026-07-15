@@ -28,6 +28,11 @@ export function useCustomerProfiles({ api, privateCustomers, opportunities, load
   const customerProfileContext = ref('')
   const customerProfileScript = ref('请选择客户后生成跟进话术。')
   const customerProfileScriptSource = ref('rule')
+  const customerAssistantInput = ref('')
+  const customerAssistantSending = ref(false)
+  const customerAssistantSource = ref('rule')
+  const customerAssistantMessages = ref([{ role: 'assistant', text: '选择客户后，我会结合当前画像解释评分、风险和下一步行动。' }])
+  const customerAssistantSuggestions = ['为什么这样评判？', '当前最大风险是什么？', '下一步应该怎么跟进？', '生成一段沟通话术']
   const customerProfileTasks = ref([])
   const customerProfileLoading = ref(false)
   const customerAiLoading = ref(false)
@@ -62,11 +67,13 @@ export function useCustomerProfiles({ api, privateCustomers, opportunities, load
     const decision = clamp(contactName && contactPhone ? 82 : contactName || contactPhone ? 62 : 38)
     const estimatedAmount = Number(source.estimatedAmount || source.estimated_amount || latestOpportunity?.amount || 0)
     const price = clamp(estimatedAmount > 0 ? 74 : 44)
-    const values = [demand, urgency, clarity, decision, price]
-    const score = Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
+    const aiDimensionMap = new Map((Array.isArray(ai.dimensions) ? ai.dimensions : []).map(item => [item?.key, clamp(item?.value)]))
+    const values = [aiDimensionMap.get('demandFit') ?? demand, aiDimensionMap.get('urgency') ?? urgency, aiDimensionMap.get('clarity') ?? clarity, aiDimensionMap.get('decision') ?? decision, aiDimensionMap.get('price') ?? price]
+    const ruleScore = Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
+    const score = ai.score === undefined || ai.score === null || ai.score === '' ? ruleScore : clamp(Number(ai.score))
     const missing = [!serviceInterest && '需求', !contactName && '联系人', !contactPhone && '电话', !nextFollowDate && '跟进时间'].filter(Boolean)
     const ruleLevel = score >= 80 ? '高价值' : score >= 65 ? '重点培育' : '持续培育'
-    const level = String(ai.opportunityLevel || ruleLevel)
+    const level = String(ai.grade || ai.opportunityLevel || ruleLevel)
     const riskLevel = missing.length >= 3 ? '高' : missing.length ? '中' : '低'
     const customerName = field(source, 'customerName', 'customer_name') || '未命名客户'
     const timeline = communicationRecords.map(item => ({
@@ -107,6 +114,10 @@ export function useCustomerProfiles({ api, privateCustomers, opportunities, load
       latestOpportunity,
       estimatedAmount,
       score,
+      assessmentConclusion: ai.assessmentConclusion || ruleSummary,
+      positiveSignals: listOf(ai.positiveSignals),
+      riskSignals: listOf(ai.riskSignals).length ? listOf(ai.riskSignals) : missing.map(item => `${item}尚未确认`),
+      evidenceGaps: listOf(ai.evidenceGaps).length ? listOf(ai.evidenceGaps) : missing,
       probability: clamp(score - (riskLevel === '高' ? 18 : riskLevel === '中' ? 8 : 2)),
       level,
       riskLevel,
@@ -170,6 +181,7 @@ export function useCustomerProfiles({ api, privateCustomers, opportunities, load
   async function selectCustomerProfile(row) {
     if (!row?.id) return
     const id = String(row.id)
+    if (id !== String(selectedCustomerProfileId.value || '')) resetCustomerAssistant(row)
     selectedCustomerProfileId.value = id
     if (detailById[id]?.communicationRecords && detailById[id]?.aiProfile) return
     const results = await Promise.allSettled([
@@ -197,6 +209,44 @@ export function useCustomerProfiles({ api, privateCustomers, opportunities, load
       ElMessage.warning('客户画像加载失败，请稍后重试')
     } finally {
       customerProfileLoading.value = false
+    }
+  }
+
+  function resetCustomerAssistant(row) {
+    customerAssistantInput.value = ''
+    customerAssistantSource.value = 'rule'
+    customerAssistantMessages.value = [{
+      role: 'assistant',
+      text: row?.assessmentConclusion || `已进入${row?.customerName || '当前客户'}画像上下文。可以问我评分依据、风险或下一步行动。`
+    }]
+  }
+
+  async function sendCustomerProfileAssistant(question = '') {
+    const row = selectedCustomerProfile.value
+    const message = String(question || customerAssistantInput.value || '').trim()
+    if (!row) return ElMessage.warning('请先选择客户')
+    if (!message || customerAssistantSending.value) return
+    customerAssistantMessages.value.push({ role: 'user', text: message })
+    customerAssistantInput.value = ''
+    customerAssistantSending.value = true
+    try {
+      const response = await api.post(`/crm/customer-ai/customers/${row.id}/assistant/chat`, {
+        message,
+        profileId: row.aiProfileId,
+        history: customerAssistantMessages.value.slice(-7)
+      })
+      const result = apiData(response)
+      customerAssistantMessages.value.push({ role: 'assistant', text: result.reply || '当前没有可用回答。' })
+      customerAssistantSource.value = result.source || 'rule'
+    } catch (error) {
+      customerAssistantMessages.value.push({
+        role: 'assistant',
+        text: row.assessmentConclusion || row.nextAction || 'AI服务暂时不可用，请先依据当前规则画像继续跟进。'
+      })
+      customerAssistantSource.value = 'rule-fallback'
+      ElMessage.warning(error?.response?.data?.message || 'AI助手暂不可用，已返回规则评判')
+    } finally {
+      customerAssistantSending.value = false
     }
   }
 
@@ -258,6 +308,7 @@ export function useCustomerProfiles({ api, privateCustomers, opportunities, load
       applyAiProfile(row.id, apiData(response))
       const refreshed = selectedCustomerProfile.value || row
       updateTasks(refreshed)
+      resetCustomerAssistant(refreshed)
       ElMessage.success(refreshed.aiSource === 'deepseek' ? 'DeepSeek智能画像已更新' : 'AI暂不可用，已更新规则画像')
     } catch (error) {
       updateTasks(row)
@@ -309,6 +360,11 @@ export function useCustomerProfiles({ api, privateCustomers, opportunities, load
     customerProfileContext,
     customerProfileScript,
     customerProfileScriptSource,
+    customerAssistantInput,
+    customerAssistantSending,
+    customerAssistantSource,
+    customerAssistantMessages,
+    customerAssistantSuggestions,
     customerProfileTasks,
     loadCustomerProfiles,
     selectCustomerProfile,
@@ -317,6 +373,7 @@ export function useCustomerProfiles({ api, privateCustomers, opportunities, load
     createCustomerProfileTasks,
     generateCustomerProfileScript,
     copyCustomerProfileScript,
+    sendCustomerProfileAssistant,
     submitCustomerAiFeedback,
     customerProfileTagType
   }

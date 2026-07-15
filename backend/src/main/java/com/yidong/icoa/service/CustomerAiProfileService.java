@@ -147,10 +147,10 @@ public class CustomerAiProfileService {
             return fallback;
         }
         Map<String, Object> row = rows.get(0);
-        Map<String, Object> profile = parseJson(text(row.get("profileJson")));
-        if (profile.isEmpty()) {
-            profile = ruleProfile(snapshot, "invalid-cache");
-        }
+        Map<String, Object> cachedProfile = parseJson(text(row.get("profileJson")));
+        Map<String, Object> profile = new LinkedHashMap<>(ruleProfile(snapshot,
+                cachedProfile.isEmpty() ? "invalid-cache" : text(row.get("status"))));
+        profile.putAll(cachedProfile);
         profile.put("id", row.get("id"));
         profile.put("source", row.get("source"));
         profile.put("status", row.get("status"));
@@ -377,15 +377,46 @@ public class CustomerAiProfileService {
         if (decisionRoles.isBlank()) missing.add("决策角色");
         if (nextFollowDate.isBlank()) missing.add("跟进时间");
         if (motive.isBlank()) missing.add("购买动机");
-        int score = intValue(customer.get("demandScore"), serviceInterest.isBlank() ? 48 : 72);
-        score = Math.max(0, Math.min(100, score));
+        int demandFit = clampScore(intValue(customer.get("demandScore"), serviceInterest.isBlank() ? 48 : 72));
+        int urgency = qualitativeScore(text(customer.get("timeUrgency")), 46);
+        int clarity = qualitativeScore(text(customer.get("needClarity")), serviceInterest.isBlank() ? 42 : 68);
+        int decision = decisionRoles.isBlank() ? 38 : 80;
+        int price = priceAcceptanceScore(text(customer.get("priceSensitivity")));
+        int score = Math.round((demandFit + urgency + clarity + decision + price) / 5.0f);
+        double confidence = missing.isEmpty() ? 0.82 : Math.max(0.35, 0.76 - missing.size() * 0.09);
+        String grade = score >= 80 ? "重点推进" : score >= 65 ? "优先培育" : score >= 45 ? "持续跟进" : "补充信息";
+        List<Map<String, Object>> dimensions = List.of(
+                dimension("demandFit", "需求匹配", demandFit),
+                dimension("urgency", "时间紧迫", urgency),
+                dimension("clarity", "需求明确", clarity),
+                dimension("decision", "决策触达", decision),
+                dimension("price", "价格接受", price));
+        List<String> positiveSignals = new ArrayList<>();
+        if (!serviceInterest.isBlank()) positiveSignals.add("意向业务已记录");
+        if (!nextFollowDate.isBlank()) positiveSignals.add("已有明确跟进时间");
+        if (!decisionRoles.isBlank()) positiveSignals.add("决策角色已有记录");
+        if (!motive.isBlank()) positiveSignals.add("购买动机已有记录");
+        List<String> riskSignals = missing.stream()
+                .map(item -> item + "尚未确认")
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        if (text(customer.get("priceSensitivity")).contains("高")) riskSignals.add("价格敏感度较高");
+        String assessmentConclusion = "综合评分" + score + "分，当前建议“" + grade + "”。"
+                + (missing.isEmpty() ? "关键资料较完整，可围绕方案和下一节点推进。"
+                : "评判置信度受" + String.join("、", missing) + "缺失影响。");
 
         Map<String, Object> result = new LinkedHashMap<>();
+        result.put("score", score);
+        result.put("grade", grade);
+        result.put("dimensions", dimensions);
+        result.put("assessmentConclusion", assessmentConclusion);
+        result.put("positiveSignals", positiveSignals);
+        result.put("riskSignals", riskSignals);
+        result.put("evidenceGaps", missing);
         result.put("summary", "当前意向为" + (serviceInterest.isBlank() ? "待确认" : serviceInterest)
                 + "，" + (missing.isEmpty() ? "关键资料较完整，可继续推进。" : "仍需补充" + String.join("、", missing) + "。"));
         result.put("lifecycleStage", text(customer.get("communicationStatus")));
-        result.put("opportunityLevel", score >= 80 ? "高价值" : score >= 65 ? "重点培育" : "持续培育");
-        result.put("confidence", missing.isEmpty() ? 0.78 : Math.max(0.35, 0.72 - missing.size() * 0.09));
+        result.put("opportunityLevel", grade);
+        result.put("confidence", confidence);
         result.put("demandMotives", split(motive.isBlank() ? serviceInterest : motive));
         result.put("decisionRoles", split(decisionRoles));
         result.put("blockers", missing);
@@ -417,13 +448,13 @@ public class CustomerAiProfileService {
 
     private Map<String, Object> normalizeAiProfile(Map<String, Object> ai, Map<String, Object> fallback) {
         Map<String, Object> result = new LinkedHashMap<>(fallback);
-        for (String key : List.of("summary", "lifecycleStage", "opportunityLevel", "dealJudgement",
-                "nextAction", "riskChain", "certPackage")) {
+        for (String key : List.of("summary", "lifecycleStage", "opportunityLevel", "assessmentConclusion",
+                "dealJudgement", "nextAction", "riskChain", "certPackage")) {
             String value = text(ai.get(key));
             if (!value.isBlank()) result.put(key, truncate(value, 1200));
         }
         for (String key : List.of("demandMotives", "decisionRoles", "blockers", "riskTags",
-                "suggestedQuestions", "evidenceIds")) {
+                "positiveSignals", "riskSignals", "evidenceGaps", "suggestedQuestions", "evidenceIds")) {
             List<String> values = stringList(ai.get(key));
             if (!values.isEmpty()) result.put(key, values.stream().limit(12).toList());
         }
@@ -499,9 +530,9 @@ public class CustomerAiProfileService {
                 你是企业认证咨询业务的客户分析助手。输入是已经脱敏的客户事实和带编号证据。
                 只能依据输入证据作出判断；信息不足时必须写“待确认”，禁止虚构客户身份、预算、价格、
                 认证结果、成交概率或承诺。输出必须是一个 JSON 对象，不要输出 Markdown。
-                JSON字段：summary,lifecycleStage,opportunityLevel,confidence,demandMotives,decisionRoles,
-                blockers,riskTags,dealJudgement,nextAction,riskChain,certPackage,suggestedQuestions,
-                evidenceIds,decisionPoint。
+                JSON字段：summary,lifecycleStage,opportunityLevel,confidence,assessmentConclusion,
+                demandMotives,decisionRoles,blockers,riskTags,positiveSignals,riskSignals,evidenceGaps,
+                dealJudgement,nextAction,riskChain,certPackage,suggestedQuestions,evidenceIds,decisionPoint。
                 confidence取0到1；数组字段必须为数组；decisionPoint包含primary、secondary数组、
                 watch数组、reason。所有重要判断应在evidenceIds中列出依据编号。
                 """;
@@ -519,8 +550,9 @@ public class CustomerAiProfileService {
 
     private Map<String, Object> externalProfile(Map<String, Object> profile) {
         Map<String, Object> result = new LinkedHashMap<>();
-        for (String key : List.of("summary", "lifecycleStage", "opportunityLevel", "demandMotives",
-                "decisionRoles", "blockers", "riskTags", "dealJudgement", "nextAction",
+        for (String key : List.of("score", "grade", "summary", "lifecycleStage", "opportunityLevel",
+                "assessmentConclusion", "dimensions", "positiveSignals", "riskSignals", "evidenceGaps",
+                "demandMotives", "decisionRoles", "blockers", "riskTags", "dealJudgement", "nextAction",
                 "certPackage", "suggestedQuestions", "evidenceIds")) {
             if (profile.containsKey(key)) result.put(key, profile.get(key));
         }
@@ -651,6 +683,33 @@ public class CustomerAiProfileService {
     private List<String> stringList(Object value) {
         if (!(value instanceof List<?> list)) return List.of();
         return list.stream().map(this::text).filter(item -> !item.isBlank()).toList();
+    }
+
+    private Map<String, Object> dimension(String key, String label, int value) {
+        return Map.of("key", key, "label", label, "value", clampScore(value));
+    }
+
+    private int clampScore(int value) {
+        return Math.max(0, Math.min(100, value));
+    }
+
+    private int qualitativeScore(String value, int fallback) {
+        if (value == null || value.isBlank()) return clampScore(fallback);
+        String normalized = value.trim().toLowerCase();
+        if (normalized.contains("不明确") || normalized.contains("不紧急") || normalized.contains("不急")
+                || normalized.contains("低") || normalized.contains("模糊")) return 42;
+        if (normalized.contains("高") || normalized.contains("紧急") || normalized.contains("明确")) return 84;
+        if (normalized.contains("中") || normalized.contains("一般")) return 64;
+        return 62;
+    }
+
+    private int priceAcceptanceScore(String value) {
+        if (value == null || value.isBlank()) return 44;
+        String normalized = value.trim().toLowerCase();
+        if (normalized.contains("不敏感") || normalized.contains("低")) return 82;
+        if (normalized.contains("高") || normalized.contains("敏感")) return 45;
+        if (normalized.contains("中") || normalized.contains("一般")) return 64;
+        return 60;
     }
 
     private int intValue(Object value, int fallback) {

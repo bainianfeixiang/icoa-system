@@ -1297,6 +1297,15 @@ const appTemplate = `
               </div>
               <el-alert v-if="selectedCustomerProfile.aiStale" title="客户资料已有变化，建议重新生成智能画像" type="warning" :closable="false" show-icon />
               <el-alert v-else-if="!selectedCustomerProfile.aiEnabled && selectedCustomerProfile.aiStatus !== 'ready'" title="DeepSeek尚未启用，当前展示稳定的规则画像" type="info" :closable="false" show-icon />
+              <section class="customer-ai-assessment-card">
+                <div class="customer-ai-assessment-score"><b>{{ selectedCustomerProfile.score }}</b><span>综合评分</span></div>
+                <div class="customer-ai-assessment-main">
+                  <div class="customer-ai-assessment-title"><h3>AI综合评判</h3><el-tag type="success">{{ selectedCustomerProfile.level }}</el-tag><span>置信度 {{ Math.round(selectedCustomerProfile.aiConfidence * 100) }}%</span></div>
+                  <p>{{ selectedCustomerProfile.assessmentConclusion }}</p>
+                  <div class="customer-ai-signal-row"><span v-for="item in selectedCustomerProfile.positiveSignals" :key="'positive-' + item" class="positive">+ {{ item }}</span><span v-for="item in selectedCustomerProfile.riskSignals" :key="'risk-' + item" class="risk">! {{ item }}</span></div>
+                  <div class="customer-ai-next-action"><b>下一步最佳行动</b><span>{{ selectedCustomerProfile.nextAction }}</span></div>
+                </div>
+              </section>
               <div class="customer-profile-detail-grid">
                 <article><label>联系人</label><strong>{{ selectedCustomerProfile.contactName || '-' }}</strong><span>{{ selectedCustomerProfile.contactPhone || '-' }}</span></article>
                 <article><label>意向业务</label><strong>{{ selectedCustomerProfile.serviceInterest || selectedCustomerProfile.latestOpportunity?.type || '-' }}</strong><span>{{ selectedCustomerProfile.demandMotives?.join('、') || '实际需求待补' }}</span></article>
@@ -1419,6 +1428,15 @@ const appTemplate = `
                 <el-button text type="success" @click="submitCustomerAiFeedback('useful')">有帮助</el-button>
                 <el-button text type="danger" @click="submitCustomerAiFeedback('not-useful')">需改进</el-button>
               </div>
+              <div class="customer-assistant-divider"></div>
+              <div class="panel-title-row customer-assistant-title"><h2>AI运营助手</h2><el-tag size="small" :type="customerAssistantSource === 'deepseek' ? 'success' : 'info'">{{ customerAssistantSource === 'deepseek' ? 'DeepSeek' : '规则保障' }}</el-tag></div>
+              <div class="customer-assistant-messages">
+                <div v-for="(msg, index) in customerAssistantMessages" :key="index" :class="['customer-assistant-message', msg.role]">{{ msg.text }}</div>
+                <div v-if="customerAssistantSending" class="customer-assistant-message assistant loading">正在结合当前画像分析…</div>
+              </div>
+              <div class="customer-assistant-suggestions"><button v-for="item in customerAssistantSuggestions" :key="item" type="button" @click="sendCustomerProfileAssistant(item)">{{ item }}</button></div>
+              <el-input v-model="customerAssistantInput" type="textarea" :rows="2" maxlength="800" show-word-limit placeholder="询问评分依据、风险、下一步或沟通建议" @keydown.ctrl.enter.prevent="sendCustomerProfileAssistant()" />
+              <div class="customer-profile-side-actions"><el-button type="primary" :loading="customerAssistantSending" :disabled="!customerAssistantInput.trim()" @click="sendCustomerProfileAssistant()">发送</el-button><span class="muted-text">Ctrl + Enter</span></div>
             </section>
           </div>
 
