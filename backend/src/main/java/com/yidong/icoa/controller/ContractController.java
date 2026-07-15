@@ -11,6 +11,7 @@ import javax.annotation.PostConstruct;
 import javax.servlet.http.HttpServletRequest;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -89,21 +90,54 @@ public class ContractController {
         addColumn("biz_contract", "created_by", "bigint default null");
         addColumn("biz_contract", "created_by_name", "varchar(100) default null");
         addColumn("biz_contract", "source_opportunity_id", "bigint default null");
+        addColumn("biz_contract", "company_id", "bigint default null");
+        addColumn("biz_contract", "template_id", "bigint default null");
+        addColumn("biz_contract", "template_version", "varchar(64) default null");
+        addColumn("biz_contract", "contract_category", "varchar(64) default 'certification'");
+        addColumn("biz_contract", "other_fee_items_json", "text default null");
         addAmountStageColumns("initial_audit");
         addAmountStageColumns("supervision_audit");
         addAmountStageColumns("recertification_audit");
+        addColumn("biz_contract", "initial_certification_fee", "decimal(12,2) default 0");
+        addColumn("biz_contract", "annual_supervision_fee", "decimal(12,2) default 0");
+        addColumn("biz_contract", "enterprise_material_fee", "decimal(12,2) default 0");
+        addColumn("biz_contract", "other_fee_name", "varchar(200) default null");
+        addColumn("biz_contract", "other_fee_amount", "decimal(12,2) default 0");
+        addColumn("biz_contract", "initial_paid", "tinyint default 0");
+        addColumn("biz_contract", "initial_payment_amount", "decimal(12,2) default 0");
+        addColumn("biz_contract", "annual_paid", "tinyint default 0");
+        addColumn("biz_contract", "annual_payment_amount", "decimal(12,2) default 0");
+        addColumn("biz_contract", "material_paid", "tinyint default 0");
+        addColumn("biz_contract", "material_payment_amount", "decimal(12,2) default 0");
+        addColumn("biz_contract", "other_paid", "tinyint default 0");
+        addColumn("biz_contract", "other_payment_amount", "decimal(12,2) default 0");
+        addColumn("biz_contract", "contract_courier_no", "varchar(200) default null");
+        addColumn("biz_contract", "basic_note", "text default null");
+        addColumn("biz_contract", "contract_note", "text default null");
+        addColumn("biz_contract", "process_note", "text default null");
+        addColumn("biz_contract", "payment_note", "text default null");
+        addColumn("biz_contract", "archive_note", "text default null");
     }
 
     @GetMapping
     public ApiResponse<List<Map<String, Object>>> list(@RequestParam(defaultValue = "") String keyword,
+                                                       @RequestParam(defaultValue = "all") String period,
+                                                       @RequestParam(required = false) Integer year,
+                                                       @RequestParam(required = false) Integer quarter,
+                                                       @RequestParam(required = false) Integer month,
                                                        HttpServletRequest request) {
         String like = "%" + keyword + "%";
         String scope = dataScopeService.scopeCondition(dataScopeService.currentUser(request), "c", false);
+        String periodFilter = contractPeriodCondition(normalizeSelection(period, year, quarter, month), "c");
         return ApiResponse.ok(jdbcTemplate.queryForList("""
                 select c.*,
+                       cp.company_name signing_company_name,
+                       ct.template_name contract_template_name,
                        (select count(*) from biz_business_file f where f.biz_type='CONTRACT' and f.biz_id=c.id and f.deleted=0) file_count
                 from biz_contract c
-                where c.deleted=0 and %s
+                left join biz_company_profile cp on cp.id=c.company_id and cp.deleted=0
+                left join biz_contract_template ct on ct.id=c.template_id and ct.deleted=0
+                where c.deleted=0 and %s and %s
                   and (ifnull(c.contract_no,'') like ?
                     or ifnull(c.contract_name,'') like ?
                     or ifnull(c.customer_name,'') like ?
@@ -111,20 +145,27 @@ public class ContractController {
                     or ifnull(c.related_biz_name,'') like ?)
                 order by c.updated_at desc
                 limit 500
-                """.formatted(scope), like, like, like, like, like));
+                """.formatted(scope, periodFilter), like, like, like, like, like));
     }
 
     @GetMapping("/summary")
-    public ApiResponse<Map<String, Object>> summary(HttpServletRequest request) {
+    public ApiResponse<Map<String, Object>> summary(@RequestParam(defaultValue = "all") String period,
+                                                    @RequestParam(required = false) Integer year,
+                                                    @RequestParam(required = false) Integer quarter,
+                                                    @RequestParam(required = false) Integer month,
+                                                    HttpServletRequest request) {
         String scope = dataScopeService.scopeCondition(dataScopeService.currentUser(request), "", false);
+        String periodFilter = contractPeriodCondition(normalizeSelection(period, year, quarter, month), "");
+        String filter = scope + " and " + periodFilter;
         Map<String, Object> data = new HashMap<>();
-        data.put("total", count("select count(*) from biz_contract where deleted=0 and " + scope));
-        data.put("contractTotal", money("select ifnull(sum(contract_amount),0) from biz_contract where deleted=0 and " + scope));
-        data.put("purchaseTotal", money("select ifnull(sum(purchase_amount),0) from biz_contract where deleted=0 and " + scope));
-        data.put("paymentTotal", money("select ifnull(sum(payment_amount),0) from biz_contract where deleted=0 and " + scope));
-        data.put("unpaidTotal", money("select ifnull(sum(greatest(ifnull(contract_amount,0)-ifnull(payment_amount,0),0)),0) from biz_contract where deleted=0 and " + scope));
-        data.put("invoiceTotal", money("select ifnull(sum(invoice_amount),0) from biz_contract where deleted=0 and " + scope));
-        data.put("expiringSoon", count("select count(*) from biz_contract where deleted=0 and " + scope + " and expiry_date is not null and expiry_date between curdate() and date_add(curdate(), interval 60 day)"));
+        data.put("total", count("select count(*) from biz_contract where deleted=0 and " + filter));
+        data.put("contractTotal", money("select ifnull(sum(contract_amount),0) from biz_contract where deleted=0 and " + filter));
+        data.put("purchaseTotal", money("select ifnull(sum(purchase_amount),0) from biz_contract where deleted=0 and " + filter));
+        data.put("netSalesTotal", money("select ifnull(sum(ifnull(contract_amount,0)-ifnull(purchase_amount,0)),0) from biz_contract where deleted=0 and " + filter));
+        data.put("paymentTotal", money("select ifnull(sum(payment_amount),0) from biz_contract where deleted=0 and " + filter));
+        data.put("unpaidTotal", money("select ifnull(sum(greatest(ifnull(contract_amount,0)-ifnull(payment_amount,0),0)),0) from biz_contract where deleted=0 and " + filter));
+        data.put("invoiceTotal", money("select ifnull(sum(invoice_amount),0) from biz_contract where deleted=0 and " + filter));
+        data.put("expiringSoon", count("select count(*) from biz_contract where deleted=0 and " + filter + " and expiry_date is not null and expiry_date between curdate() and date_add(curdate(), interval 60 day)"));
         return ApiResponse.ok(data);
     }
 
@@ -204,6 +245,7 @@ public class ContractController {
                 val(p, "riskNote", ""), val(p, "remark", ""), longOrNull(p.get("sourceOpportunityId")),
                 dataScopeService.currentUserId(user), dataScopeService.currentRealName(user));
         Long id = jdbcTemplate.queryForObject("select id from biz_contract where contract_no=?", Long.class, no);
+        updateNewContractFields(id, p);
         markOpportunityContract(p.get("sourceOpportunityId"), id);
         return ApiResponse.ok(Map.of("id", id, "contractNo", no));
     }
@@ -248,8 +290,34 @@ public class ContractController {
                 emptyToNull(p.get("signDate")), emptyToNull(p.get("effectiveDate")), emptyToNull(p.get("expiryDate")),
                 emptyToNull(p.get("nextPaymentDate")), val(p, "riskNote", str(existing, "risk_note")),
                 val(p, "remark", str(existing, "remark")), longOrNull(p.get("sourceOpportunityId")), id);
+        updateNewContractFields(id, p);
         markOpportunityContract(p.get("sourceOpportunityId"), id);
         return ApiResponse.ok(null);
+    }
+
+    private void updateNewContractFields(Long id, Map<String, Object> p) {
+        if (id == null || p == null || !(p.containsKey("initialCertificationFee") || p.containsKey("contractCategory"))) return;
+        jdbcTemplate.update("""
+                update biz_contract set
+                  contract_category=?, other_fee_items_json=?, company_id=?, template_id=?, template_version=?,
+                  initial_certification_fee=?, annual_supervision_fee=?, enterprise_material_fee=?,
+                  other_fee_name=?, other_fee_amount=?,
+                  initial_paid=?, initial_payment_amount=?, annual_paid=?, annual_payment_amount=?,
+                  material_paid=?, material_payment_amount=?, other_paid=?, other_payment_amount=?,
+                  contract_courier_no=?, basic_note=?, contract_note=?, process_note=?, payment_note=?, archive_note=?
+                where id=? and deleted=0
+                """,
+                val(p, "contractCategory", "certification"), val(p, "otherFeeItemsJson", ""),
+                longOrNull(p.get("companyId")), longOrNull(p.get("templateId")), val(p, "templateVersion", ""),
+                doubleValue(p.get("initialCertificationFee")), doubleValue(p.get("annualSupervisionFee")),
+                doubleValue(p.get("enterpriseMaterialFee")), val(p, "otherFeeName", ""),
+                doubleValue(p.get("otherFeeAmount")), truthy(p.get("initialPaid")) ? 1 : 0,
+                doubleValue(p.get("initialPaymentAmount")), truthy(p.get("annualPaid")) ? 1 : 0,
+                doubleValue(p.get("annualPaymentAmount")), truthy(p.get("materialPaid")) ? 1 : 0,
+                doubleValue(p.get("materialPaymentAmount")), truthy(p.get("otherPaid")) ? 1 : 0,
+                doubleValue(p.get("otherPaymentAmount")), val(p, "contractCourierNo", ""),
+                val(p, "basicNote", ""), val(p, "contractNote", ""), val(p, "processNote", ""),
+                val(p, "paymentNote", ""), val(p, "archiveNote", ""), id);
     }
 
     private String str(Map<String, Object> map, String key) {
@@ -488,6 +556,31 @@ public class ContractController {
         Object value = jdbcTemplate.queryForObject(sql, Object.class);
         return value == null ? 0 : value;
     }
+
+    private String contractPeriodCondition(PeriodSelection selection, String alias) {
+        if ("all".equals(selection.period())) return "1=1";
+        String prefix = alias == null || alias.isBlank() ? "" : alias + ".";
+        String dateExpr = "ifnull(" + prefix + "sign_date, ifnull(" + prefix + "effective_date, date(" + prefix + "updated_at)))";
+        return switch (selection.period()) {
+            case "quarter" -> "year(" + dateExpr + ")=" + selection.year() + " and quarter(" + dateExpr + ")=" + selection.quarter();
+            case "month" -> "year(" + dateExpr + ")=" + selection.year() + " and month(" + dateExpr + ")=" + selection.month();
+            default -> "year(" + dateExpr + ")=" + selection.year();
+        };
+    }
+
+    private PeriodSelection normalizeSelection(String period, Integer year, Integer quarter, Integer month) {
+        LocalDate now = LocalDate.now();
+        String normalizedPeriod = switch (period == null ? "all" : period) {
+            case "year", "quarter", "month" -> period;
+            default -> "all";
+        };
+        int normalizedYear = year == null ? now.getYear() : Math.max(2000, Math.min(2100, year));
+        int normalizedQuarter = quarter == null ? ((now.getMonthValue() - 1) / 3 + 1) : Math.max(1, Math.min(4, quarter));
+        int normalizedMonth = month == null ? now.getMonthValue() : Math.max(1, Math.min(12, month));
+        return new PeriodSelection(normalizedPeriod, normalizedYear, normalizedQuarter, normalizedMonth);
+    }
+
+    private record PeriodSelection(String period, int year, int quarter, int month) {}
 
     private record StageAmounts(double contractAmount, double purchaseAmount, double paymentAmount,
                                 double unpaidAmount, double invoiceAmount, double uninvoicedAmount) {}

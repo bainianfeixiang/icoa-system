@@ -74,6 +74,10 @@ CREATE TABLE IF NOT EXISTS biz_project (
   customer_name VARCHAR(200) DEFAULT NULL,
   business_time DATE DEFAULT NULL,
   order_time DATE DEFAULT NULL,
+  contract_order_no VARCHAR(100) DEFAULT NULL,
+  contract_order_name VARCHAR(200) DEFAULT NULL,
+  contract_order_amount DECIMAL(12,2) DEFAULT 0,
+  contract_order_date DATE DEFAULT NULL,
   project_amount DECIMAL(12,2) DEFAULT 0,
   purchase_unit VARCHAR(200) DEFAULT NULL,
   purchase_amount DECIMAL(12,2) DEFAULT 0,
@@ -102,9 +106,44 @@ CREATE TABLE IF NOT EXISTS biz_project (
   deleted TINYINT NOT NULL DEFAULT 0,
   INDEX idx_project_type (project_type),
   INDEX idx_project_status (status),
+  INDEX idx_project_contract_order (contract_order_no),
   INDEX idx_project_owner (owner_id),
   INDEX idx_project_plan_date (planned_finish_date),
   INDEX idx_project_source_sheet (source_sheet)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS biz_supplier (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  supplier_name VARCHAR(200) NOT NULL,
+  contact_name VARCHAR(100) DEFAULT NULL,
+  contact_phone VARCHAR(64) DEFAULT NULL,
+  supplier_type VARCHAR(32) DEFAULT '综合供应商',
+  status VARCHAR(16) NOT NULL DEFAULT '合作中',
+  remark VARCHAR(1000) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted TINYINT NOT NULL DEFAULT 0,
+  INDEX idx_supplier_status (status),
+  INDEX idx_supplier_name (supplier_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS biz_product_service (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  item_name VARCHAR(200) NOT NULL,
+  item_type VARCHAR(16) NOT NULL DEFAULT '服务',
+  supplier_id BIGINT DEFAULT NULL,
+  supplier_name VARCHAR(200) DEFAULT NULL,
+  spec_content VARCHAR(500) DEFAULT NULL,
+  unit VARCHAR(32) DEFAULT NULL,
+  reference_price DECIMAL(12,2) DEFAULT 0,
+  status VARCHAR(16) NOT NULL DEFAULT '启用',
+  remark VARCHAR(1000) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted TINYINT NOT NULL DEFAULT 0,
+  INDEX idx_product_service_supplier (supplier_id),
+  INDEX idx_product_service_status (status),
+  INDEX idx_product_service_name (item_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS biz_opportunity (
@@ -472,8 +511,13 @@ INSERT IGNORE INTO sys_role_permission (role_code, perm_code) VALUES
 INSERT IGNORE INTO sys_permission (perm_code, perm_name, perm_type, parent_code, path_pattern, sort_no) VALUES
 ('opportunities:view','商机管理','menu',NULL,'GET:/api/opportunities/**',65),
 ('opportunities:write','商机维护','button','opportunities:view','POST:/api/opportunities/**;PUT:/api/opportunities/**;DELETE:/api/opportunities/**',66),
-('announcements:view','运营事务通知','menu',NULL,'GET:/api/announcements/**',67),
-('announcements:write','运营事务通知维护','button','announcements:view','POST:/api/announcements/**;PUT:/api/announcements/**;DELETE:/api/announcements/**',68),
+('quotations:view','报价单管理查看','menu','opportunities:view','GET:/api/quotations/**',68),
+('quotations:write','报价单管理维护','button','quotations:view','POST:/api/quotations/**;PUT:/api/quotations/**;DELETE:/api/quotations/**',69),
+('quotations:seal','报价单印章维护','button','quotations:view',NULL,70),
+('quotations:company','报价公司维护','button','quotations:view',NULL,71),
+('quotations:approve','报价单审批','button','quotations:view',NULL,72),
+('announcements:view','信息发布','menu',NULL,'GET:/api/announcements/**',67),
+('announcements:write','信息发布维护','button','announcements:view','POST:/api/announcements/**;PUT:/api/announcements/**;DELETE:/api/announcements/**',68),
 ('notifications:view','站内通知查看','button','dashboard:view','GET:/api/notifications/**;POST:/api/notifications/**',69),
 ('notifications:write','站内通知发送','button','operationTracking:view','POST:/api/operation-tracking/sales-daily/remind',70),
 ('globalPopup:view','全员弹窗提示','menu','announcements:view','GET:/api/global-popups/**',71),
@@ -486,6 +530,12 @@ INSERT IGNORE INTO sys_role_permission (role_code, perm_code) VALUES
 ('operation_manager','opportunities:view'),('operation_manager','opportunities:write'),
 ('investment_manager','opportunities:view'),('investment_manager','opportunities:write'),
 ('sales_consultant','opportunities:view'),('sales_consultant','opportunities:write'),
+('system_admin','quotations:view'),('system_admin','quotations:write'),('system_admin','quotations:seal'),('system_admin','quotations:company'),('system_admin','quotations:approve'),
+('super_admin','quotations:view'),('super_admin','quotations:write'),('super_admin','quotations:seal'),('super_admin','quotations:company'),('super_admin','quotations:approve'),
+('operation_manager','quotations:view'),('operation_manager','quotations:write'),('operation_manager','quotations:seal'),('operation_manager','quotations:company'),('operation_manager','quotations:approve'),
+('admin','quotations:view'),('admin','quotations:write'),('admin','quotations:seal'),('admin','quotations:company'),('admin','quotations:approve'),
+('sales_manager','quotations:view'),('sales_manager','quotations:write'),('sales_manager','quotations:seal'),('sales_manager','quotations:company'),('sales_manager','quotations:approve'),
+('sales_consultant','quotations:view'),('sales_consultant','quotations:write'),('sales_consultant','quotations:seal'),
 ('investment_consultant','opportunities:view'),('investment_consultant','opportunities:write'),
 ('super_admin','announcements:view'),('super_admin','announcements:write'),
 ('operation_manager','announcements:view'),('operation_manager','announcements:write'),
@@ -565,6 +615,10 @@ CREATE TABLE IF NOT EXISTS biz_work_daily (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   deleted TINYINT NOT NULL DEFAULT 0,
+  active_record_key VARCHAR(500) GENERATED ALWAYS AS (
+    CASE WHEN deleted=0 THEN CONCAT(period_label,'|',work_day,'|',IFNULL(owner_id,0),'|',IFNULL(project,'')) ELSE NULL END
+  ) STORED,
+  UNIQUE INDEX uk_work_daily_active_record (active_record_key),
   INDEX idx_work_daily_period (period_label),
   INDEX idx_work_daily_owner (owner_id),
   INDEX idx_work_daily_day (work_day)

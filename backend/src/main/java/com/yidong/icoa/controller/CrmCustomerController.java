@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -67,6 +68,13 @@ public class CrmCustomerController {
                   industry varchar(100) default null,
                   source varchar(100) default null,
                   service_interest varchar(255) default null,
+                  customer_motive varchar(64) default null,
+                  price_sensitivity varchar(32) default null,
+                  need_clarity varchar(32) default null,
+                  time_urgency varchar(32) default null,
+                  decision_roles varchar(255) default null,
+                  demand_score int default 0,
+                  demand_level varchar(32) default null,
                   tags varchar(500) default null,
                   customer_level varchar(32) default null,
                   communication_status varchar(32) default '第一次沟通',
@@ -223,6 +231,13 @@ public class CrmCustomerController {
         addColumn("crm_customer", "expected_close_date", "date default null");
         addColumn("crm_customer", "loss_reason", "varchar(500) default null");
         addColumn("crm_customer", "business_line", "varchar(32) default 'sales'");
+        addColumn("crm_customer", "customer_motive", "varchar(64) default null");
+        addColumn("crm_customer", "price_sensitivity", "varchar(32) default null");
+        addColumn("crm_customer", "need_clarity", "varchar(32) default null");
+        addColumn("crm_customer", "time_urgency", "varchar(32) default null");
+        addColumn("crm_customer", "decision_roles", "varchar(255) default null");
+        addColumn("crm_customer", "demand_score", "int default 0");
+        addColumn("crm_customer", "demand_level", "varchar(32) default null");
         addColumn("crm_customer_communication_record", "communication_no", "int default null");
         addColumn("sys_user", "name_initials", "varchar(16) default null");
         addUniqueIndex("crm_customer", "uk_crm_customer_code", "customer_code");
@@ -313,7 +328,10 @@ public class CrmCustomerController {
         StringBuilder sql = new StringBuilder("""
                 select id, customer_code customerCode, customer_name customerName, credit_code creditCode,
                        contact_name contactName, contact_phone contactPhone, wechat, address, region, industry, source,
-                       service_interest serviceInterest, customer_level customerLevel,
+                       service_interest serviceInterest, customer_motive customerMotive,
+                       price_sensitivity priceSensitivity, need_clarity needClarity, time_urgency timeUrgency,
+                       decision_roles decisionRoles, demand_score demandScore, demand_level demandLevel,
+                       customer_level customerLevel,
                        communication_status communicationStatus, status,
                        deal_status dealStatus, pool_type poolType, owner_id ownerId, owner_name ownerName,
                        created_by createdBy, created_by_name createdByName,
@@ -351,6 +369,7 @@ public class CrmCustomerController {
                   and (ifnull(customer_code,'') like ?
                     or ifnull(customer_name,'') like ? or ifnull(contact_name,'') like ?
                     or ifnull(contact_phone,'') like ? or ifnull(address,'') like ? or ifnull(service_interest,'') like ?
+                    or ifnull(customer_motive,'') like ? or ifnull(decision_roles,'') like ?
                     or ifnull(owner_name,'') like ?
                     or ifnull(public_source_owner_name,'') like ?
                     or ifnull(created_by_name,'') like ?)
@@ -359,7 +378,7 @@ public class CrmCustomerController {
         List<Object> argList = new ArrayList<>();
         argList.add(pool);
         argList.add(like); argList.add(like); argList.add(like); argList.add(like);
-        argList.add(like); argList.add(like); argList.add(like); argList.add(like); argList.add(like);
+        argList.add(like); argList.add(like); argList.add(like); argList.add(like); argList.add(like); argList.add(like); argList.add(like);
 
         // 公海池额外过滤
         if (publicPool) {
@@ -435,6 +454,8 @@ public class CrmCustomerController {
                       and not exists (
                         select 1 from biz_opportunity o
                         where o.deleted=0 and o.crm_customer_id=crm_customer.id
+                          and ifnull(o.archived,0)=0
+                          and ifnull(o.result_status,'跟进中')='跟进中'
                       )
                     """);
             // 商机阶段筛选
@@ -524,7 +545,10 @@ public class CrmCustomerController {
         return ApiResponse.ok(jdbcTemplate.queryForMap("""
                 select id,customer_code customerCode,customer_name customerName,credit_code creditCode,
                        contact_name contactName,contact_phone contactPhone,wechat,address,region,industry,source,
-                       service_interest serviceInterest,customer_level customerLevel,
+                       service_interest serviceInterest,customer_motive customerMotive,
+                       price_sensitivity priceSensitivity,need_clarity needClarity,time_urgency timeUrgency,
+                       decision_roles decisionRoles,demand_score demandScore,demand_level demandLevel,
+                       customer_level customerLevel,
                        communication_status communicationStatus,status,deal_status dealStatus,pool_type poolType,
                        owner_id ownerId,owner_name ownerName,created_by createdBy,created_by_name createdByName,
                        date_format(private_started_at,'%Y-%m-%d %H:%i') privateStartedAt,
@@ -535,6 +559,16 @@ public class CrmCustomerController {
                        date_format(updated_at,'%Y-%m-%d %H:%i') updatedAt
                 from crm_customer where id=? and deleted=0
                 """, id));
+    }
+
+    @GetMapping("/duplicate-check")
+    public ApiResponse<Map<String, Object>> duplicateCheck(@RequestParam(defaultValue = "") String customerName,
+                                                           @RequestParam(defaultValue = "") String contactPhone,
+                                                           @RequestParam(required = false) Long excludeId) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("customerName", customerName);
+        body.put("contactPhone", contactPhone);
+        return ApiResponse.ok(duplicateCustomerResult(body, excludeId));
     }
 
     @GetMapping("/{id}/communication-records")
@@ -645,30 +679,41 @@ public class CrmCustomerController {
         String ownerName = privatePool ? realName : "";
         String customerCode = privatePool ? nextCustomerCode(user) : "";
         String businessLine = val(body, "businessLine", getBusinessLine(user));
+        if (privatePool) validatePrivateRequiredFields(body);
+        String customerMarker = privatePool ? requiredPrivateMarkerColor(body) : markerColor(body);
+        Object nextFollowDate = privatePool ? privateNextFollowDate(body, customerMarker) : date(body.get("nextFollowDate"));
         validateServiceInterest(required(body, "serviceInterest"));
+        String customerMotive = privatePool ? requiredCustomerMotive(body) : val(body, "customerMotive", "");
+        String decisionRoles = validateDecisionRoles(val(body, "decisionRoles", ""));
         String source = validateSource(val(body, "source", "电话营销"));
-        enterpriseNameUniquenessService.assertUnique(required(body, "customerName"), null);
         String duplicateMessage = duplicateCustomerMessage(body, null);
         if (!duplicateMessage.isBlank()) return ApiResponse.badRequest(duplicateMessage);
+        enterpriseNameUniquenessService.assertUnique(required(body, "customerName"), null);
         jdbcTemplate.update("""
                 insert into crm_customer(customer_code, customer_name, credit_code, contact_name, contact_phone, wechat, address, region,
-                  industry, source, service_interest, tags, customer_level, communication_status, status, deal_status, pool_type,
+                  industry, source, service_interest, customer_motive, price_sensitivity, need_clarity, time_urgency, decision_roles,
+                  demand_score, demand_level, tags, customer_level, communication_status, status, deal_status, pool_type,
                   owner_id, owner_name, private_started_at, last_private_owner_id, last_private_owner_name,
                   public_source_owner_id, public_source_owner_name, public_source_at, release_reason,
                   protected_until, protected_reason, next_follow_date, release_at, pinned, marker_color,
                   remark, created_by, created_by_name, business_line)
-                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """, customerCode, required(body, "customerName"), val(body, "creditCode", ""), required(body, "contactName"),
                 required(body, "contactPhone"), val(body, "wechat", ""), val(body, "address", ""), required(body, "region"),
-                val(body, "industry", ""), source, required(body, "serviceInterest"),
+                val(body, "industry", ""), source, required(body, "serviceInterest"), customerMotive,
+                validatePriceSensitivity(val(body, "priceSensitivity", "中")),
+                validateNeedClarity(val(body, "needClarity", "一般")),
+                validateTimeUrgency(val(body, "timeUrgency", "正常")),
+                decisionRoles,
+                intVal(body, "demandScore", 0), val(body, "demandLevel", ""),
                 "", val(body, "customerLevel", "中意向"), communicationStatus(body), val(body, "status", "新客户"),
                 val(body, "dealStatus", "未成交"), pool, ownerId, ownerName,
                 privatePool ? now() : null, privatePool ? ownerId : null, privatePool ? ownerName : "",
                 longOrNull(body.get("publicSourceOwnerId")), val(body, "publicSourceOwnerName", ""),
                 dateTime(body.get("publicSourceAt")), val(body, "releaseReason", ""),
                 date(body.get("protectedUntil")), val(body, "protectedReason", ""),
-                date(body.get("nextFollowDate")), privatePool ? LocalDate.now().plusMonths(2).toString() : null,
-                bool(body.get("pinned")), markerColor(body), val(body, "remark", ""), userId, realName, businessLine);
+                nextFollowDate, privatePool ? LocalDate.now(ZoneId.of("Asia/Shanghai")).plusMonths(2).toString() : null,
+                bool(body.get("pinned")), customerMarker, val(body, "remark", ""), userId, realName, businessLine);
         Long id = jdbcTemplate.queryForObject("select last_insert_id()", Long.class);
         insertInitialCommunicationRecords(id, body.get("communicationRecords"), user);
         log(id, "create", "", pool, "", ownerName, "新建客户", user);
@@ -683,23 +728,36 @@ public class CrmCustomerController {
             return ApiResponse.forbidden("销售顾问提交客户信息后不可修改，请联系运营主管处理");
         }
         validateServiceInterest(required(body, "serviceInterest"));
+        String existingPool = jdbcTemplate.queryForObject(
+                "select pool_type from crm_customer where id=? and deleted=0", String.class, id);
+        boolean privatePool = "private".equals(existingPool);
+        if (privatePool) validatePrivateRequiredFields(body);
+        String customerMarker = privatePool ? requiredPrivateMarkerColor(body) : markerColor(body);
+        Object nextFollowDate = privatePool ? privateNextFollowDate(body, customerMarker) : date(body.get("nextFollowDate"));
+        String customerMotive = "private".equals(existingPool) ? requiredCustomerMotive(body) : val(body, "customerMotive", "");
+        String decisionRoles = validateDecisionRoles(val(body, "decisionRoles", ""));
         String source = validateSource(val(body, "source", "电话营销"));
-        enterpriseNameUniquenessService.assertUnique(required(body, "customerName"),
-                new EnterpriseNameUniquenessService.Ref("crm_customer", id));
         String duplicateMessage = duplicateCustomerMessage(body, id);
         if (!duplicateMessage.isBlank()) return ApiResponse.badRequest(duplicateMessage);
+        enterpriseNameUniquenessService.assertUnique(required(body, "customerName"),
+                new EnterpriseNameUniquenessService.Ref("crm_customer", id));
         int updated = jdbcTemplate.update("""
                 update crm_customer set customer_name=?, credit_code=?, contact_name=?, contact_phone=?, wechat=?, address=?,
-                  region=?, industry=?, source=?, service_interest=?, tags=?, customer_level=?, communication_status=?, status=?,
+                  region=?, industry=?, source=?, service_interest=?, customer_motive=?, price_sensitivity=?, need_clarity=?, time_urgency=?,
+                  decision_roles=?, demand_score=?, demand_level=?, tags=?, customer_level=?, communication_status=?, status=?,
                   deal_status=?, protected_until=?, protected_reason=?, next_follow_date=?, pinned=?,
                   marker_color=?, remark=?
                 where id=? and deleted=0 and (pool_type='public' or owner_id=? or ?)
                 """, required(body, "customerName"), val(body, "creditCode", ""), val(body, "contactName", ""),
                 val(body, "contactPhone", ""), val(body, "wechat", ""), val(body, "address", ""), val(body, "region", ""),
-                val(body, "industry", ""), source, val(body, "serviceInterest", ""),
+                val(body, "industry", ""), source, val(body, "serviceInterest", ""), customerMotive,
+                validatePriceSensitivity(val(body, "priceSensitivity", "中")),
+                validateNeedClarity(val(body, "needClarity", "一般")),
+                validateTimeUrgency(val(body, "timeUrgency", "正常")),
+                decisionRoles, intVal(body, "demandScore", 0), val(body, "demandLevel", ""),
                 "", val(body, "customerLevel", "中意向"), communicationStatus(body), val(body, "status", "新客户"),
                 val(body, "dealStatus", "未成交"), date(body.get("protectedUntil")), val(body, "protectedReason", ""),
-                date(body.get("nextFollowDate")), bool(body.get("pinned")), markerColor(body),
+                nextFollowDate, bool(body.get("pinned")), customerMarker,
                 val(body, "remark", ""), id, dataScopeService.currentUserId(user), isManager(user));
         if (updated == 0) return ApiResponse.forbidden("record not found or forbidden");
         return ApiResponse.ok(Map.of("id", id));
@@ -1018,6 +1076,57 @@ public class CrmCustomerController {
         return value;
     }
 
+    private String requiredCustomerMotive(Map<String, Object> body) {
+        String value = val(body, "customerMotive", "").trim();
+        if (value.isBlank()) throw new IllegalArgumentException("客户实际需求不能为空");
+        List<String> allowed = List.of("投标", "验厂", "供应商准入", "平台入驻", "续期换证", "合规补齐", "决策链复杂", "观望培育");
+        for (String item : value.split("[,，、;；]")) {
+            String trimmed = item.trim();
+            if (trimmed.isBlank()) continue;
+            if (!allowed.contains(trimmed)) throw new IllegalArgumentException("客户实际需求不在允许范围内");
+        }
+        return value;
+    }
+
+    private String validatePriceSensitivity(String value) {
+        String normalized = value == null || value.isBlank() ? "中" : value.trim();
+        if (!List.of("高", "中", "低").contains(normalized)) throw new IllegalArgumentException("价格敏感度不在允许范围内");
+        return normalized;
+    }
+
+    private String validateNeedClarity(String value) {
+        String normalized = value == null || value.isBlank() ? "一般" : value.trim();
+        if (!List.of("明确", "一般", "模糊").contains(normalized)) throw new IllegalArgumentException("需求明确度不在允许范围内");
+        return normalized;
+    }
+
+    private String validateTimeUrgency(String value) {
+        String normalized = value == null || value.isBlank() ? "正常" : value.trim();
+        if (!List.of("紧急", "正常", "暂不急").contains(normalized)) throw new IllegalArgumentException("时间紧迫度不在允许范围内");
+        return normalized;
+    }
+
+    private String validateDecisionRoles(String value) {
+        if (value == null || value.isBlank()) return "";
+        List<String> allowed = List.of("企业负责人", "财务或行政负责人", "项目负责人");
+        for (String item : value.split("[,，、;；]")) {
+            String trimmed = item.trim();
+            if (trimmed.isBlank()) continue;
+            if (!allowed.contains(trimmed)) throw new IllegalArgumentException("决策人不在允许范围内");
+        }
+        return value;
+    }
+
+    private int intVal(Map<String, Object> body, String key, int fallback) {
+        try {
+            Object value = body == null ? null : body.get(key);
+            if (value == null || String.valueOf(value).isBlank()) return fallback;
+            return Integer.parseInt(String.valueOf(value));
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
     private String val(Map<String, Object> p, String key, Object def) {
         if (p == null) return String.valueOf(def == null ? "" : def);
         Object value = p.get(key);
@@ -1067,28 +1176,100 @@ public class CrmCustomerController {
         return color;
     }
 
+    private String requiredPrivateMarkerColor(Map<String, Object> body) {
+        String color = markerColor(body);
+        if (!List.of("high", "middle", "low", "none").contains(color)) {
+            throw new IllegalArgumentException("请选择有效的意向标记");
+        }
+        return color;
+    }
+
+    private void validatePrivateRequiredFields(Map<String, Object> body) {
+        required(body, "industry");
+        requiredCustomerMotive(body);
+        validateTimeUrgency(required(body, "timeUrgency"));
+        validateNeedClarity(required(body, "needClarity"));
+        validateDecisionRoles(required(body, "decisionRoles"));
+        validatePriceSensitivity(required(body, "priceSensitivity"));
+    }
+
+    private Object privateNextFollowDate(Map<String, Object> body, String markerColor) {
+        Object provided = date(body.get("nextFollowDate"));
+        if (provided != null) return provided;
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
+        if ("high".equals(markerColor) || "middle".equals(markerColor)) return today.plusDays(1).toString();
+        if ("low".equals(markerColor)) return today.plusDays(5).toString();
+        return null;
+    }
+
     private String communicationStatus(Map<String, Object> body) {
         String value = val(body, "communicationStatus", "");
         return value.isBlank() ? "第一次沟通" : value;
     }
 
     private String duplicateCustomerMessage(Map<String, Object> body, Long excludeId) {
-        String contactPhone = val(body, "contactPhone", "").trim();
+        Map<String, Object> result = duplicateCustomerResult(body, excludeId);
         List<String> duplicates = new ArrayList<>();
-        if (!contactPhone.isBlank() && duplicateExists("contact_phone", contactPhone, excludeId)) {
-            duplicates.add("联系电话");
-        }
+        if (Boolean.TRUE.equals(result.get("duplicateName"))) duplicates.add("客户名称");
+        if (Boolean.TRUE.equals(result.get("duplicatePhone"))) duplicates.add("联系电话");
         return duplicates.isEmpty() ? "" : String.join("和", duplicates) + "已存在，不能重复录入";
     }
 
-    private boolean duplicateExists(String column, String value, Long excludeId) {
-        String sql = "select count(*) from crm_customer where deleted=0 and trim(" + column + ")=?";
-        Object[] args = excludeId == null ? new Object[]{value} : new Object[]{value, excludeId};
+    private Map<String, Object> duplicateCustomerResult(Map<String, Object> body, Long excludeId) {
+        String customerName = normalizeName(val(body, "customerName", ""));
+        String contactPhone = normalizePhone(val(body, "contactPhone", ""));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("duplicateName", false);
+        result.put("duplicatePhone", false);
+        result.put("matches", List.of());
+        if (customerName.isBlank() && contactPhone.isBlank()) return result;
+
+        String sql = """
+                select id, customer_name customerName, contact_phone contactPhone, pool_type poolType, owner_name ownerName
+                from crm_customer
+                where deleted=0
+                  and ((?<>'' and trim(customer_name)=?)
+                    or (?<>'' and replace(replace(replace(replace(ifnull(contact_phone,''),' ',''),'-',''),'(',''),')','')=?))
+                """;
+        List<Object> args = new ArrayList<>(List.of(customerName, customerName, contactPhone, contactPhone));
         if (excludeId != null) {
             sql += " and id<>?";
+            args.add(excludeId);
         }
-        Long count = jdbcTemplate.queryForObject(sql, Long.class, args);
-        return count != null && count > 0;
+        sql += " order by updated_at desc limit 10";
+
+        List<Map<String, Object>> matches = jdbcTemplate.queryForList(sql, args.toArray()).stream().map(row -> {
+            boolean nameMatched = !customerName.isBlank() && customerName.equals(normalizeName(String.valueOf(row.getOrDefault("customerName", ""))));
+            boolean phoneMatched = !contactPhone.isBlank() && contactPhone.equals(normalizePhone(String.valueOf(row.getOrDefault("contactPhone", ""))));
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", row.get("id"));
+            item.put("customerName", row.get("customerName"));
+            item.put("contactPhone", maskPhone(String.valueOf(row.getOrDefault("contactPhone", ""))));
+            item.put("poolType", row.get("poolType"));
+            item.put("ownerName", row.get("ownerName"));
+            item.put("matchFields", List.of(nameMatched ? "name" : "", phoneMatched ? "phone" : "").stream().filter(s -> !s.isBlank()).toList());
+            return item;
+        }).toList();
+        boolean duplicateName = matches.stream().anyMatch(row -> ((List<?>) row.get("matchFields")).contains("name"));
+        boolean duplicatePhone = matches.stream().anyMatch(row -> ((List<?>) row.get("matchFields")).contains("phone"));
+        result.put("duplicateName", duplicateName);
+        result.put("duplicatePhone", duplicatePhone);
+        result.put("matches", matches);
+        return result;
+    }
+
+    private String normalizeName(String value) {
+        return value == null ? "" : value.trim().replaceAll("\\s+", " ");
+    }
+
+    private String normalizePhone(String value) {
+        return value == null ? "" : value.replaceAll("[\\s\\-()（）]", "").trim();
+    }
+
+    private String maskPhone(String value) {
+        String normalized = normalizePhone(value);
+        if (normalized.length() < 7) return value == null ? "" : value;
+        return normalized.substring(0, 3) + "****" + normalized.substring(normalized.length() - 4);
     }
 
     private String now() {
