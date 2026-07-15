@@ -6645,3 +6645,13 @@ button:not(:disabled):hover {
 .quotation-paper-sign.quotation-seal-positioned.editing{cursor:grab;outline:2px dashed rgba(47,128,237,.5);outline-offset:5px;border-radius:50%}
 .quotation-paper-sign.quotation-seal-positioned.editing.dragging{cursor:grabbing;outline-color:#2f80ed;box-shadow:0 0 0 7px rgba(47,128,237,.12)}
 @media(max-width:760px){.quotation-seal-position-control{align-items:flex-start;flex-direction:column}}
+
+
+/* customer-ai-profile-v1 */
+.customer-ai-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; color: #64748b; font-size: 12px; }
+.customer-ai-script-meta { display: flex; align-items: center; margin: 8px 0; }
+.customer-profile-ai-card.evidence { border-left-color: #7c3aed; background: #faf8ff; }
+.customer-ai-evidence-list { display: grid; gap: 7px; max-height: 220px; overflow: auto; }
+.customer-ai-evidence-list p { display: grid; grid-template-columns: 38px 1fr; gap: 8px; margin: 0; padding: 7px 8px; border-radius: 6px; background: rgba(255,255,255,.76); }
+.customer-ai-evidence-list b { color: #6d28d9; }
+.customer-ai-evidence-list span { overflow-wrap: anywhere; }

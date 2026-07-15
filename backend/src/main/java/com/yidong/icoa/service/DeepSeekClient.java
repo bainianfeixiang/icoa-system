@@ -54,6 +54,22 @@ public class DeepSeekClient {
     }
 
     public String chatCompletion(String systemPrompt, List<Map<String, String>> conversationMessages) throws IOException, InterruptedException {
+        return chatCompletionResult(systemPrompt, conversationMessages, false, false, null).content();
+    }
+
+    public CompletionResult jsonCompletion(String systemPrompt, String userMessage, int requestedMaxTokens)
+            throws IOException, InterruptedException {
+        return chatCompletionResult(systemPrompt,
+                List.of(Map.of("role", "user", "content", userMessage)),
+                true, false, requestedMaxTokens);
+    }
+
+    private CompletionResult chatCompletionResult(String systemPrompt,
+                                                   List<Map<String, String>> conversationMessages,
+                                                   boolean jsonOutput,
+                                                   boolean thinkingEnabled,
+                                                   Integer requestedMaxTokens)
+            throws IOException, InterruptedException {
         List<Map<String, String>> messages = new java.util.ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt));
         if (conversationMessages != null) {
@@ -70,8 +86,12 @@ public class DeepSeekClient {
         payload.put("model", model);
         payload.put("stream", false);
         payload.put("temperature", temperature);
-        payload.put("max_tokens", maxTokens);
+        payload.put("max_tokens", requestedMaxTokens == null ? maxTokens : Math.max(200, requestedMaxTokens));
         payload.put("messages", messages);
+        if (jsonOutput) {
+            payload.put("response_format", Map.of("type", "json_object"));
+        }
+        payload.put("thinking", Map.of("type", thinkingEnabled ? "enabled" : "disabled"));
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(trimTrailingSlash(baseUrl) + "/chat/completions"))
@@ -89,9 +109,19 @@ public class DeepSeekClient {
         JsonNode root = objectMapper.readTree(response.body());
         JsonNode contentNode = root.path("choices").path(0).path("message").path("content");
         if (contentNode.isMissingNode() || contentNode.isNull()) {
-            return "";
+            return new CompletionResult("", model, 0, 0, 0);
         }
-        return contentNode.asText("");
+        JsonNode usage = root.path("usage");
+        return new CompletionResult(
+                contentNode.asText(""),
+                root.path("model").asText(model),
+                usage.path("prompt_tokens").asInt(0),
+                usage.path("completion_tokens").asInt(0),
+                usage.path("total_tokens").asInt(0));
+    }
+
+    public String modelName() {
+        return model;
     }
 
     private String trimTrailingSlash(String value) {
@@ -99,5 +129,9 @@ public class DeepSeekClient {
             return "https://api.deepseek.com";
         }
         return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
+    }
+
+    public record CompletionResult(String content, String model, int promptTokens,
+                                   int completionTokens, int totalTokens) {
     }
 }

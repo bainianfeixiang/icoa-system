@@ -27,6 +27,10 @@ icoa:
     cron: ${ICOA_SALES_DAILY_REMINDER_CRON:0 30 17 * * ?}
   ai:
     provider: ${ICOA_AI_PROVIDER:local}
+    customer-profile:
+      enabled: ${ICOA_CUSTOMER_AI_ENABLED:false}
+      provider: ${ICOA_CUSTOMER_AI_PROVIDER:deepseek}
+      max-communication-records: ${ICOA_CUSTOMER_AI_MAX_COMMUNICATION_RECORDS:12}
     deepseek:
       base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
       model: ${DEEPSEEK_MODEL:deepseek-v4-flash}

@@ -1215,8 +1215,8 @@ const appTemplate = `
               <p>基于私域客户档案的实际需求、价格敏感度、时间节点和决策人，形成五维画像、AI判断和跟进策略。</p>
             </div>
             <div class="title-actions">
-              <el-button @click="loadCustomerProfiles">刷新数据</el-button>
-              <el-button type="primary" @click="generateCustomerProfileActionPlan">一键生成行动方案</el-button>
+              <el-button :loading="customerProfileLoading" :disabled="customerAiLoading" @click="loadCustomerProfiles">刷新数据</el-button>
+              <el-button type="primary" :loading="customerAiLoading" :disabled="customerProfileLoading" @click="generateCustomerProfileActionPlan">生成智能画像</el-button>
             </div>
           </div>
 
@@ -1288,6 +1288,15 @@ const appTemplate = `
                   </div>
                 </div>
               </div>
+              <div class="customer-ai-status">
+                <el-tag size="small" :type="selectedCustomerProfile.aiSource === 'deepseek' ? 'success' : selectedCustomerProfile.aiStatus === 'fallback' ? 'warning' : 'info'">
+                  {{ selectedCustomerProfile.aiSource === 'deepseek' ? 'DeepSeek智能画像' : selectedCustomerProfile.aiStatus === 'fallback' ? 'AI失败·规则回退' : '规则画像' }}
+                </el-tag>
+                <span v-if="selectedCustomerProfile.aiConfidence">置信度 {{ Math.round(selectedCustomerProfile.aiConfidence * 100) }}%</span>
+                <span v-if="selectedCustomerProfile.aiGeneratedAt">更新于 {{ selectedCustomerProfile.aiGeneratedAt }}</span>
+              </div>
+              <el-alert v-if="selectedCustomerProfile.aiStale" title="客户资料已有变化，建议重新生成智能画像" type="warning" :closable="false" show-icon />
+              <el-alert v-else-if="!selectedCustomerProfile.aiEnabled && selectedCustomerProfile.aiStatus !== 'ready'" title="DeepSeek尚未启用，当前展示稳定的规则画像" type="info" :closable="false" show-icon />
               <div class="customer-profile-detail-grid">
                 <article><label>联系人</label><strong>{{ selectedCustomerProfile.contactName || '-' }}</strong><span>{{ selectedCustomerProfile.contactPhone || '-' }}</span></article>
                 <article><label>意向业务</label><strong>{{ selectedCustomerProfile.serviceInterest || selectedCustomerProfile.latestOpportunity?.type || '-' }}</strong><span>{{ selectedCustomerProfile.demandMotives?.join('、') || '实际需求待补' }}</span></article>
@@ -1366,6 +1375,14 @@ const appTemplate = `
                     <p>{{ selectedCustomerProfile.riskChain }}</p>
                     <div class="customer-profile-risk-tags"><span v-for="tag in selectedCustomerProfile.riskTags" :key="tag">{{ tag }}</span></div>
                   </div>
+                  <div class="customer-profile-ai-card evidence" v-if="selectedCustomerProfile.aiEvidence?.length">
+                    <h3>判断依据</h3>
+                    <div class="customer-ai-evidence-list">
+                      <p v-for="item in selectedCustomerProfile.aiEvidence.slice(0, 6)" :key="item.code">
+                        <b>{{ item.code }}</b><span>{{ item.content }}</span>
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </div>
             </section>
@@ -1391,10 +1408,17 @@ const appTemplate = `
               </el-select>
               <el-input v-model="customerProfileContext" type="textarea" :rows="4" placeholder="补充客户上下文，如预算、投标时间、上次沟通重点" />
               <div class="customer-profile-side-actions">
-                <el-button type="primary" @click="generateCustomerProfileScript">生成话术</el-button>
-                <el-button @click="copyCustomerProfileScript">复制</el-button>
+                <el-button type="primary" :loading="customerAiLoading" @click="generateCustomerProfileScript">生成话术</el-button>
+                <el-button :disabled="customerAiLoading" @click="copyCustomerProfileScript">复制</el-button>
+              </div>
+              <div class="customer-ai-script-meta">
+                <el-tag size="small" :type="customerProfileScriptSource === 'deepseek' ? 'success' : 'info'">{{ customerProfileScriptSource === 'deepseek' ? 'DeepSeek生成' : '安全回退话术' }}</el-tag>
               </div>
               <div class="customer-profile-script">{{ customerProfileScript }}</div>
+              <div class="customer-profile-side-actions">
+                <el-button text type="success" @click="submitCustomerAiFeedback('useful')">有帮助</el-button>
+                <el-button text type="danger" @click="submitCustomerAiFeedback('not-useful')">需改进</el-button>
+              </div>
             </section>
           </div>
 
@@ -1402,7 +1426,7 @@ const appTemplate = `
             <section class="panel">
               <div class="panel-title-row">
                 <h2>跟进时间线与AI复盘</h2>
-                <el-button text @click="addCustomerProfileFollowRecord">模拟新增通话记录</el-button>
+                <el-button text :loading="customerAiLoading" @click="generateCustomerProfileActionPlan">刷新AI复盘</el-button>
               </div>
               <div class="customer-profile-timeline">
                 <article v-for="item in selectedCustomerProfile.timeline" :key="item.key">

@@ -40,6 +40,8 @@ services:
       ICOA_UPLOAD_DIR: /data/uploads
       ICOA_EXCEL_STAGING_DIR: /data/excel-staging
       ICOA_AI_PROVIDER: ${ICOA_AI_PROVIDER:-local}
+      ICOA_CUSTOMER_AI_ENABLED: ${ICOA_CUSTOMER_AI_ENABLED:-false}
+      ICOA_CUSTOMER_AI_PROVIDER: ${ICOA_CUSTOMER_AI_PROVIDER:-deepseek}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-v4-flash}
