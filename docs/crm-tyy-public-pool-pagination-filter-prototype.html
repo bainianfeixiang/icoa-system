@@ -1,0 +1,755 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>公海客户池（天衣云）分页筛选原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      --bg: #f4f7fb;
+      --panel: #ffffff;
+      --line: #dce5ef;
+      --line-soft: #edf2f7;
+      --text: #162033;
+      --muted: #66758a;
+      --soft: #8a98aa;
+      --blue: #2477f2;
+      --blue-soft: #eaf2ff;
+      --green: #1f9d73;
+      --green-soft: #e8f7f1;
+      --amber: #b7791f;
+      --amber-soft: #fff6df;
+      --red: #d64545;
+      --red-soft: #fff0f0;
+      --nav: #101828;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", Arial, sans-serif;
+    }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    .shell { min-height: 100vh; display: grid; grid-template-columns: 180px 1fr; }
+    .sidebar {
+      background: var(--nav);
+      color: #c9d3e2;
+      padding: 14px 10px;
+    }
+    .logo {
+      height: 42px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+    .logo-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #1867d8;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+    }
+    .logo strong { display: block; color: #fff; font-size: 15px; }
+    .logo span { display: block; color: #8fa3bd; font-size: 10px; }
+    .nav-title {
+      margin: 18px 10px 8px;
+      font-size: 12px;
+      color: #7789a3;
+    }
+    .nav-item {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #c9d3e2;
+    }
+    .nav-item.active {
+      background: #173b79;
+      color: #fff;
+      border-left: 3px solid #38bdf8;
+      padding-left: 9px;
+    }
+    .main { min-width: 0; }
+    .topbar {
+      height: 58px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .app-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #4666ff, #7456d8);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      box-shadow: 0 8px 18px rgba(70, 102, 255, .22);
+    }
+    .brand strong { display: block; font-size: 16px; }
+    .brand span { display: block; color: var(--soft); font-size: 11px; }
+    .toolbar { display: flex; align-items: center; gap: 14px; color: var(--muted); }
+    .clock {
+      height: 38px;
+      min-width: 150px;
+      border: 1px solid var(--line-soft);
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      line-height: 1.1;
+    }
+    .clock strong { color: var(--text); font-size: 17px; }
+    .user { display: flex; align-items: center; gap: 9px; }
+    .avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: #1f2937;
+      color: #fff;
+      font-weight: 700;
+    }
+    .content { padding: 18px 22px 22px; }
+    .page-head {
+      background: var(--panel);
+      border: 1px solid var(--line-soft);
+      border-radius: 7px;
+      padding: 16px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0 0 3px;
+      font-size: 22px;
+      letter-spacing: 0;
+    }
+    .sub { color: var(--muted); font-size: 13px; }
+    .head-actions { display: flex; align-items: center; gap: 10px; }
+    .claim-stat { color: var(--muted); margin-right: 4px; white-space: nowrap; }
+    .btn {
+      height: 34px;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: #344054;
+      border-radius: 6px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .btn.text { border-color: transparent; background: transparent; color: var(--blue); padding: 0 6px; }
+    .btn:disabled { opacity: .45; cursor: default; }
+    .filter-panel {
+      background: var(--panel);
+      border: 1px solid var(--line-soft);
+      border-radius: 7px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .tile-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .tile {
+      min-height: 82px;
+      border: 1px solid var(--line-soft);
+      background: var(--panel);
+      border-radius: 7px;
+      padding: 12px;
+      text-align: left;
+      display: grid;
+      gap: 5px;
+      box-shadow: 0 8px 18px rgba(16, 24, 40, .025);
+    }
+    .tile:hover { border-color: #b8cced; }
+    .tile.active {
+      border-color: var(--blue);
+      background: #f7fbff;
+      box-shadow: inset 0 0 0 1px rgba(36, 119, 242, .08);
+    }
+    .tile-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .tile strong {
+      font-size: 25px;
+      line-height: 1.05;
+      color: var(--text);
+    }
+    .tile small { color: var(--soft); }
+    .tile-mark {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--blue);
+    }
+    .tile-mark.high { background: var(--red); }
+    .tile-mark.mid { background: var(--amber); }
+    .tile-mark.low { background: var(--green); }
+    .tile-mark.none { background: #64748b; }
+    .filter-grid {
+      display: grid;
+      grid-template-columns: 240px 190px 150px 150px auto;
+      gap: 10px;
+      align-items: center;
+    }
+    .more-grid {
+      display: none;
+      grid-template-columns: 260px 260px 190px 150px 170px 150px;
+      gap: 10px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--line);
+    }
+    .filter-panel.expanded .more-grid { display: grid; }
+    .field {
+      min-width: 0;
+      height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: #344054;
+      padding: 0 10px;
+      outline: none;
+    }
+    .date-range { display: grid; grid-template-columns: 1fr 18px 1fr; align-items: center; gap: 6px; }
+    .date-range span { text-align: center; color: var(--soft); }
+    .table-card {
+      background: var(--panel);
+      border: 1px solid var(--line-soft);
+      border-radius: 7px;
+      overflow: hidden;
+    }
+    .table-tools {
+      height: 42px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--line-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #fbfdff;
+    }
+    .tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    .tab {
+      height: 28px;
+      border: 0;
+      border-right: 1px solid var(--line);
+      background: #fff;
+      color: var(--muted);
+      padding: 0 12px;
+    }
+    .tab:last-child { border-right: 0; }
+    .tab.active { background: var(--blue-soft); color: var(--blue); font-weight: 600; }
+    .summary { display: flex; gap: 14px; color: var(--muted); font-size: 13px; }
+    .summary strong { color: var(--text); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    thead th {
+      height: 39px;
+      background: #f7f9fc;
+      border-bottom: 1px solid var(--line-soft);
+      color: #405168;
+      text-align: left;
+      font-weight: 600;
+      padding: 0 10px;
+      white-space: nowrap;
+    }
+    tbody td {
+      height: 42px;
+      border-bottom: 1px solid var(--line-soft);
+      color: #374151;
+      padding: 0 10px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    tbody tr:nth-child(even) { background: #fbfcfe; }
+    tbody tr:hover { background: #f1f6ff; }
+    .col-name { width: 28%; }
+    .col-service { width: 14%; }
+    .col-level { width: 8%; }
+    .col-contact { width: 8%; }
+    .col-phone { width: 11%; }
+    .col-days { width: 8%; }
+    .col-owner { width: 8%; }
+    .col-time { width: 12%; }
+    .col-action { width: 9%; text-align: right; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      height: 24px;
+      border-radius: 5px;
+      padding: 0 6px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge.high { color: var(--red); background: var(--red-soft); }
+    .badge.mid { color: var(--amber); background: var(--amber-soft); }
+    .badge.low { color: var(--green); background: var(--green-soft); }
+    .muted-cell { color: var(--soft); }
+    .pager {
+      min-height: 50px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #fff;
+    }
+    .page-info { color: var(--muted); font-size: 13px; }
+    .pager-right { display: flex; align-items: center; gap: 10px; }
+    .pages { display: flex; gap: 4px; align-items: center; }
+    .page-btn {
+      min-width: 30px;
+      height: 30px;
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 5px;
+      color: #405168;
+    }
+    .page-btn.active {
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #fff;
+    }
+    .col-action .btn.text {
+      height: 28px;
+      padding: 0 3px;
+      min-width: 32px;
+    }
+    .size-select {
+      height: 30px;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 0 8px;
+      background: #fff;
+      color: #405168;
+    }
+    .drawer {
+      position: fixed;
+      right: 0;
+      top: 0;
+      width: 420px;
+      height: 100vh;
+      background: #fff;
+      border-left: 1px solid var(--line);
+      box-shadow: -16px 0 30px rgba(16, 24, 40, .1);
+      transform: translateX(100%);
+      transition: transform .18s ease;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-head {
+      padding: 16px;
+      border-bottom: 1px solid var(--line-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .drawer-head strong { font-size: 17px; }
+    .drawer-body { padding: 14px 16px; overflow: auto; }
+    .detail-row { display: grid; grid-template-columns: 92px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
+    .detail-row label { color: var(--soft); }
+    @media (max-width: 1200px) {
+      .shell { grid-template-columns: 72px 1fr; }
+      .sidebar { padding: 12px 8px; }
+      .logo strong, .logo span, .nav-title, .nav-item span { display: none; }
+      .nav-item { justify-content: center; padding: 0; }
+      .nav-item.active { padding-left: 0; border-left: 0; }
+      .filter-grid, .more-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .tile-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .hide-md { display: none; }
+    }
+    @media (max-width: 760px) {
+      .shell { display: block; }
+      .sidebar { display: none; }
+      .topbar { padding: 0 12px; }
+      .toolbar .clock { display: none; }
+      .content { padding: 12px; }
+      .page-head { align-items: flex-start; flex-direction: column; }
+      .filter-grid, .more-grid { grid-template-columns: 1fr; }
+      .tile-grid { grid-template-columns: 1fr; }
+      .table-card { overflow-x: auto; }
+      table { min-width: 1180px; }
+      .pager { align-items: flex-start; flex-direction: column; }
+      .drawer { width: 100vw; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="logo">
+        <div class="logo-mark">W</div>
+        <div><strong>亿动优创</strong><span>YIDONG YOUCHUANG</span></div>
+      </div>
+      <div class="nav-item"><span>运营大屏</span></div>
+      <div class="nav-title">商机管理</div>
+      <div class="nav-item"><span>私域客户档案</span></div>
+      <div class="nav-item"><span>公海客户池</span></div>
+      <div class="nav-item active"><span>公海客户池（天衣云）</span></div>
+      <div class="nav-item"><span>商机跟踪</span></div>
+      <div class="nav-title">项目跟踪</div>
+      <div class="nav-item"><span>项目台账</span></div>
+      <div class="nav-item"><span>软著跟踪</span></div>
+      <div class="nav-item"><span>论文跟踪</span></div>
+      <div class="nav-title">系统</div>
+      <div class="nav-item"><span>系统管理</span></div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div class="brand">
+          <div class="app-icon">W</div>
+          <div><strong>智慧运营管理平台</strong><span>Smart Operation Management Platform</span></div>
+        </div>
+        <div class="toolbar">
+          <div class="clock"><strong>19:50:44</strong><span>2026年06月10日</span></div>
+          <div>西安 28°C</div>
+          <div class="user"><div class="avatar">系</div><span>系统管理员</span></div>
+        </div>
+      </header>
+      <section class="content">
+        <div class="page-head">
+          <div>
+            <h1>公海客户池（天衣云）</h1>
+            <div class="sub">天衣云同步客户数据，可认领至私域；每日认领上限50条</div>
+          </div>
+          <div class="head-actions">
+            <span class="claim-stat">今日已认领：<strong>0/50</strong></span>
+            <button class="btn">导入天衣云数据</button>
+            <button class="btn primary">新增客户</button>
+          </div>
+        </div>
+
+        <div class="tile-grid" aria-label="意向等级概览">
+          <button class="tile active" data-tile-level="">
+            <div class="tile-top"><span>全部客户</span><span class="tile-mark"></span></div>
+            <strong>1,214</strong>
+            <small>当前筛选范围</small>
+          </button>
+          <button class="tile" data-tile-level="高意向">
+            <div class="tile-top"><span>高意向</span><span class="tile-mark high"></span></div>
+            <strong>126</strong>
+            <small>优先认领与分配</small>
+          </button>
+          <button class="tile" data-tile-level="中意向">
+            <div class="tile-top"><span>中意向</span><span class="tile-mark mid"></span></div>
+            <strong>427</strong>
+            <small>建议持续跟进</small>
+          </button>
+          <button class="tile" data-tile-level="低意向">
+            <div class="tile-top"><span>低意向</span><span class="tile-mark low"></span></div>
+            <strong>661</strong>
+            <small>批量沉淀维护</small>
+          </button>
+          <button class="tile" data-tile-level="无等级">
+            <div class="tile-top"><span>无等级</span><span class="tile-mark none"></span></div>
+            <strong>0</strong>
+            <small>待补充线索质量</small>
+          </button>
+        </div>
+
+        <div id="filterPanel" class="filter-panel">
+          <div class="filter-grid">
+            <input id="keyword" class="field" placeholder="公司名称、联系人、联系电话">
+            <select id="service" class="field">
+              <option value="">认证项目</option>
+              <option>三体系认证</option>
+              <option>ISO9001质量管理体系</option>
+              <option>商标注册</option>
+              <option>软件著作权申报</option>
+              <option>其他</option>
+            </select>
+            <select id="level" class="field">
+              <option value="">重要程度</option>
+              <option>高意向</option>
+              <option>中意向</option>
+              <option>低意向</option>
+            </select>
+            <input id="prevOwner" class="field" placeholder="前业务员">
+            <div style="display:flex;gap:8px">
+              <button id="searchBtn" class="btn primary">查询</button>
+              <button id="resetBtn" class="btn">重置</button>
+              <button id="moreBtn" class="btn">更多筛选</button>
+            </div>
+          </div>
+          <div class="more-grid">
+            <div class="date-range">
+              <input id="seaStart" class="field" type="date" aria-label="进入公海开始日期">
+              <span>至</span>
+              <input id="seaEnd" class="field" type="date" aria-label="进入公海结束日期">
+            </div>
+            <div class="date-range">
+              <input id="createStart" class="field" type="date" aria-label="建立开始日期">
+              <span>至</span>
+              <input id="createEnd" class="field" type="date" aria-label="建立结束日期">
+            </div>
+            <select id="days" class="field">
+              <option value="">公海天数</option>
+              <option value="0-30">0-30天</option>
+              <option value="31-90">31-90天</option>
+              <option value="90+">90天以上</option>
+            </select>
+            <select id="phoneState" class="field">
+              <option value="">电话状态</option>
+              <option value="has">有联系电话</option>
+              <option value="missing">无联系电话</option>
+            </select>
+            <select id="source" class="field">
+              <option value="">来源</option>
+              <option>天衣云导入</option>
+              <option>手工新增</option>
+              <option>Excel导入</option>
+            </select>
+            <select id="sort" class="field">
+              <option value="publicSourceAt">进入公海时间</option>
+              <option value="createdAt">建立时间</option>
+              <option value="publicDays">公海天数</option>
+              <option value="updatedAt">最近更新</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <div class="table-tools">
+            <div class="tabs">
+              <button class="tab active">全部</button>
+              <button class="tab">高意向</button>
+              <button class="tab">今日新增</button>
+              <button class="tab">有前业务员</button>
+            </div>
+            <div class="summary">
+              <span>当前筛选 <strong id="filteredCount">1,214</strong> 条</span>
+              <span>高意向 <strong>126</strong></span>
+              <span>电话完整 <strong>99.6%</strong></span>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th class="col-name">公司名称</th>
+                <th class="col-service">认证项目</th>
+                <th class="col-level">重要程度</th>
+                <th class="col-contact">联系人</th>
+                <th class="col-phone">联系电话</th>
+                <th class="col-days">公海天数</th>
+                <th class="col-owner">前业务员</th>
+                <th class="col-time hide-md">建立时间</th>
+                <th class="col-time">进入公海时间</th>
+                <th class="col-action">操作</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+          <div class="pager">
+            <div id="pageInfo" class="page-info">第 1-20 条，共 1,214 条</div>
+            <div class="pager-right">
+              <div class="pages">
+                <button id="prevPage" class="page-btn">‹</button>
+                <button class="page-btn active" data-page="1">1</button>
+                <button class="page-btn" data-page="2">2</button>
+                <button class="page-btn" data-page="3">3</button>
+                <span class="muted-cell" style="padding:0 4px">...</span>
+                <button class="page-btn" data-page="61">61</button>
+                <button id="nextPage" class="page-btn">›</button>
+              </div>
+              <span class="muted-cell">每页</span>
+              <select id="pageSize" class="size-select">
+                <option>10</option>
+                <option selected>20</option>
+                <option>50</option>
+                <option>100</option>
+                <option>200</option>
+              </select>
+              <span class="muted-cell">条</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <aside id="drawer" class="drawer">
+    <div class="drawer-head">
+      <strong id="drawerTitle">客户详情</strong>
+      <button id="closeDrawer" class="btn">关闭</button>
+    </div>
+    <div class="drawer-body">
+      <div class="detail-row"><label>认证项目</label><span id="dService"></span></div>
+      <div class="detail-row"><label>重要程度</label><span id="dLevel"></span></div>
+      <div class="detail-row"><label>联系人</label><span id="dContact"></span></div>
+      <div class="detail-row"><label>联系电话</label><span id="dPhone"></span></div>
+      <div class="detail-row"><label>前业务员</label><span id="dOwner"></span></div>
+      <div class="detail-row"><label>进入公海</label><span id="dSea"></span></div>
+      <div class="detail-row"><label>来源</label><span>天衣云导入</span></div>
+      <div style="display:flex;gap:8px;margin-top:18px">
+        <button class="btn primary">认领</button>
+        <button class="btn">分配</button>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    const baseRows = [
+      ["陕西启拓商贸有限公司", "三体系认证", "中意向", "何经理", "18092177641", 1341, "-", "2026-06-10 19:50", "2022-10-07 20:37"],
+      ["沈水县童馨工贸", "其他", "低意向", "李磊", "15525506511", 1652, "-", "2026-06-10 19:50", "2021-11-26 15:32"],
+      ["红河州国源商贸有限公司", "三体系认证", "中意向", "徐", "13913441298", 1906, "-", "2026-06-10 19:50", "2021-03-22 16:54"],
+      ["陕西墨泰实业有限公司", "三体系认证", "高意向", "田总", "13629125678", 1960, "-", "2026-06-10 19:50", "2021-01-27 11:11"],
+      ["定边县泓河石油机械有限公司", "三体系认证", "中意向", "赵总", "13629127683", 1574, "-", "2026-06-10 19:50", "2022-02-25 11:39"],
+      ["盐池县银山油气工程技术服务有限公司", "三体系认证", "中意向", "王总", "13571256385", 1823, "-", "2026-06-10 19:50", "2021-06-21 09:17"],
+      ["西安智达鼎盛油田科技有限公司", "三体系认证", "低意向", "汪先生", "13389212326", 1191, "-", "2026-06-10 19:50", "2023-03-07 17:14"],
+      ["陕西加豪商贸有限公司", "三体系认证", "低意向", "毛", "13572226048", 1576, "-", "2026-06-10 19:50", "2022-02-23 08:57"],
+      ["陕西华航包装有限公司", "三体系认证", "高意向", "高", "13991036018", 1880, "-", "2026-06-10 19:50", "2021-04-21 16:52"],
+      ["廊坊金福斯节能科技有限公司", "三体系认证", "低意向", "刘总", "18632636898", 1556, "-", "2026-06-10 19:50", "2022-03-15 16:13"],
+      ["陕西恒寒清洗有限公司", "ISO9001质量管理体系", "低意向", "黄述州", "18629342620", 330, "麻倩", "2026-06-10 19:50", "2025-07-15 16:48"],
+      ["榆林兴荣九通运输有限公司", "三体系认证", "低意向", "张", "17720150185", 330, "麻倩", "2026-06-10 19:50", "2025-07-15 14:35"],
+      ["西安航朗机电设备有限公司", "三体系认证", "中意向", "刘", "13909211920", 347, "肖乐", "2026-06-10 19:50", "2025-06-28 16:39"],
+      ["榆林中能工贸有限公司", "三体系认证", "低意向", "高总", "18829321999", 347, "肖乐", "2026-06-10 19:50", "2025-06-28 16:39"],
+      ["延安市宝塔区韩锐便利店", "专利申报（实用新型+发明）", "低意向", "钟", "16609115210", 347, "肖乐", "2026-06-10 19:50", "2025-06-28 16:38"],
+      ["咸阳富德强农业有限公司", "专利申报（实用新型+发明）", "低意向", "畅", "15829537901", 347, "肖乐", "2026-06-10 19:50", "2025-06-28 16:38"],
+      ["陕西西咸新区贝格尔机电科技有限公司", "ISO9001质量管理体系", "中意向", "郭总", "18591052979", 1686, "-", "2026-06-10 19:50", "2021-11-04 09:28"],
+      ["陕西鹏运机械自动化科技有限公司", "其他", "低意向", "崔总", "15029953007", 1686, "-", "2026-06-10 19:50", "2021-11-04 09:03"],
+      ["西安吉祥水利建筑有限公司", "三体系认证", "低意向", "尚伟", "15733366696", 1707, "-", "2026-06-10 19:50", "2021-10-14 14:31"],
+      ["志丹县浩金瑞昱有技术服务有限公司", "三体系认证", "高意向", "赵总", "13991784646", 1750, "-", "2026-06-10 19:50", "2021-09-02 09:48"]
+    ];
+    const total = 1214;
+    let page = 1;
+    let pageSize = 20;
+
+    function levelClass(level) {
+      if (level.includes("高")) return "high";
+      if (level.includes("中")) return "mid";
+      return "low";
+    }
+
+    function renderRows() {
+      const body = document.getElementById("tableBody");
+      const rows = [];
+      for (let i = 0; i < pageSize; i++) rows.push(baseRows[(i + (page - 1) * pageSize) % baseRows.length]);
+      body.innerHTML = rows.map((r, index) => `
+        <tr data-index="${index}">
+          <td class="col-name" title="${r[0]}">${r[0]}</td>
+          <td class="col-service" title="${r[1]}">${r[1]}</td>
+          <td class="col-level"><span class="badge ${levelClass(r[2])}">${r[2]}</span></td>
+          <td class="col-contact">${r[3]}</td>
+          <td class="col-phone">${r[4]}</td>
+          <td class="col-days">${r[5]}天</td>
+          <td class="col-owner">${r[6]}</td>
+          <td class="col-time hide-md">${r[7]}</td>
+          <td class="col-time">${r[8]}</td>
+          <td class="col-action"><button class="btn text">认领</button><button class="btn text">分配</button></td>
+        </tr>
+      `).join("");
+      body.querySelectorAll("tr").forEach((tr, i) => {
+        tr.addEventListener("click", event => {
+          if (event.target.tagName === "BUTTON") return;
+          openDrawer(rows[i]);
+        });
+      });
+      const start = (page - 1) * pageSize + 1;
+      const end = Math.min(page * pageSize, total);
+      document.getElementById("pageInfo").textContent = `第 ${start}-${end} 条，共 ${total.toLocaleString("zh-CN")} 条`;
+      document.getElementById("filteredCount").textContent = total.toLocaleString("zh-CN");
+      document.querySelectorAll(".page-btn[data-page]").forEach(btn => {
+        btn.classList.toggle("active", Number(btn.dataset.page) === page);
+      });
+      document.getElementById("prevPage").disabled = page === 1;
+      document.getElementById("nextPage").disabled = page >= Math.ceil(total / pageSize);
+    }
+
+    function openDrawer(row) {
+      document.getElementById("drawerTitle").textContent = row[0];
+      document.getElementById("dService").textContent = row[1];
+      document.getElementById("dLevel").textContent = row[2];
+      document.getElementById("dContact").textContent = row[3];
+      document.getElementById("dPhone").textContent = row[4];
+      document.getElementById("dOwner").textContent = row[6];
+      document.getElementById("dSea").textContent = row[8];
+      document.getElementById("drawer").classList.add("open");
+    }
+
+    document.getElementById("moreBtn").addEventListener("click", () => {
+      const panel = document.getElementById("filterPanel");
+      panel.classList.toggle("expanded");
+      document.getElementById("moreBtn").textContent = panel.classList.contains("expanded") ? "收起筛选" : "更多筛选";
+    });
+    document.getElementById("pageSize").addEventListener("change", event => {
+      pageSize = Number(event.target.value);
+      page = 1;
+      renderRows();
+    });
+    document.getElementById("prevPage").addEventListener("click", () => {
+      page = Math.max(1, page - 1);
+      renderRows();
+    });
+    document.getElementById("nextPage").addEventListener("click", () => {
+      page = Math.min(Math.ceil(total / pageSize), page + 1);
+      renderRows();
+    });
+    document.querySelectorAll(".page-btn[data-page]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        page = Number(btn.dataset.page);
+        renderRows();
+      });
+    });
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      document.querySelectorAll(".filter-panel input").forEach(input => input.value = "");
+      document.querySelectorAll(".filter-panel select").forEach(select => select.selectedIndex = 0);
+      page = 1;
+      renderRows();
+    });
+    document.getElementById("searchBtn").addEventListener("click", () => {
+      page = 1;
+      const level = document.getElementById("level").value;
+      document.querySelectorAll(".tile").forEach(tile => {
+        tile.classList.toggle("active", tile.dataset.tileLevel === level);
+      });
+      renderRows();
+    });
+    document.querySelectorAll(".tile").forEach(tile => {
+      tile.addEventListener("click", () => {
+        const level = tile.dataset.tileLevel;
+        document.getElementById("level").value = level === "无等级" ? "" : level;
+        document.querySelectorAll(".tile").forEach(item => item.classList.toggle("active", item === tile));
+        page = 1;
+        renderRows();
+      });
+    });
+    document.getElementById("closeDrawer").addEventListener("click", () => {
+      document.getElementById("drawer").classList.remove("open");
+    });
+
+    renderRows();
+  </script>
+</body>
+</html>

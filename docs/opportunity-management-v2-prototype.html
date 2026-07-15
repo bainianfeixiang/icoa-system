@@ -1,0 +1,108 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>商机管理 V2 原型</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f4f7fb;color:#172033;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+    button,input,select,textarea{font:inherit}.app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}.side{padding:22px 14px;background:#14243d;color:#dce7f7}
+    .brand{padding:0 13px 22px;font-size:18px;font-weight:700}.brand small{display:block;color:#8195b2;font-size:11px;font-weight:400}.nav{margin-bottom:4px;padding:11px 14px;border-radius:7px;color:#9fb0c8}.nav.active{background:#2878f0;color:#fff}
+    main{min-width:0;padding:0 28px 30px}.top{height:68px;margin:0 -28px 24px;padding:0 28px;border-bottom:1px solid #e5eaf1;background:#fff}.top,.title,.toolbar,.section-head,.dialog-head,.dialog-foot,.record-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .account{display:flex;align-items:center;gap:9px}.avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#eef5ff;color:#2878f0;font-weight:700}.muted{color:#7b8798}
+    h1,h2,h3,p{margin-top:0}.title h1{margin-bottom:5px;font-size:24px}.title p{margin-bottom:0;color:#718096}.btn{min-height:36px;padding:0 14px;border:1px solid #d4dce8;border-radius:6px;background:#fff;color:#334155;cursor:pointer}.primary{border-color:#2878f0;background:#2878f0;color:#fff}.danger{border-color:#f2c8c8;color:#d83b3b}.success{border-color:#b9e5ce;color:#158355}
+    .summary{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:20px 0}.metric{padding:17px 19px;border:1px solid #e3e9f1;border-radius:9px;background:#fff}.metric span{color:#748196}.metric b{display:block;margin-top:7px;font-size:25px}.metric.wait b{color:#c57a11}.metric.win b{color:#16845d}.metric.lost b{color:#d34b4b}
+    .panel{margin-top:16px;border:1px solid #e2e8f0;border-radius:9px;background:#fff;box-shadow:0 8px 28px #1e293b0a}.section-head{padding:17px 18px;border-bottom:1px solid #edf1f6}.section-head h2{margin:0;font-size:17px}.toolbar{padding:13px 18px;border-bottom:1px solid #edf1f6}.search{width:370px;height:37px;padding:0 11px;border:1px solid #d5dde8;border-radius:6px}.tabs{display:flex;gap:6px;padding:4px;background:#edf2f8;border-radius:7px}.tab{border:0;border-radius:5px;background:transparent;padding:7px 15px;color:#617087;cursor:pointer}.tab.active{background:#fff;color:#1765d5;box-shadow:0 2px 8px #b9c7da80}
+    .table-wrap{overflow:auto}table{width:100%;min-width:1180px;border-collapse:collapse}th,td{padding:13px 12px;border-bottom:1px solid #edf1f6;text-align:left;white-space:nowrap}th{background:#f8fafc;color:#526175;font-weight:600}tbody tr:hover{background:#fafcff}.tag{display:inline-block;padding:3px 9px;border-radius:20px}.tag.wait{background:#fff6df;color:#a96500}.tag.win{background:#eaf8f1;color:#16845d}.tag.lost{background:#fff0f0;color:#c53e3e}.link{border:0;background:transparent;color:#2878f0;cursor:pointer;padding:4px 6px}.link.red{color:#d44747}.link.green{color:#16845d}
+    .progress-cell{max-width:260px}.progress-cell strong{display:block;overflow:hidden;text-overflow:ellipsis}.progress-cell span{color:#8491a4;font-size:12px}.empty{padding:28px;text-align:center;color:#8a96a7}
+    .overlay{position:fixed;inset:0;z-index:10;display:none;place-items:center;padding:22px;background:#10182780}.overlay.show{display:grid}.dialog{width:min(1080px,96vw);max-height:94vh;overflow:auto;border-radius:10px;background:#fff;box-shadow:0 30px 80px #0004}.dialog-head,.dialog-foot{position:sticky;z-index:2;padding:17px 22px;background:#fff}.dialog-head{top:0;border-bottom:1px solid #e6ebf2}.dialog-foot{bottom:0;justify-content:flex-end;border-top:1px solid #e6ebf2}.dialog-head h2{margin:0;font-size:19px}.close{border:0;background:transparent;color:#718096;font-size:24px;cursor:pointer}
+    .form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 20px;padding:22px}.field label{display:block;margin-bottom:6px;color:#526175;font-weight:600}.control{width:100%;min-height:39px;padding:8px 11px;border:1px solid #d4dce8;border-radius:6px;background:#fff}.full{grid-column:1/-1}.status-switch{display:flex;gap:8px}.status-option{flex:1;padding:10px;border:1px solid #d5dde8;border-radius:7px;text-align:center;cursor:pointer}.status-option.on{border-color:#2878f0;background:#eef5ff;color:#1765d5;font-weight:700}
+    .follow-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.follow-card{border:1px solid #dfe6ef;border-radius:9px;background:#fbfcfe}.follow-title{display:flex;justify-content:space-between;padding:13px 14px;border-bottom:1px solid #e7edf4}.follow-title strong{color:#263a54}.follow-title button{border:0;background:transparent;color:#2878f0;cursor:pointer}.records{display:grid;gap:10px;padding:12px}.record{padding:11px;border:1px solid #e1e7ef;border-radius:7px;background:#fff}.record-head{margin-bottom:8px}.record-head input{width:135px;border:0;color:#627087}.record textarea{width:100%;min-height:68px;resize:vertical;border:1px solid #dce3ed;border-radius:6px;padding:8px}.note{padding:11px 13px;border-left:3px solid #2878f0;background:#f1f7ff;color:#4b5f79}
+    .archive-modal{width:min(520px,94vw)}.archive-body{padding:22px}.archive-body p{color:#637187}.archive-body label{display:block;margin:12px 0 6px;font-weight:600}.toast{position:fixed;top:24px;left:50%;z-index:20;display:none;transform:translateX(-50%);padding:11px 18px;border-radius:7px;background:#18324f;color:#fff}.toast.show{display:block}
+    @media(max-width:900px){.app{grid-template-columns:1fr}.side{display:none}main{padding:0 14px 20px}.top{margin:0 -14px 18px;padding:0 14px}.summary{grid-template-columns:1fr}.form,.follow-grid{grid-template-columns:1fr}.full{grid-column:1}.title{align-items:flex-start;flex-direction:column}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">亿动优创<small>AI 智慧营销管理平台</small></div>
+    <div class="nav">运营大屏</div><div class="nav">私域客户档案</div><div class="nav">公海客户池</div><div class="nav active">商机管理</div><div class="nav">合同管理</div>
+  </aside>
+  <main>
+    <header class="top"><span class="muted">商机管理 / 商机台账</span><div class="account"><div class="avatar">张</div><div><strong>张经理</strong><div class="muted">销售顾问</div></div></div></header>
+    <section class="title">
+      <div><h1>商机管理</h1><p>以“等待、成交、丢单”管理商机结果，跟进过程按报价、合同、实施三类留痕。</p></div>
+      <button class="btn primary" onclick="openFollow()">新增商机</button>
+    </section>
+
+    <section class="summary">
+      <article class="metric wait"><span>等待中的商机</span><b>8</b></article>
+      <article class="metric win"><span>成单归档</span><b>12</b></article>
+      <article class="metric lost"><span>丢单归档</span><b>5</b></article>
+    </section>
+
+    <section class="panel">
+      <div class="section-head"><div><h2>待跟进商机</h2><span class="muted">商机结果为“等待”的记录固定在此推进</span></div><button class="btn primary" onclick="openFollow()">新增商机</button></div>
+      <div class="toolbar"><input class="search" placeholder="搜索商机编号、客户、联系人、商机名称"><span class="muted">共 8 条等待商机</span></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>商机编号</th><th>客户名称</th><th>商机名称</th><th>业务类型</th><th>预计金额</th><th>结果</th><th>最新跟进进度</th><th>负责人</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr><td>SJ-202606-001</td><td>陕西云启信息科技有限公司</td><td>ISO27001信息安全管理体系认证</td><td>认证</td><td>¥68,000</td><td><span class="tag wait">等待</span></td><td class="progress-cell"><strong>报价沟通：客户确认审核范围</strong><span>2026-06-08</span></td><td>张经理</td><td><button class="link" onclick="openFollow()">跟进编辑</button><button class="link green" onclick="openArchive('win')">成单归档</button><button class="link red" onclick="openArchive('lost')">丢单归档</button></td></tr>
+          <tr><td>SJ-202606-002</td><td>宁夏乾一科技有限公司</td><td>智能巡检平台软件著作权</td><td>软著</td><td>¥42,000</td><td><span class="tag wait">等待</span></td><td class="progress-cell"><strong>合同拟定：已发送合同初稿</strong><span>2026-06-07</span></td><td>李顾问</td><td><button class="link" onclick="openFollow()">跟进编辑</button><button class="link green" onclick="openArchive('win')">成单归档</button><button class="link red" onclick="openArchive('lost')">丢单归档</button></td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="panel">
+      <div class="section-head"><div><h2>归档记录</h2><span class="muted">归档后不再进入待跟进列表</span></div><div class="tabs"><button class="tab active" data-tab="win" onclick="switchArchive('win')">成单归档</button><button class="tab" data-tab="lost" onclick="switchArchive('lost')">丢单归档</button></div></div>
+      <div class="table-wrap" id="winTable"><table>
+        <thead><tr><th>商机编号</th><th>客户名称</th><th>商机名称</th><th>归档日期</th><th>归档说明</th><th>负责人</th><th>操作</th></tr></thead>
+        <tbody><tr><td>SJ-202605-018</td><td>西安智联科技有限公司</td><td>国军标质量管理体系认证</td><td>2026-06-06</td><td>客户确认合作，合同金额 ¥86,000</td><td>王主管</td><td><button class="link">查看记录</button><button class="link green" onclick="toast('原型提示：进入转合同流程')">转合同</button></td></tr></tbody>
+      </table></div>
+      <div class="table-wrap" id="lostTable" style="display:none"><table>
+        <thead><tr><th>商机编号</th><th>客户名称</th><th>商机名称</th><th>归档日期</th><th>丢单原因</th><th>负责人</th><th>操作</th></tr></thead>
+        <tbody><tr><td>SJ-202605-011</td><td>宝鸡新锐制造有限公司</td><td>高新企业认定咨询</td><td>2026-06-05</td><td>客户预算暂缓，短期无实施计划</td><td>张经理</td><td><button class="link">查看记录</button><button class="link red" onclick="toast('原型提示：客户已转入公海客户池')">转公海客户池</button></td></tr></tbody>
+      </table></div>
+    </section>
+  </main>
+</div>
+
+<div class="overlay" id="followOverlay"><div class="dialog">
+  <div class="dialog-head"><div><h2>商机跟进编辑</h2><span class="muted">基础信息 + 三类过程记录</span></div><button class="close" onclick="closeOverlay('followOverlay')">×</button></div>
+  <div class="form">
+    <div class="field"><label>商机编号</label><input class="control" value="SJ-202606-001" readonly></div>
+    <div class="field"><label>客户名称</label><input class="control" value="陕西云启信息科技有限公司"></div>
+    <div class="field"><label>商机名称</label><input class="control" value="ISO27001信息安全管理体系认证"></div>
+    <div class="field"><label>联系人</label><input class="control" value="刘经理"></div>
+    <div class="field"><label>联系电话</label><input class="control" value="13800131208"></div>
+    <div class="field"><label>预计金额</label><input class="control" value="68000"></div>
+    <div class="field full"><label>商机结果（替代原“赢率”）</label><div class="status-switch"><div class="status-option" onclick="chooseStatus(this)">成交</div><div class="status-option on" onclick="chooseStatus(this)">等待</div><div class="status-option" onclick="chooseStatus(this)">丢单</div></div></div>
+    <div class="full note">取消“下一步动作”和单一“跟进记录”，所有跟进过程统一进入以下三类记录。每类可新增多条，每条包含日期与记录内容。</div>
+    <div class="full follow-grid">
+      <section class="follow-card"><div class="follow-title"><strong>报价沟通记录</strong><button onclick="addRecord(this)">+ 新增记录</button></div><div class="records"><article class="record"><div class="record-head"><input type="date" value="2026-06-08"></div><textarea>已向客户说明认证范围、服务周期与报价构成，等待确认审核人数。</textarea></article></div></section>
+      <section class="follow-card"><div class="follow-title"><strong>合同拟定记录</strong><button onclick="addRecord(this)">+ 新增记录</button></div><div class="records"><article class="record"><div class="record-head"><input type="date" value="2026-06-07"></div><textarea>合同初稿已完成，付款节点调整为签约后50%、审核前50%。</textarea></article></div></section>
+      <section class="follow-card"><div class="follow-title"><strong>实施计划安排</strong><button onclick="addRecord(this)">+ 新增记录</button></div><div class="records"><article class="record"><div class="record-head"><input type="date" value="2026-06-10"></div><textarea>计划本周完成资料清单确认，下周安排首次体系辅导。</textarea></article></div></section>
+    </div>
+  </div>
+  <div class="dialog-foot"><button class="btn" onclick="closeOverlay('followOverlay')">取消</button><button class="btn primary" onclick="toast('原型提示：跟进记录已保存');closeOverlay('followOverlay')">保存跟进</button></div>
+</div></div>
+
+<div class="overlay" id="archiveOverlay"><div class="dialog archive-modal">
+  <div class="dialog-head"><h2 id="archiveTitle">成单归档</h2><button class="close" onclick="closeOverlay('archiveOverlay')">×</button></div>
+  <div class="archive-body"><p id="archiveTip"></p><label>归档日期</label><input class="control" type="date" value="2026-06-08"><label id="archiveLabel">归档说明</label><textarea class="control" rows="4" id="archiveText"></textarea></div>
+  <div class="dialog-foot"><button class="btn" onclick="closeOverlay('archiveOverlay')">取消</button><button class="btn primary" onclick="toast('原型提示：商机已归档');closeOverlay('archiveOverlay')">确认归档</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+  function openFollow(){document.querySelector('#followOverlay').classList.add('show')}
+  function closeOverlay(id){document.querySelector('#'+id).classList.remove('show')}
+  function chooseStatus(el){document.querySelectorAll('.status-option').forEach(x=>x.classList.remove('on'));el.classList.add('on')}
+  function addRecord(btn){const records=btn.closest('.follow-card').querySelector('.records');const item=document.createElement('article');item.className='record';item.innerHTML='<div class="record-head"><input type="date" value="2026-06-08"></div><textarea placeholder="请输入本次记录"></textarea>';records.appendChild(item)}
+  function switchArchive(type){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===type));document.querySelector('#winTable').style.display=type==='win'?'block':'none';document.querySelector('#lostTable').style.display=type==='lost'?'block':'none'}
+  function openArchive(type){const win=type==='win';document.querySelector('#archiveTitle').textContent=win?'成单归档':'丢单归档';document.querySelector('#archiveTip').textContent=win?'归档后进入“成单归档”，可继续执行“转合同”。':'归档后进入“丢单归档”，可继续执行“转公海客户池”。';document.querySelector('#archiveLabel').textContent=win?'成单说明':'丢单原因';document.querySelector('#archiveText').placeholder=win?'填写成交金额、客户确认情况等':'填写预算、需求、竞品等丢单原因';document.querySelector('#archiveOverlay').classList.add('show')}
+  function toast(text){const el=document.querySelector('#toast');el.textContent=text;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2200)}
+  document.querySelectorAll('.overlay').forEach(el=>el.addEventListener('click',e=>{if(e.target===el)el.classList.remove('show')}))
+</script>
+</body>
+</html>

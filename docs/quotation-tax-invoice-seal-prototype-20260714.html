@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>新建报价单交互原型</title>
+  <style>
+    :root{
+      --blue:#2f80ed;--blue-weak:#edf5ff;--ink:#172033;--muted:#66758b;--line:#dbe5f0;
+      --surface:#fff;--canvas:#f2f6fb;--danger:#dc3545;--success:#14845a;--radius:10px;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;min-height:100%;font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;color:var(--ink);background:#dce4ee}
+    button,input,select,textarea{font:inherit}
+    button{cursor:pointer}
+    .app-shell{min-height:100dvh;padding:22px;background:linear-gradient(135deg,#dce4ee,#edf2f7)}
+    .prototype-note{max-width:1540px;margin:0 auto 12px;display:flex;align-items:center;justify-content:space-between;gap:20px;color:#405069;font-size:13px}
+    .prototype-note strong{font-size:15px;color:#172033}
+    .decision-tags{display:flex;gap:8px;flex-wrap:wrap}
+    .decision-tags span{padding:6px 10px;border:1px solid #bcd5f4;border-radius:999px;background:#f6faff;color:#245d9f;font-weight:700}
+    .modal{max-width:1540px;height:calc(100dvh - 76px);min-height:760px;margin:auto;display:grid;grid-template-rows:auto 1fr auto;overflow:hidden;border:1px solid #cdd9e7;border-radius:14px;background:var(--surface);box-shadow:0 24px 70px rgba(35,55,80,.22)}
+    .modal-head{height:66px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid var(--line);background:#fff}
+    .modal-head h1{margin:0;font-size:21px}.modal-head p{margin:4px 0 0;color:var(--muted);font-size:12px}
+    .close{width:34px;height:34px;border:0;border-radius:8px;background:#f3f6fa;color:#617086;font-size:22px;line-height:1}
+    .workspace{min-height:0;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(480px,.9fr)}
+    .form-pane{min-width:0;overflow:auto;padding:18px;background:#fbfdff;border-right:1px solid var(--line)}
+    .preview-pane{min-width:0;overflow:auto;padding:18px 24px 28px;background:var(--canvas)}
+    .section{margin-bottom:14px;padding:16px;border:1px solid var(--line);border-radius:var(--radius);background:#fff}
+    .section-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+    .section-title h2{margin:0;font-size:16px}.section-title p{margin:5px 0 0;color:var(--muted);font-size:12px}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+    label.field{display:grid;gap:7px;color:#4f6077;font-size:13px;font-weight:700}
+    .required::after{content:" *";color:var(--danger)}
+    input,select,textarea{width:100%;min-height:40px;padding:9px 11px;border:1px solid #cfdbe8;border-radius:8px;background:#fff;color:var(--ink);outline:none}
+    input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(47,128,237,.12)}
+    textarea{resize:vertical;min-height:74px}.wide{grid-column:1/-1}
+    .segmented{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .segment{height:40px;border:1px solid #cfdbe8;border-radius:8px;background:#fff;color:#52647a;font-weight:700}
+    .segment.active{border-color:var(--blue);background:var(--blue-weak);color:#176ac9;box-shadow:inset 0 0 0 1px var(--blue)}
+    .field-help{margin:0;color:#7a8ba0;font-size:12px;font-weight:400;line-height:1.5}
+    .invoice-summary{grid-column:1/-1;padding:10px 12px;border:1px solid #cfe2f8;border-radius:8px;background:#f5faff;color:#486079;font-size:12px;line-height:1.6}
+    .invoice-summary b{color:#1b69ba}
+    .item-table{min-width:720px}.item-scroll{overflow:auto}
+    .item-head,.item-row{display:grid;grid-template-columns:minmax(190px,1.8fr) 82px 84px 112px 94px 116px 34px;gap:7px;align-items:center}
+    .item-head{padding:0 2px 8px;color:#6c7d92;font-size:12px}
+    .item-row{padding:8px 0;border-top:1px solid #edf2f7}.item-row input,.item-row select{min-height:38px;padding:7px 8px}
+    .item-amount{text-align:right;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
+    .delete{height:34px;border:0;border-radius:7px;background:transparent;color:#b53643;font-size:20px}.delete:hover{background:#fff0f1}
+    .add{height:36px;padding:0 13px;border:1px solid #bdd4ef;border-radius:8px;background:#fff;color:#2467ad;font-weight:700}
+    .totals{display:flex;justify-content:flex-end;gap:18px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);color:#65768d;font-size:13px}
+    .totals b{color:#27374c}.totals strong{color:#1668c7;font-size:15px}
+    .preview-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+    .preview-toolbar h2{margin:0;font-size:16px}.preview-toolbar p{margin:4px 0 0;color:#708198;font-size:12px}
+    .seal-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+    .tool-button{height:34px;padding:0 11px;border:1px solid #cbd8e6;border-radius:8px;background:#fff;color:#40526a;font-size:12px;font-weight:700}
+    .tool-button.active{border-color:var(--blue);background:var(--blue);color:#fff}
+    .coordinate{min-width:94px;color:#687990;font-size:11px;font-variant-numeric:tabular-nums;text-align:right}
+    .paper-wrap{max-width:610px;margin:auto}
+    .paper{position:relative;aspect-ratio:210/297;min-height:720px;overflow:hidden;padding:36px 34px;border:1px solid #d4dfea;border-radius:4px;background:#fff;box-shadow:0 12px 34px rgba(44,63,88,.13);user-select:none}
+    .paper header{text-align:center}.paper header span{font-size:13px}.paper header h3{margin:8px 0 3px;font-size:23px;letter-spacing:6px}.paper header small{color:#8290a1}
+    .paper-line{height:2px;margin:20px 0 15px;background:#2d7bd2}
+    .paper-meta{display:grid;grid-template-columns:1fr 1fr;gap:7px 20px;font-size:12px;line-height:1.5}.paper-meta b{color:#172033}
+    .paper table{width:100%;margin-top:15px;border-collapse:collapse;font-size:11px}.paper th,.paper td{padding:8px 7px;border:1px solid #d8e3ee;text-align:left}.paper th{background:#f4f8fc}.paper td:last-child,.paper th:last-child{text-align:right}
+    .paper-total{margin-top:13px;text-align:right;font-size:12px}.paper-total strong{font-size:17px}
+    .paper-terms{margin-top:18px;padding-top:12px;border-top:1px solid #dce5ee;font-size:11px;line-height:1.7}.paper-terms p{margin:3px 0}
+    .invoice-badge{display:inline-flex;margin-left:6px;padding:2px 6px;border-radius:5px;background:#eaf4ff;color:#1769bf;font-weight:800}
+    .seal-zone{position:absolute;inset:36px 34px 44px;pointer-events:none;border:1px dashed transparent}
+    .seal-zone.editing{border-color:rgba(47,128,237,.35);background:linear-gradient(rgba(47,128,237,.025),rgba(47,128,237,.025))}
+    .seal{position:absolute;left:78%;top:82%;width:104px;height:104px;display:grid;place-items:center;transform:translate(-50%,-50%);border:4px double rgba(200,30,42,.78);border-radius:50%;color:rgba(200,30,42,.84);background:rgba(255,255,255,.58);font-size:12px;font-weight:900;letter-spacing:2px;text-align:center;line-height:1.35;pointer-events:auto;touch-action:none}
+    .seal::after{content:"电子印章";position:absolute;inset:17px;display:grid;place-items:center;border:1px solid rgba(200,30,42,.72);border-radius:50%;font-size:11px;letter-spacing:1px}
+    .seal.editable{cursor:grab;box-shadow:0 0 0 4px rgba(47,128,237,.16)}.seal.dragging{cursor:grabbing;box-shadow:0 0 0 5px rgba(47,128,237,.24)}
+    .paper-caption{margin-top:10px;color:#6e7f94;font-size:12px;line-height:1.6}.paper-caption strong{color:#42566f}
+    .modal-foot{height:66px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-top:1px solid var(--line);background:#fff}
+    .status{color:#63758c;font-size:12px}.actions{display:flex;gap:10px}
+    .btn{height:38px;padding:0 18px;border:1px solid #cbd8e6;border-radius:8px;background:#fff;color:#40526a;font-weight:700}.btn.primary{border-color:var(--blue);background:var(--blue);color:#fff}.btn:active{transform:translateY(1px)}
+    .toast{position:fixed;left:50%;bottom:34px;z-index:10;transform:translate(-50%,16px);padding:11px 18px;border-radius:9px;background:#18344f;color:#fff;box-shadow:0 12px 28px rgba(14,36,58,.2);opacity:0;pointer-events:none;transition:.18s ease}
+    .toast.show{transform:translate(-50%,0);opacity:1}
+    @media(max-width:1100px){.modal{height:auto;min-height:0}.workspace{grid-template-columns:1fr}.form-pane,.preview-pane{overflow:visible}.paper{min-height:760px}.prototype-note{align-items:flex-start;flex-direction:column}}
+    @media(max-width:720px){.app-shell{padding:10px}.prototype-note{display:none}.modal{height:auto;border-radius:10px}.grid{grid-template-columns:1fr}.wide,.invoice-summary{grid-column:auto}.preview-pane{padding:14px}.preview-toolbar{align-items:flex-start;flex-direction:column}.seal-controls{justify-content:flex-start}.paper{min-height:660px;padding:26px 20px}.seal-zone{inset:26px 20px 36px}.modal-foot{height:auto;padding:12px;align-items:flex-start;gap:10px;flex-direction:column}.actions{width:100%}.actions .btn{flex:1}}
+    @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <div class="prototype-note">
+      <strong>新建报价单优化原型</strong>
+      <div class="decision-tags"><span>税率增加 1%</span><span>发票类型必填</span><span>印章位置可拖动并保存</span></div>
+    </div>
+    <section class="modal" aria-label="新建报价单">
+      <header class="modal-head">
+        <div><h1>新建报价单</h1><p>草稿可编辑，提交审批后锁定内容及印章位置</p></div>
+        <button class="close" aria-label="关闭">×</button>
+      </header>
+
+      <div class="workspace">
+        <div class="form-pane">
+          <section class="section">
+            <div class="section-title"><div><h2>基本信息</h2><p>发票类型将写入正式报价文件和后续开票信息</p></div></div>
+            <div class="grid">
+              <label class="field"><span>关联商机</span><select><option>西安示例科技有限公司 质量体系咨询</option></select></label>
+              <label class="field"><span class="required">报价公司</span><select><option>西安亿动优创企业管理咨询有限公司</option></select></label>
+              <label class="field"><span class="required">客户名称</span><input value="西安示例科技有限公司" /></label>
+              <label class="field"><span>客户联系人</span><input value="王经理" /></label>
+              <label class="field"><span>报价日期</span><input type="date" value="2026-07-14" /></label>
+              <label class="field"><span>报价有效期</span><select><option>30天</option><option>15天</option><option>60天</option></select></label>
+              <div class="field wide">
+                <span class="required">发票类型</span>
+                <div class="segmented" role="radiogroup" aria-label="发票类型">
+                  <button class="segment active" data-invoice="增值税专用发票" role="radio" aria-checked="true">专票</button>
+                  <button class="segment" data-invoice="增值税普通发票" role="radio" aria-checked="false">普票</button>
+                </div>
+                <p class="field-help">发票类型不改变报价金额；税率仍以每一项报价明细为准。</p>
+              </div>
+              <div class="invoice-summary">当前选择：<b id="invoice-summary">增值税专用发票</b>。正式 PDF 将显示发票类型、开票抬头、税号、地址电话及开户账号。</div>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section-title"><div><h2>报价明细</h2><p>税率按项目设置，新增 1% 档位</p></div><button class="add" id="add-item">添加项目</button></div>
+            <div class="item-scroll"><div class="item-table" id="item-table">
+              <div class="item-head"><span>服务项目</span><span>数量</span><span>单位</span><span>单价</span><span>税率</span><span>含税金额</span><span></span></div>
+              <div class="item-row">
+                <input class="item-name" value="ISO9001 质量管理体系咨询" aria-label="服务项目" />
+                <input class="quantity" type="number" min="0" step="0.01" value="1" aria-label="数量" />
+                <select aria-label="单位"><option>项</option><option>次</option><option>套</option></select>
+                <input class="price" type="number" min="0" step="0.01" value="9800" aria-label="单价" />
+                <select class="tax" aria-label="税率"><option value="0">0%</option><option value="0.01" selected>1%</option><option value="0.03">3%</option><option value="0.06">6%</option></select>
+                <strong class="item-amount">9,898.00</strong><button class="delete" aria-label="删除项目">×</button>
+              </div>
+              <div class="item-row">
+                <input class="item-name" value="内审与管理评审辅导" aria-label="服务项目" />
+                <input class="quantity" type="number" min="0" step="0.01" value="1" aria-label="数量" />
+                <select aria-label="单位"><option>项</option><option>次</option><option>套</option></select>
+                <input class="price" type="number" min="0" step="0.01" value="5000" aria-label="单价" />
+                <select class="tax" aria-label="税率"><option value="0">0%</option><option value="0.01">1%</option><option value="0.03">3%</option><option value="0.06" selected>6%</option></select>
+                <strong class="item-amount">5,300.00</strong><button class="delete" aria-label="删除项目">×</button>
+              </div>
+            </div></div>
+            <div class="totals"><span>未税金额 <b id="subtotal">14,800.00</b></span><span>税额 <b id="tax-total">398.00</b></span><strong>含税总价 <span id="grand-total">15,198.00</span></strong></div>
+          </section>
+
+          <section class="section">
+            <div class="section-title"><div><h2>商务条款</h2><p>保持现有录入方式</p></div></div>
+            <div class="grid"><label class="field"><span>付款方式</span><input value="合同签订后一次性支付" /></label><label class="field"><span>服务周期</span><input value="合同生效后30个工作日内" /></label><label class="field wide"><span>报价说明</span><textarea>报价包含咨询辅导服务，超出约定范围的工作另行确认。</textarea></label></div>
+          </section>
+        </div>
+
+        <aside class="preview-pane">
+          <div class="preview-toolbar">
+            <div><h2>实时模拟预览</h2><p>拖动印章到目标位置，提交后锁定坐标</p></div>
+            <div class="seal-controls">
+              <button class="tool-button active" id="toggle-position" aria-pressed="true">调整印章位置</button>
+              <button class="tool-button" id="reset-position">恢复默认</button>
+              <span class="coordinate" id="coordinate">X 78% · Y 82%</span>
+            </div>
+          </div>
+          <div class="paper-wrap">
+            <article class="paper" id="paper">
+              <header><span>西安亿动优创企业管理咨询有限公司</span><h3>报价单</h3><small>QUOTATION</small></header>
+              <div class="paper-line"></div>
+              <div class="paper-meta"><span>客户：<b>西安示例科技有限公司</b></span><span>编号：保存后生成</span><span>联系人：王经理</span><span>日期：2026-07-14</span><span>有效期：30天</span><span>版本：V1</span></div>
+              <table><thead><tr><th>服务项目</th><th>数量</th><th>税率</th><th>含税金额</th></tr></thead><tbody id="preview-items"></tbody></table>
+              <div class="paper-total">报价总计：<strong id="preview-total">15,198.00 元</strong></div>
+              <div class="paper-terms"><p><b>发票类型：</b><span id="preview-invoice">增值税专用发票</span><span class="invoice-badge" id="invoice-badge">专票</span></p><p><b>付款方式：</b>合同签订后一次性支付</p><p><b>服务周期：</b>合同生效后30个工作日内</p><p><b>报价说明：</b>报价包含咨询辅导服务，超出约定范围的工作另行确认。</p></div>
+              <div class="seal-zone editing" id="seal-zone"><div class="seal editable" id="seal" tabindex="0" role="button" aria-label="电子印章，可拖动调整位置">亿动优创</div></div>
+            </article>
+            <p class="paper-caption"><strong>定位规则：</strong>坐标按 A4 可打印区域的百分比保存；多页报价固定应用在最后一页；鼠标、触屏和方向键均可调整。</p>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="modal-foot"><span class="status">草稿预览，正式文件需审批后生成</span><div class="actions"><button class="btn">关闭</button><button class="btn">保存草稿</button><button class="btn primary" id="submit">提交审批</button></div></footer>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status">报价草稿已保存，印章坐标已记录</div>
+
+  <template id="item-template"><div class="item-row"><input class="item-name" value="新增服务项目" aria-label="服务项目" /><input class="quantity" type="number" min="0" step="0.01" value="1" aria-label="数量" /><select aria-label="单位"><option>项</option><option>次</option><option>套</option></select><input class="price" type="number" min="0" step="0.01" value="0" aria-label="单价" /><select class="tax" aria-label="税率"><option value="0">0%</option><option value="0.01" selected>1%</option><option value="0.03">3%</option><option value="0.06">6%</option></select><strong class="item-amount">0.00</strong><button class="delete" aria-label="删除项目">×</button></div></template>
+  <script>
+    const money = value => Number(value || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    const table = document.getElementById('item-table')
+    const previewItems = document.getElementById('preview-items')
+    function recalculate(){
+      let subtotal = 0, taxTotal = 0
+      const rows = [...table.querySelectorAll('.item-row')]
+      previewItems.innerHTML = ''
+      rows.forEach(row => {
+        const quantity = Number(row.querySelector('.quantity').value || 0)
+        const price = Number(row.querySelector('.price').value || 0)
+        const tax = Number(row.querySelector('.tax').value || 0)
+        const base = quantity * price, amount = base * (1 + tax)
+        subtotal += base; taxTotal += base * tax
+        row.querySelector('.item-amount').textContent = money(amount)
+        const tr = document.createElement('tr')
+        tr.innerHTML = `<td>${row.querySelector('.item-name').value || '待填写'}</td><td>${quantity}</td><td>${money(tax * 100).replace('.00','')}%</td><td>${money(amount)}</td>`
+        previewItems.appendChild(tr)
+      })
+      document.getElementById('subtotal').textContent = money(subtotal)
+      document.getElementById('tax-total').textContent = money(taxTotal)
+      document.getElementById('grand-total').textContent = money(subtotal + taxTotal)
+      document.getElementById('preview-total').textContent = money(subtotal + taxTotal) + ' 元'
+    }
+    table.addEventListener('input', recalculate)
+    table.addEventListener('change', recalculate)
+    table.addEventListener('click', event => {
+      const button = event.target.closest('.delete')
+      if (!button) return
+      const rows = table.querySelectorAll('.item-row')
+      if (rows.length === 1) return showToast('至少保留一个报价项目')
+      button.closest('.item-row').remove(); recalculate()
+    })
+    document.getElementById('add-item').addEventListener('click', () => {
+      table.appendChild(document.getElementById('item-template').content.cloneNode(true)); recalculate()
+    })
+    document.querySelectorAll('.segment').forEach(button => button.addEventListener('click', () => {
+      document.querySelectorAll('.segment').forEach(item => { item.classList.toggle('active', item === button); item.setAttribute('aria-checked', item === button) })
+      const invoice = button.dataset.invoice
+      document.getElementById('invoice-summary').textContent = invoice
+      document.getElementById('preview-invoice').textContent = invoice
+      document.getElementById('invoice-badge').textContent = invoice.includes('专用') ? '专票' : '普票'
+    }))
+
+    const seal = document.getElementById('seal'), zone = document.getElementById('seal-zone'), coordinate = document.getElementById('coordinate')
+    let positioning = true, dragging = false, position = { x: 78, y: 82 }
+    function applyPosition(){ seal.style.left = position.x + '%'; seal.style.top = position.y + '%'; coordinate.textContent = `X ${Math.round(position.x)}% · Y ${Math.round(position.y)}%` }
+    function moveFromPointer(event){
+      const rect = zone.getBoundingClientRect(), halfX = seal.offsetWidth / 2 / rect.width * 100, halfY = seal.offsetHeight / 2 / rect.height * 100
+      position.x = Math.max(halfX, Math.min(100 - halfX, (event.clientX - rect.left) / rect.width * 100))
+      position.y = Math.max(halfY, Math.min(100 - halfY, (event.clientY - rect.top) / rect.height * 100)); applyPosition()
+    }
+    seal.addEventListener('pointerdown', event => { if (!positioning) return; dragging = true; seal.classList.add('dragging'); seal.setPointerCapture(event.pointerId); moveFromPointer(event) })
+    seal.addEventListener('pointermove', event => { if (dragging) moveFromPointer(event) })
+    seal.addEventListener('pointerup', event => { dragging = false; seal.classList.remove('dragging'); seal.releasePointerCapture(event.pointerId) })
+    seal.addEventListener('keydown', event => {
+      if (!positioning || !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return
+      event.preventDefault(); const step = event.shiftKey ? 5 : 1
+      if (event.key === 'ArrowLeft') position.x -= step;if (event.key === 'ArrowRight') position.x += step;if (event.key === 'ArrowUp') position.y -= step;if (event.key === 'ArrowDown') position.y += step
+      position.x = Math.max(10, Math.min(90, position.x)); position.y = Math.max(8, Math.min(92, position.y)); applyPosition()
+    })
+    document.getElementById('toggle-position').addEventListener('click', event => {
+      positioning = !positioning; event.currentTarget.classList.toggle('active', positioning); event.currentTarget.setAttribute('aria-pressed', positioning)
+      event.currentTarget.textContent = positioning ? '调整印章位置' : '位置已锁定'; seal.classList.toggle('editable', positioning); zone.classList.toggle('editing', positioning)
+    })
+    document.getElementById('reset-position').addEventListener('click', () => { position = { x: 78, y: 82 }; applyPosition(); showToast('印章已恢复默认位置') })
+    function showToast(message){ const toast = document.getElementById('toast'); toast.textContent = message; toast.classList.add('show'); clearTimeout(window.toastTimer); window.toastTimer = setTimeout(() => toast.classList.remove('show'), 1800) }
+    document.getElementById('submit').addEventListener('click', () => showToast(`已记录发票类型和印章坐标：${coordinate.textContent}`))
+    recalculate(); applyPosition()
+  </script>
+</body>
+</html>

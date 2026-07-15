@@ -1,0 +1,430 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>销售顾问运营大屏原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f4f7fb;
+      color: #0f172a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    .shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 220px 1fr;
+    }
+    aside {
+      background: #0f2450;
+      color: #dbeafe;
+      padding: 20px 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 24px;
+      padding: 0 8px;
+    }
+    .logo {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 800;
+    }
+    .brand strong, .brand span {
+      display: block;
+    }
+    .brand span {
+      margin-top: 3px;
+      color: #93c5fd;
+      font-size: 12px;
+    }
+    .menu-title {
+      margin: 20px 8px 8px;
+      color: #93a9c8;
+      font-size: 12px;
+    }
+    .menu-item {
+      height: 38px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 12px;
+      border-radius: 6px;
+      color: #e2e8f0;
+      font-size: 14px;
+    }
+    .menu-item.active {
+      background: #1d4ed8;
+      color: #fff;
+    }
+    .menu-item.disabled {
+      opacity: .38;
+      text-decoration: line-through;
+    }
+    main {
+      padding: 24px;
+    }
+    header {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: -24px -24px 24px;
+      padding: 0 24px;
+      border-bottom: 1px solid #e5e7eb;
+      background: #fff;
+    }
+    .header-title strong {
+      display: block;
+      font-size: 17px;
+    }
+    .header-title span {
+      display: block;
+      margin-top: 4px;
+      color: #64748b;
+      font-size: 13px;
+    }
+    .user-chip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      border: 1px solid #dbe3ec;
+      border-radius: 8px;
+      background: #f8fafc;
+      font-size: 13px;
+    }
+    .avatar {
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 700;
+    }
+    .screen-title {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 18px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      letter-spacing: 0;
+    }
+    p {
+      margin: 0;
+      color: #64748b;
+      font-size: 14px;
+    }
+    .period {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill {
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      padding: 0 12px;
+      border: 1px solid #dbe3ec;
+      border-radius: 6px;
+      background: #fff;
+      color: #475569;
+      font-size: 13px;
+    }
+    .pill.active {
+      border-color: #2563eb;
+      background: #2563eb;
+      color: #fff;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      min-height: 112px;
+      padding: 16px;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, .05);
+    }
+    .kpi label {
+      display: block;
+      color: #64748b;
+      font-size: 13px;
+    }
+    .kpi b {
+      display: block;
+      margin-top: 12px;
+      font-size: 25px;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi small {
+      display: block;
+      margin-top: 8px;
+      color: #94a3b8;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .kpi.sales b { color: #2563eb; }
+    .kpi.net b { color: #16a34a; }
+    .kpi.unpaid b { color: #dc2626; }
+    .kpi.opp b { color: #7c3aed; }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(360px, .85fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .panel {
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, .05);
+    }
+    .panel-head {
+      min-height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      border-bottom: 1px solid #eef2f7;
+    }
+    .panel-head h2 {
+      margin: 0;
+      font-size: 17px;
+    }
+    .panel-head span {
+      color: #64748b;
+      font-size: 13px;
+    }
+    .notice-list, .opportunity-list {
+      display: grid;
+      gap: 0;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 14px;
+      padding: 14px 16px;
+      border-bottom: 1px solid #eef2f7;
+      cursor: default;
+    }
+    .row:last-child { border-bottom: 0; }
+    .row strong {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 14px;
+    }
+    .row span {
+      display: block;
+      color: #64748b;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .tag {
+      height: 26px;
+      display: inline-flex;
+      align-items: center;
+      padding: 0 9px;
+      border-radius: 999px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .mini-kpis {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      padding: 14px 16px 4px;
+    }
+    .mini {
+      padding: 12px;
+      border: 1px solid #e5e7eb;
+      border-radius: 7px;
+      background: #f8fafc;
+    }
+    .mini label, .mini b {
+      display: block;
+    }
+    .mini label {
+      color: #64748b;
+      font-size: 12px;
+    }
+    .mini b {
+      margin-top: 8px;
+      color: #0f172a;
+      font-size: 20px;
+    }
+    .hidden-note {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border: 1px dashed #cbd5e1;
+      border-radius: 8px;
+      background: #f8fafc;
+      color: #475569;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+    .hidden-note strong {
+      display: block;
+      margin-bottom: 6px;
+      color: #0f172a;
+      font-size: 14px;
+    }
+    @media (max-width: 1100px) {
+      .shell { grid-template-columns: 1fr; }
+      aside { display: none; }
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <div class="brand">
+        <div class="logo">亿</div>
+        <div><strong>亿动优创</strong><span>YIDONG YOUCHUANG</span></div>
+      </div>
+      <div class="menu-title">销售顾问可见菜单</div>
+      <div class="menu-item active">运营大屏</div>
+      <div class="menu-item">商机管理 / 私域客户档案</div>
+      <div class="menu-item">商机管理 / 商机管理</div>
+      <div class="menu-item">运营事务通知</div>
+      <div class="menu-title">销售顾问隐藏栏目</div>
+      <div class="menu-item disabled">项目跟踪</div>
+      <div class="menu-item disabled">专题跟踪</div>
+      <div class="menu-item disabled">智能待办</div>
+      <div class="menu-item disabled">认证年审预警</div>
+      <div class="menu-item disabled">运营商专利动态</div>
+      <div class="menu-item disabled">周报/月报概览</div>
+    </aside>
+    <main>
+      <header>
+        <div class="header-title">
+          <strong>公司项目运营与成果资产管理系统</strong>
+          <span>销售顾问视角 · 仅展示本人开发客户及本人商机数据</span>
+        </div>
+        <div class="user-chip"><div class="avatar">销</div><div><strong>销售顾问</strong><span>sales_consultant</span></div></div>
+      </header>
+
+      <div class="screen-title">
+        <div>
+          <h1>运营大屏</h1>
+          <p>本页数据仅统计当前销售顾问自己开发的单子和本人负责的跟进商机。</p>
+        </div>
+        <div class="period">
+          <span class="pill">全部</span>
+          <span class="pill active">按年</span>
+          <span class="pill">按季度</span>
+          <span class="pill">按月</span>
+          <span class="pill">当前周期：2026年</span>
+        </div>
+      </div>
+
+      <section class="kpis">
+        <article class="kpi">
+          <label>项目总数</label>
+          <b>18</b>
+          <small>仅统计当前销售顾问开发并转入项目台账的单子</small>
+        </article>
+        <article class="kpi sales">
+          <label>销售总额</label>
+          <b>¥ 486,000</b>
+          <small>本人开发项目的合同金额合计</small>
+        </article>
+        <article class="kpi net">
+          <label>净销售额</label>
+          <b>¥ 326,000</b>
+          <small>本人销售总额 - 对应采购成本</small>
+        </article>
+        <article class="kpi unpaid">
+          <label>未回款额</label>
+          <b>¥ 92,000</b>
+          <small>本人开发项目中未回款金额合计</small>
+        </article>
+        <article class="kpi opp">
+          <label>商机线索</label>
+          <b>11</b>
+          <small>统计商机管理中本人跟进中商机数量</small>
+        </article>
+      </section>
+
+      <section class="grid">
+        <section class="panel">
+          <div class="panel-head">
+            <div><h2>运营事务通知</h2><span>保留栏目：查看已发布通知与置顶通知</span></div>
+            <span class="tag">可见</span>
+          </div>
+          <div class="mini-kpis">
+            <div class="mini"><label>已发布</label><b>6</b></div>
+            <div class="mini"><label>置顶通知</label><b>2</b></div>
+            <div class="mini"><label>本周新增</label><b>1</b></div>
+          </div>
+          <div class="notice-list">
+            <article class="row">
+              <div><strong>6月客户资料归档要求</strong><span>成交客户资料需在提交项目后同步归档，便于运营部审核。</span></div>
+              <span class="tag">置顶</span>
+            </article>
+            <article class="row">
+              <div><strong>商机沟通记录填写规范</strong><span>销售顾问新增沟通记录后不可修改或删除，如需调整联系运营主管肖乐。</span></div>
+              <span class="tag">通知</span>
+            </article>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div><h2>商机中心</h2><span>保留栏目：本人商机线索、近期跟进和预测金额</span></div>
+            <span class="tag">进入</span>
+          </div>
+          <div class="mini-kpis">
+            <div class="mini"><label>跟进商机</label><b>11</b></div>
+            <div class="mini"><label>高意向</label><b>4</b></div>
+            <div class="mini"><label>预测金额</label><b>¥ 178,000</b></div>
+          </div>
+          <div class="opportunity-list">
+            <article class="row">
+              <div><strong>兴平市鑫昌理化检测有限公司-ISO9001</strong><span>第二次沟通 · 下次跟进 2026-06-10</span></div>
+              <span class="tag">高意向</span>
+            </article>
+            <article class="row">
+              <div><strong>陕西云启信息科技有限公司-ISO三体系</strong><span>方案报价 · 下次跟进 2026-06-12</span></div>
+              <span class="tag">跟进中</span>
+            </article>
+            <article class="row">
+              <div><strong>宁夏乾一科技有限公司-软件著作权</strong><span>需求确认 · 下次跟进 2026-06-14</span></div>
+              <span class="tag">中意向</span>
+            </article>
+          </div>
+        </section>
+      </section>
+
+      <div class="hidden-note">
+        <strong>销售顾问角色隐藏内容</strong>
+        智能待办栏目、认证年审预警、运营商专利动态、周报/月报概览均不在销售顾问运营大屏展示。项目总览图表和跨部门钻取明细也不展示，避免销售顾问看到非本人开发数据。
+      </div>
+    </main>
+  </div>
+</body>
+</html>

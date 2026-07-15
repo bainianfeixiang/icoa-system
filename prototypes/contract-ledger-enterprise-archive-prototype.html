@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>运营事务管理 - 企业档案型合同台账原型</title>
+  <style>
+    :root {
+      --bg: #f4f8fd;
+      --panel: #ffffff;
+      --ink: #142033;
+      --text: #2b3b52;
+      --muted: #6e819a;
+      --line: #dce7f3;
+      --soft: #eef5fc;
+      --blue: #2f80ed;
+      --blue-soft: #eaf4ff;
+      --green: #0f9b6b;
+      --green-soft: #e9f8f1;
+      --amber: #d97706;
+      --amber-soft: #fff4de;
+      --red: #e5484d;
+      --red-soft: #fff0f1;
+      --cyan: #0891b2;
+      --shadow: 0 18px 44px rgba(31, 53, 84, .08);
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+    button, input, select { font: inherit; }
+    .page { min-height: 100vh; padding: 18px 22px 28px; }
+    .workspace {
+      max-width: 1880px;
+      margin: 0 auto;
+      background: rgba(255,255,255,.88);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .hero {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 22px 24px 14px;
+      background: linear-gradient(180deg, #fff, #fbfdff);
+    }
+    .hero h1 { margin: 0; color: var(--ink); font-size: 25px; line-height: 1.2; }
+    .hero h1::before {
+      content: "";
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      margin-right: 9px;
+      border-radius: 50%;
+      background: var(--blue);
+      box-shadow: 0 0 0 5px rgba(47,128,237,.12);
+      vertical-align: 2px;
+    }
+    .hero p { margin: 8px 0 0; color: var(--muted); }
+    .actions { display: flex; gap: 10px; }
+    .btn {
+      min-height: 38px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      color: #2c3c53;
+      padding: 0 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn.primary {
+      border-color: var(--blue);
+      background: var(--blue);
+      color: #fff;
+      box-shadow: 0 12px 24px rgba(47,128,237,.22);
+    }
+    .btn.ghost-blue { color: var(--blue); border-color: #b9d8ff; background: #f7fbff; }
+    .summary {
+      display: grid;
+      grid-template-columns: .9fr 1.3fr 1.05fr 1.05fr 1.05fr;
+      gap: 10px;
+      padding: 0 24px 14px;
+    }
+    .kpi {
+      position: relative;
+      min-height: 86px;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #fff;
+      overflow: hidden;
+    }
+    .kpi::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 4px;
+      background: var(--blue);
+    }
+    .kpi.green::before { background: var(--green); }
+    .kpi.amber::before { background: var(--amber); }
+    .kpi.red::before { background: var(--red); }
+    .kpi.cyan::before { background: var(--cyan); }
+    .kpi label { display: block; color: var(--muted); font-size: 12px; font-weight: 900; }
+    .kpi strong {
+      display: block;
+      margin-top: 8px;
+      color: var(--ink);
+      font-size: 24px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi small { display: block; margin-top: 8px; color: var(--muted); font-weight: 700; }
+    .pair { display: flex; align-items: baseline; gap: 7px; margin-top: 8px; }
+    .pair strong { margin: 0; color: var(--amber); }
+    .pair b { color: var(--green); font-size: 20px; font-variant-numeric: tabular-nums; }
+    .toolbar {
+      display: grid;
+      grid-template-columns: minmax(260px, 1fr) auto;
+      gap: 12px;
+      padding: 13px 24px;
+      background: #f9fcff;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+    .search {
+      min-height: 38px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 0 13px;
+      outline: none;
+      background: #fff;
+    }
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip {
+      min-height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #fff;
+      color: #53677f;
+      padding: 0 13px;
+      font-size: 12px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .chip.active { border-color: #9cc9ff; background: var(--blue-soft); color: var(--blue); }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: flex-end;
+      padding: 18px 24px 10px;
+    }
+    .section-head h2 { margin: 0; color: var(--ink); font-size: 18px; }
+    .section-head p { margin: 6px 0 0; color: var(--muted); }
+    .ledger {
+      display: grid;
+      gap: 13px;
+      padding: 0 24px 24px;
+    }
+    .contract-card {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: #fff;
+      overflow: hidden;
+    }
+    .contract-row {
+      display: grid;
+      grid-template-columns: minmax(300px, .9fr) minmax(560px, 1.45fr) 250px;
+      gap: 16px;
+      padding: 16px;
+      align-items: stretch;
+    }
+    .identity { display: grid; align-content: start; gap: 10px; }
+    .pills { display: flex; gap: 7px; flex-wrap: wrap; }
+    .pill {
+      min-height: 24px;
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      padding: 0 9px;
+      background: var(--blue-soft);
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 900;
+    }
+    .pill.warn { background: var(--amber-soft); color: var(--amber); }
+    .pill.red { background: var(--red-soft); color: var(--red); }
+    .identity h3 { margin: 0; color: var(--ink); font-size: 19px; line-height: 1.25; }
+    .meta { color: var(--muted); line-height: 1.55; }
+    .owner-line {
+      display: grid;
+      grid-template-columns: 62px minmax(0, 1fr);
+      gap: 8px;
+      align-items: center;
+      margin-top: 2px;
+    }
+    .owner-line span { color: var(--muted); font-weight: 900; }
+    .owner-line input, .owner-line select {
+      width: 100%;
+      min-height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fbfdff;
+      padding: 0 10px;
+      color: var(--ink);
+      outline: none;
+    }
+    .pay-nodes {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      align-items: stretch;
+    }
+    .pay-node {
+      position: relative;
+      min-height: 150px;
+      padding: 13px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(180deg, #fff, #fbfdff);
+      display: grid;
+      gap: 10px;
+    }
+    .pay-node.risk { border-color: #ffc6c9; background: linear-gradient(180deg, #fff, var(--red-soft)); }
+    .pay-node.warn { border-color: #ffe1ab; background: linear-gradient(180deg, #fff, var(--amber-soft)); }
+    .pay-node.done { border-color: #bfe8d6; background: linear-gradient(180deg, #fff, var(--green-soft)); }
+    .node-title { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+    .node-title strong { color: var(--ink); }
+    .node-title em { color: var(--muted); font-size: 12px; font-style: normal; font-weight: 900; }
+    .progress { height: 6px; border-radius: 999px; overflow: hidden; background: #e7eef7; }
+    .progress i { display: block; height: 100%; width: var(--pct); background: linear-gradient(90deg, var(--blue), var(--green)); border-radius: inherit; }
+    .node-money {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .node-money article {
+      border: 1px solid rgba(220,231,243,.85);
+      border-radius: 10px;
+      background: rgba(255,255,255,.76);
+      padding: 8px;
+    }
+    .node-money label { display: block; color: var(--muted); font-size: 11px; font-weight: 900; }
+    .node-money b { display: block; margin-top: 5px; color: var(--ink); font-size: 16px; font-variant-numeric: tabular-nums; }
+    .node-money .wait b { color: var(--amber); }
+    .node-money .paid b { color: var(--green); }
+    .node-date { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+    .archive-box {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #fbfdff;
+      padding: 13px;
+      display: grid;
+      gap: 10px;
+      align-content: start;
+    }
+    .archive-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+    .archive-head strong { color: var(--ink); }
+    .archive-head span { color: var(--muted); font-weight: 900; }
+    .missing { display: flex; gap: 6px; flex-wrap: wrap; }
+    .missing span {
+      min-height: 24px;
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      padding: 0 8px;
+      background: var(--red-soft);
+      color: var(--red);
+      font-size: 12px;
+      font-weight: 900;
+    }
+    .archive-actions { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 2px; }
+    .card-foot {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+      padding: 10px 16px;
+      border-top: 1px solid var(--soft);
+      background: #fbfdff;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .timeline { display: flex; gap: 12px; flex-wrap: wrap; }
+    .timeline b { color: var(--ink); }
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 30px;
+      background: rgba(10, 18, 30, .34);
+      z-index: 20;
+    }
+    .modal-mask.open { display: flex; }
+    .modal {
+      width: min(1080px, 92vw);
+      background: #f6f9fd;
+      border-radius: 18px;
+      box-shadow: 0 28px 90px rgba(15,23,42,.22);
+      overflow: hidden;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 18px 20px;
+      background: #fff;
+      border-bottom: 1px solid var(--line);
+    }
+    .modal-head h2 { margin: 0; color: var(--ink); font-size: 20px; }
+    .modal-head p { margin: 6px 0 0; color: var(--muted); }
+    .close {
+      width: 34px;
+      height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--muted);
+      font-size: 20px;
+      cursor: pointer;
+    }
+    .modal-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      gap: 14px;
+      padding: 16px;
+    }
+    .modal-card {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #fff;
+      padding: 14px;
+    }
+    .modal-card h3 { margin: 0 0 12px; color: var(--ink); }
+    .file-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .file-item {
+      min-height: 76px;
+      border: 1px dashed #add2ff;
+      border-radius: 12px;
+      background: #f8fbff;
+      padding: 12px;
+      color: var(--blue);
+      font-weight: 900;
+    }
+    .file-item small { display: block; margin-top: 6px; color: var(--muted); font-weight: 700; }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 13px 16px;
+      background: #fff;
+      border-top: 1px solid var(--line);
+    }
+    @media (max-width: 1400px) {
+      .summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .contract-row { grid-template-columns: 1fr; }
+      .pay-nodes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 900px) {
+      .page { padding: 10px; }
+      .hero, .toolbar, .section-head { display: grid; }
+      .summary, .pay-nodes, .modal-body, .file-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+  <section class="workspace">
+    <header class="hero">
+      <div>
+        <h1>运营事务管理</h1>
+        <p>以认证合同回款节点为主线，负责人、企业档案和预警状态在同一张合同卡片内完成处理。</p>
+      </div>
+      <div class="actions">
+        <button class="btn">新增认证合同</button>
+        <button class="btn primary">新增其他合同</button>
+      </div>
+    </header>
+
+    <section class="summary">
+      <article class="kpi"><label>合同总数</label><strong>2</strong><small>在管认证合同</small></article>
+      <article class="kpi amber"><label>待回款金额 / 实际回款金额</label><div class="pair"><strong>21,000.00</strong><b>/ 0.00</b></div><small>按当前筛选合同统计</small></article>
+      <article class="kpi cyan"><label>初审待回款 / 实际回款</label><div class="pair"><strong>14,000.00</strong><b>/ 0.00</b></div><small>对应初审费与初审回款</small></article>
+      <article class="kpi green"><label>监审1待回款 / 实际回款</label><div class="pair"><strong>3,500.00</strong><b>/ 0.00</b></div><small>对应第一次年审</small></article>
+      <article class="kpi red"><label>监审2待回款 / 实际回款</label><div class="pair"><strong>3,500.00</strong><b>/ 0.00</b></div><small>对应第二次年审</small></article>
+    </section>
+
+    <section class="toolbar">
+      <input class="search" placeholder="搜索合同编号、企业名称、委托公司、关联业务或负责人" />
+      <div class="chips">
+        <button class="chip active">认证合同 2</button>
+        <button class="chip">待回款 2</button>
+        <button class="chip">资料缺失 2</button>
+        <button class="chip">已结清 0</button>
+      </div>
+    </section>
+
+    <div class="section-head">
+      <div>
+        <h2>认证合同台账</h2>
+        <p>取消右侧当前合同卡片，合同信息、负责人、回款节点和企业档案统一在列表中处理。</p>
+      </div>
+      <span>当前 2 条</span>
+    </div>
+
+    <main class="ledger" id="ledger"></main>
+  </section>
+</div>
+
+<div class="modal-mask" id="archiveModal">
+  <section class="modal">
+    <header class="modal-head">
+      <div>
+        <h2 id="modalTitle">企业档案管理</h2>
+        <p>集中维护合同扫描件、回款凭证、发票、验收单和认证资料。</p>
+      </div>
+      <button class="close" id="closeModal">×</button>
+    </header>
+    <div class="modal-body">
+      <section class="modal-card">
+        <h3>档案资料</h3>
+        <div class="file-grid">
+          <div class="file-item">盖章合同<small>已上传 1 份</small></div>
+          <div class="file-item">回款凭证<small>缺失，点击补充</small></div>
+          <div class="file-item">发票资料<small>缺失，点击补充</small></div>
+          <div class="file-item">验收单<small>缺失，点击补充</small></div>
+          <div class="file-item">认证申请书<small>待归档</small></div>
+          <div class="file-item">电子版证书<small>待归档</small></div>
+        </div>
+      </section>
+      <aside class="modal-card">
+        <h3>档案概况</h3>
+        <p class="meta">完整度 25%。当前优先补齐回款凭证、发票和验收单，补齐后可进入完成归档。</p>
+        <button class="btn primary" style="width:100%;margin-top:12px;">保存档案状态</button>
+      </aside>
+    </div>
+    <footer class="modal-actions">
+      <button class="btn" id="cancelModal">关闭</button>
+      <button class="btn primary">保存并返回</button>
+    </footer>
+  </section>
+</div>
+
+<script>
+  const contracts = [
+    {
+      no: "HT-0005",
+      name: "汉中市天成精制电子有限公司-ISO9001",
+      company: "汉中市天成精制电子有限公司",
+      type: "ISO9001",
+      owner: "未分配",
+      due: "2026-07-12",
+      archive: 25,
+      nodes: [
+        { name: "初审回款", wait: 4500, paid: 0, date: "2026-05-28", state: "逾期", tone: "risk" },
+        { name: "监审1回款", wait: 3500, paid: 0, date: "2027-05-27", state: "未到期", tone: "warn" },
+        { name: "监审2回款", wait: 3500, paid: 0, date: "2028-05-27", state: "未到期", tone: "" }
+      ]
+    },
+    {
+      no: "HT-0006",
+      name: "陕西引力奇点网络科技有限公司-ISO三体系",
+      company: "陕西引力奇点网络科技有限公司",
+      type: "ISO三体系",
+      owner: "未分配",
+      due: "2026-07-08",
+      archive: 25,
+      nodes: [
+        { name: "初审回款", wait: 9500, paid: 0, date: "2026-06-20", state: "逾期", tone: "risk" },
+        { name: "监审1回款", wait: 0, paid: 0, date: "2026-07-25", state: "未到期", tone: "" },
+        { name: "监审2回款", wait: 0, paid: 0, date: "2026-09-30", state: "未到期", tone: "" }
+      ]
+    }
+  ];
+
+  const money = n => Number(n || 0).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function renderNode(node) {
+    const total = node.wait + node.paid;
+    const pct = total ? Math.round(node.paid / total * 100) : 0;
+    return `
+      <article class="pay-node ${node.tone}" style="--pct:${pct}%">
+        <div class="node-title"><strong>${node.name}</strong><em>${node.state}</em></div>
+        <div class="progress"><i></i></div>
+        <div class="node-money">
+          <article class="wait"><label>待回款</label><b>${money(node.wait)}</b></article>
+          <article class="paid"><label>实际回款</label><b>${money(node.paid)}</b></article>
+        </div>
+        <div class="node-date"><span>预计到账</span><b>${node.date}</b></div>
+      </article>
+    `;
+  }
+
+  function renderContract(contract, index) {
+    return `
+      <article class="contract-card">
+        <div class="contract-row">
+          <section class="identity">
+            <div class="pills">
+              <span class="pill">${contract.no}</span>
+              <span class="pill warn">应回 ${contract.due}</span>
+              <span class="pill red">资料缺失</span>
+            </div>
+            <h3>${contract.name}</h3>
+            <div class="meta">${contract.company} · ${contract.type}</div>
+            <label class="owner-line">
+              <span>负责人</span>
+              <select>
+                <option>${contract.owner}</option>
+                <option>马飞</option>
+                <option>王静</option>
+                <option>运营部</option>
+              </select>
+            </label>
+          </section>
+
+          <section class="pay-nodes">
+            ${contract.nodes.map(renderNode).join("")}
+          </section>
+
+          <section class="archive-box">
+            <div class="archive-head"><strong>企业档案</strong><span>${contract.archive}%</span></div>
+            <div class="progress"><i style="width:${contract.archive}%"></i></div>
+            <div class="missing">
+              <span>缺 回款凭证</span>
+              <span>缺 发票</span>
+              <span>缺 验收单</span>
+            </div>
+            <div class="archive-actions">
+              <button class="btn primary archive-open" data-index="${index}">档案管理</button>
+            </div>
+          </section>
+        </div>
+        <footer class="card-foot">
+          <div class="timeline">
+            <span>最近跟进：<b>已联系客户财务，本周五前安排首笔回款。</b></span>
+            <span>下一动作：补齐回款凭证、发票、验收单</span>
+          </div>
+          <button class="btn ghost-blue">补充跟进</button>
+        </footer>
+      </article>
+    `;
+  }
+
+  const ledger = document.getElementById("ledger");
+  ledger.innerHTML = contracts.map(renderContract).join("");
+
+  const modal = document.getElementById("archiveModal");
+  const modalTitle = document.getElementById("modalTitle");
+  document.querySelectorAll(".archive-open").forEach(button => {
+    button.addEventListener("click", () => {
+      modalTitle.textContent = `${contracts[Number(button.dataset.index)].company} · 企业档案管理`;
+      modal.classList.add("open");
+    });
+  });
+  document.getElementById("closeModal").onclick = () => modal.classList.remove("open");
+  document.getElementById("cancelModal").onclick = () => modal.classList.remove("open");
+  modal.addEventListener("click", event => {
+    if (event.target === modal) modal.classList.remove("open");
+  });
+</script>
+</body>
+</html>

@@ -12,6 +12,8 @@ backend/apache-maven-3.9.9/
 *.jar
 *.apk
 *.tgz
+*.tar.gz
+*.sql.gz
 *.zip
 *.bundle
 
@@ -22,6 +24,12 @@ restore-dist-*/
 stable-online-work/
 _history_cleanup_*/
 uploads/
+/tmp-*
+/deploy/stage-*
+/deploy/current-*
+/deploy/lastnight-*
+/deploy/package/
+/deploy/tmp_*
 
 # Local tooling and browser profiles
 audit-chrome/

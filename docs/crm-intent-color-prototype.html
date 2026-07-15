@@ -1,0 +1,281 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>私域客户档案意向标记着色原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f4f7fb;
+      color: #172033;
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    button, input, select, textarea { font: inherit; }
+    .app { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+    .side { padding: 22px 14px; background: #14243d; color: #dce7f7; }
+    .brand { padding: 0 12px 22px; font-size: 18px; font-weight: 700; }
+    .nav { padding: 11px 14px; border-radius: 7px; color: #9fb0c8; }
+    .nav.active { background: #2878f0; color: #fff; }
+    main { padding: 24px 28px; min-width: 0; }
+    .crumb, .title, .toolbar, .dialog-head, .dialog-foot, .record-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .crumb { margin-bottom: 18px; color: #738096; }
+    .title h1 { margin: 0; font-size: 24px; }
+    .title p { margin: 5px 0 0; color: #738096; }
+    button { border: 1px solid #d4dce8; border-radius: 6px; background: #fff; padding: 8px 14px; color: #334155; cursor: pointer; }
+    .primary { border-color: #2878f0; background: #2878f0; color: #fff; }
+    .toolbar { margin: 18px 0 12px; }
+    .search { width: 420px; max-width: 100%; padding: 9px 12px; border: 1px solid #d4dce8; border-radius: 6px; }
+    .layout { display: grid; grid-template-columns: minmax(560px, 1fr) minmax(420px, .78fr); gap: 16px; align-items: start; }
+    .card { overflow: hidden; border: 1px solid #e1e7ef; border-radius: 8px; background: #fff; box-shadow: 0 8px 28px #1e293b0c; }
+    .card-head { padding: 14px 16px; border-bottom: 1px solid #edf1f6; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .card-head strong { font-size: 15px; }
+    .muted { color: #7a8799; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 13px 12px; border-bottom: 1px solid #edf1f6; text-align: left; white-space: nowrap; }
+    th { background: #f8fafc; color: #526175; font-weight: 600; }
+    tr.active td { background: #f7fbff; }
+    .intent {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 64px;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .intent-high { background: #e8f7ee; border-color: #a7dec0; color: #168247; }
+    .intent-middle { background: #eaf3ff; border-color: #a8cdfc; color: #1d65d8; }
+    .intent-low { background: #f1f3f5; border-color: #d5dbe3; color: #667085; }
+    .intent-none { background: #fff0f0; border-color: #f5b5b5; color: #d92d20; }
+    .service { display: inline-block; padding: 3px 9px; border-radius: 18px; background: #eef4ff; color: #2366d1; font-size: 12px; }
+    .dialog { overflow: hidden; border: 1px solid #e1e7ef; border-radius: 8px; background: #fff; box-shadow: 0 8px 28px #1e293b0c; }
+    .dialog-head, .dialog-foot { padding: 16px 18px; background: #fff; }
+    .dialog-head { border-bottom: 1px solid #e8edf4; align-items: flex-start; }
+    .dialog-head h2 { margin: 0; font-size: 18px; }
+    .dialog-head p { margin: 4px 0 0; color: #738096; }
+    .dialog-foot { justify-content: flex-end; border-top: 1px solid #e8edf4; }
+    .form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; padding: 18px; }
+    .full { grid-column: 1 / -1; }
+    label { display: block; margin-bottom: 6px; color: #526175; font-weight: 600; }
+    .control { width: 100%; min-height: 39px; padding: 8px 11px; border: 1px solid #d4dce8; border-radius: 6px; background: #fff; color: #27364a; }
+    textarea.control { min-height: 74px; resize: vertical; }
+    .intent-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .intent-option {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 72px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 17px;
+      border: 1px solid transparent;
+      font-weight: 700;
+      cursor: default;
+    }
+    .intent-option.selected { box-shadow: 0 0 0 3px currentColor; }
+    .section-title { padding-top: 12px; border-top: 1px solid #e8edf4; font-size: 15px; font-weight: 700; }
+    .records { display: grid; gap: 10px; }
+    .record { padding: 12px; border: 1px solid #dfe6ef; border-radius: 8px; background: #fbfcfe; }
+    .record-head strong { color: #243550; }
+    .record-body { margin-top: 8px; color: #44546a; }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
+    @media (max-width: 1050px) {
+      .app { grid-template-columns: 1fr; }
+      .side { display: none; }
+      main { padding: 16px; }
+      .layout { grid-template-columns: 1fr; }
+      .card { overflow: auto; }
+    }
+    @media (max-width: 620px) {
+      .title, .toolbar, .dialog-head { align-items: flex-start; flex-direction: column; }
+      .form { grid-template-columns: 1fr; }
+      .full { grid-column: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="side">
+      <div class="brand">亿动优创</div>
+      <div class="nav">运营大屏</div>
+      <div class="nav active">私域客户档案</div>
+      <div class="nav">公海客户池</div>
+      <div class="nav">商机管理</div>
+      <div class="nav">知识管理</div>
+    </aside>
+    <main>
+      <div class="crumb">商机管理 / 私域客户档案 / 意向标记着色</div>
+      <div class="title">
+        <div>
+          <h1>私域客户档案</h1>
+          <p>登记目录与档案对话框使用一致的意向颜色。</p>
+        </div>
+        <button class="primary">新增私域客户</button>
+      </div>
+      <div class="toolbar">
+        <input class="search" value="搜索客户编号、客户名称、联系人、电话、意向业务">
+        <span class="muted">共 24 条客户记录</span>
+      </div>
+
+      <div class="layout">
+        <section class="card">
+          <div class="card-head">
+            <strong>登记目录</strong>
+            <span class="muted">意向标记列直接着色</span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>意向标记</th>
+                <th>客户编号</th>
+                <th>客户名称</th>
+                <th>联系人</th>
+                <th>意向业务</th>
+                <th>最近沟通</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="active">
+                <td><span class="intent intent-high">高意向</span></td>
+                <td>LYT20260012</td>
+                <td>陕西云启信息科技有限公司</td>
+                <td>刘经理<br><span class="muted">138****1208</span></td>
+                <td><span class="service">ISO三体系</span></td>
+                <td>2026-06-09 电话</td>
+                <td><button>查看档案</button></td>
+              </tr>
+              <tr>
+                <td><span class="intent intent-middle">中意向</span></td>
+                <td>LYT20260013</td>
+                <td>成都锦程科技有限公司</td>
+                <td>张总<br><span class="muted">139****6631</span></td>
+                <td><span class="service">软件著作权</span></td>
+                <td>2026-06-08 微信</td>
+                <td><button>查看档案</button></td>
+              </tr>
+              <tr>
+                <td><span class="intent intent-low">低意向</span></td>
+                <td>LYT20260014</td>
+                <td>西安拓新制造有限公司</td>
+                <td>王主管<br><span class="muted">137****9021</span></td>
+                <td><span class="service">AAA信用认证</span></td>
+                <td>2026-06-07 电话</td>
+                <td><button>查看档案</button></td>
+              </tr>
+              <tr>
+                <td><span class="intent intent-none">无意向</span></td>
+                <td>LYT20260015</td>
+                <td>咸阳联众精密机械加工有限公司</td>
+                <td>赵经理<br><span class="muted">136****4710</span></td>
+                <td><span class="service">ISO9001</span></td>
+                <td>2026-06-06 电话</td>
+                <td><button>查看档案</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <aside class="dialog">
+          <div class="dialog-head">
+            <div>
+              <h2>客户档案对话框</h2>
+              <p>陕西云启信息科技有限公司 · LYT20260012</p>
+            </div>
+            <button>关闭</button>
+          </div>
+          <div class="legend">
+            <span class="intent intent-high">高意向</span>
+            <span class="intent intent-middle">中意向</span>
+            <span class="intent intent-low">低意向</span>
+            <span class="intent intent-none">无意向</span>
+          </div>
+          <div class="form">
+            <div>
+              <label>客户名称</label>
+              <input class="control" value="陕西云启信息科技有限公司">
+            </div>
+            <div>
+              <label>联系人</label>
+              <input class="control" value="刘经理">
+            </div>
+            <div>
+              <label>联系电话</label>
+              <input class="control" value="13800131208">
+            </div>
+            <div>
+              <label>客户来源</label>
+              <select class="control"><option>客户转介绍</option></select>
+            </div>
+            <div class="full">
+              <label>意向标记</label>
+              <div class="intent-row">
+                <span class="intent-option intent-high selected">高意向</span>
+                <span class="intent-option intent-middle">中意向</span>
+                <span class="intent-option intent-low">低意向</span>
+                <span class="intent-option intent-none">无意向</span>
+              </div>
+            </div>
+            <div class="full">
+              <label>意向业务</label>
+              <input class="control" value="ISO三体系、信息安全管理体系">
+            </div>
+            <div>
+              <label>客户状态</label>
+              <select class="control"><option>已报价</option></select>
+            </div>
+            <div>
+              <label>下次跟进</label>
+              <input class="control" value="2026-06-12">
+            </div>
+            <div class="full">
+              <label>备注</label>
+              <textarea class="control">客户已确认认证范围，预算和取证周期较明确，建议保持高优先级跟进。</textarea>
+            </div>
+            <div class="full section-title">沟通记录</div>
+            <div class="full records">
+              <article class="record">
+                <div class="record-head">
+                  <strong>2026-06-09 10:30 · 电话</strong>
+                  <span class="intent intent-high">高意向</span>
+                </div>
+                <div class="record-body">客户要求今天内发送正式报价单，预计本周确认合同条款。</div>
+              </article>
+              <article class="record">
+                <div class="record-head">
+                  <strong>2026-06-06 16:20 · 微信</strong>
+                  <span class="intent intent-middle">中意向</span>
+                </div>
+                <div class="record-body">已发送资料清单，客户需要内部确认人员规模和办公地址。</div>
+              </article>
+              <article class="record">
+                <div class="record-head">
+                  <strong>2026-06-03 09:40 · 电话</strong>
+                  <span class="intent intent-low">低意向</span>
+                </div>
+                <div class="record-body">初步了解认证流程，客户暂未确定启动时间。</div>
+              </article>
+              <article class="record">
+                <div class="record-head">
+                  <strong>2026-05-28 15:10 · 电话</strong>
+                  <span class="intent intent-none">无意向</span>
+                </div>
+                <div class="record-body">客户表示近期暂无认证需求，保留联系方式后续再联系。</div>
+              </article>
+            </div>
+          </div>
+          <div class="dialog-foot">
+            <button>取消</button>
+            <button class="primary">保存到数据库</button>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

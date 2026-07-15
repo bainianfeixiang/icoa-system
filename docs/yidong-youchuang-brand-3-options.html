@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>亿动优创品牌替换三版原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      --blue: #075fd4;
+      --blue-deep: #063778;
+      --cyan: #20b9f5;
+      --ink: #10203c;
+      --muted: #68778f;
+      --line: #dce6f4;
+      --surface: #f4f7fb;
+    }
+    body {
+      margin: 0;
+      font-family: Arial, "Microsoft YaHei", sans-serif;
+      color: var(--ink);
+      background: #edf2f8;
+    }
+    button { font: inherit; }
+    .prototype-head {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      min-height: 72px;
+      padding: 12px 28px;
+      color: #fff;
+      background: #0b1c38;
+      box-shadow: 0 8px 30px rgba(8, 28, 61, .2);
+    }
+    .prototype-head strong { font-size: 18px; }
+    .prototype-head span { color: #a9bddb; font-size: 13px; }
+    .option-tabs {
+      display: flex;
+      gap: 8px;
+      margin-left: auto;
+    }
+    .option-tabs button {
+      padding: 10px 18px;
+      border: 1px solid rgba(255,255,255,.2);
+      border-radius: 8px;
+      color: #dce8f8;
+      background: rgba(255,255,255,.06);
+      cursor: pointer;
+    }
+    .option-tabs button.active {
+      color: #0b1c38;
+      border-color: #fff;
+      background: #fff;
+      font-weight: 800;
+    }
+    .option {
+      display: none;
+      padding: 28px;
+    }
+    .option.active { display: block; }
+    .option-intro {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      align-items: end;
+      max-width: 1500px;
+      margin: 0 auto 18px;
+    }
+    .option-intro h1 { margin: 0 0 6px; font-size: 24px; }
+    .option-intro p { margin: 0; color: #63738a; }
+    .option-tag {
+      padding: 7px 12px;
+      border: 1px solid #c8d9ef;
+      border-radius: 999px;
+      color: #1c5da8;
+      background: #edf6ff;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .preview-grid {
+      display: grid;
+      grid-template-columns: minmax(660px, 1.2fr) minmax(560px, 1fr);
+      gap: 20px;
+      max-width: 1500px;
+      margin: auto;
+    }
+    .frame {
+      min-width: 0;
+      overflow: hidden;
+      border: 1px solid #d6e1ee;
+      border-radius: 14px;
+      background: #fff;
+      box-shadow: 0 18px 50px rgba(16, 43, 81, .12);
+    }
+    .frame-label {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 14px;
+      color: #53657d;
+      background: #f7f9fc;
+      border-bottom: 1px solid #e5ebf3;
+      font-size: 12px;
+    }
+    .login {
+      display: grid;
+      grid-template-columns: 56% 44%;
+      min-height: 650px;
+    }
+    .login-visual {
+      position: relative;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      color: #fff;
+    }
+    .login-brand {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      justify-items: center;
+      max-width: 560px;
+      padding: 30px;
+      text-align: center;
+    }
+    .logo-box {
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      background: #fff;
+      box-shadow: 0 20px 60px rgba(0, 43, 107, .28);
+    }
+    .logo-box img { width: 100%; height: 100%; object-fit: cover; }
+    .login-brand h2 {
+      margin: 25px 0 12px;
+      font-size: 36px;
+      line-height: 1.25;
+      letter-spacing: .5px;
+    }
+    .login-brand p {
+      max-width: 520px;
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.7;
+      opacity: .88;
+    }
+    .login-brand b { color: #fff; }
+    .login-panel {
+      display: grid;
+      place-items: center;
+      padding: 40px;
+      background: #fff;
+    }
+    .login-card { width: min(360px, 100%); text-align: center; }
+    .card-logo {
+      width: 86px;
+      height: 86px;
+      margin: auto;
+      overflow: hidden;
+      border-radius: 20px;
+      box-shadow: 0 12px 34px rgba(9, 87, 192, .18);
+    }
+    .card-logo img { width: 100%; height: 100%; object-fit: cover; }
+    .login-card h3 { margin: 22px 0 6px; font-size: 28px; }
+    .login-card > p { margin: 0 0 30px; color: #7a889b; font-size: 13px; }
+    .field {
+      display: flex;
+      align-items: center;
+      height: 48px;
+      margin: 14px 0;
+      padding: 0 15px;
+      border: 1px solid #d9e3ef;
+      border-radius: 9px;
+      color: #8794a6;
+      text-align: left;
+    }
+    .field i { width: 24px; color: #2874d3; font-style: normal; }
+    .login-btn {
+      width: 100%;
+      height: 48px;
+      margin-top: 12px;
+      border: 0;
+      border-radius: 9px;
+      color: #fff;
+      font-weight: 800;
+      background: #1268d7;
+    }
+    .copyright { margin-top: 26px; color: #98a3b2; font-size: 11px; }
+    .home {
+      display: grid;
+      grid-template-columns: 178px 1fr;
+      min-height: 650px;
+      background: #f4f7fb;
+    }
+    .sidebar { padding: 18px 12px; color: #dce8f8; }
+    .side-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 7px 20px;
+      border-bottom: 1px solid rgba(255,255,255,.12);
+    }
+    .side-logo { width: 43px; height: 43px; overflow: hidden; border-radius: 11px; flex: 0 0 auto; }
+    .side-logo img { width: 100%; height: 100%; object-fit: cover; }
+    .side-brand strong { display: block; color: #fff; font-size: 16px; }
+    .side-brand small { color: #8fb3df; font-size: 9px; }
+    .menu { display: grid; gap: 6px; margin-top: 18px; }
+    .menu span { padding: 11px 12px; border-radius: 7px; font-size: 13px; }
+    .menu span.active { color: #fff; background: rgba(43, 147, 255, .25); }
+    .home-main { min-width: 0; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      min-height: 74px;
+      padding: 12px 20px;
+      background: #fff;
+      border-bottom: 1px solid #e3eaf3;
+    }
+    .top-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .top-logo { width: 43px; height: 43px; overflow: hidden; border-radius: 11px; flex: 0 0 auto; }
+    .top-logo img { width: 100%; height: 100%; object-fit: cover; }
+    .top-brand h2 { margin: 0; font-size: 19px; white-space: nowrap; }
+    .top-brand p { margin: 4px 0 0; color: #8390a1; font-size: 10px; white-space: nowrap; }
+    .user-pill { margin-left: auto; padding: 9px 13px; border-radius: 10px; color: #4a5f79; background: #f4f7fb; font-size: 12px; }
+    .dashboard { padding: 22px; }
+    .dashboard h1 { margin: 0; font-size: 24px; }
+    .dashboard > p { margin: 7px 0 20px; color: #738198; font-size: 12px; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .kpis article { padding: 16px; border-radius: 10px; background: #fff; box-shadow: 0 6px 20px rgba(22, 52, 91, .06); }
+    .kpis span { color: #718098; font-size: 11px; }
+    .kpis b { display: block; margin-top: 9px; font-size: 23px; }
+    .chart {
+      height: 285px;
+      margin-top: 15px;
+      padding: 18px;
+      border-radius: 11px;
+      background: #fff;
+      box-shadow: 0 6px 20px rgba(22, 52, 91, .06);
+    }
+    .chart strong { font-size: 15px; }
+    .bars { display: flex; align-items: end; gap: 24px; height: 200px; margin: 20px 15px 0; border-bottom: 1px solid #dfe7f1; }
+    .bars i { display: block; width: 13%; border-radius: 7px 7px 0 0; background: linear-gradient(#28b8f4, #146bd2); }
+    .bars i:nth-child(1) { height: 70%; }
+    .bars i:nth-child(2) { height: 48%; }
+    .bars i:nth-child(3) { height: 84%; }
+    .bars i:nth-child(4) { height: 35%; }
+    .bars i:nth-child(5) { height: 62%; }
+
+    /* Option A */
+    .option-a .login-visual {
+      background:
+        radial-gradient(circle at 30% 28%, rgba(71,190,255,.34), transparent 30%),
+        linear-gradient(140deg, #052d68 0%, #075ac6 57%, #20a8e8 100%);
+    }
+    .option-a .login-visual::after {
+      content: "";
+      position: absolute;
+      right: -130px;
+      bottom: -160px;
+      width: 420px;
+      height: 420px;
+      border: 1px solid rgba(255,255,255,.15);
+      border-radius: 50%;
+      box-shadow: 0 0 0 70px rgba(255,255,255,.04), 0 0 0 140px rgba(255,255,255,.025);
+    }
+    .option-a .logo-box { width: 142px; height: 142px; border-radius: 31px; }
+    .option-a .sidebar { background: linear-gradient(180deg, #071d3d, #0b3265); }
+
+    /* Option B */
+    .option-b .login { grid-template-columns: 50% 50%; }
+    .option-b .login-visual {
+      background:
+        linear-gradient(rgba(8,83,187,.78), rgba(8,83,187,.88)),
+        url("./yidong-youchuang-new-logo.png") center/cover;
+    }
+    .option-b .login-brand {
+      width: 82%;
+      padding: 54px 42px;
+      border: 1px solid rgba(255,255,255,.28);
+      border-radius: 22px;
+      background: rgba(1, 45, 112, .25);
+      backdrop-filter: blur(8px);
+    }
+    .option-b .logo-box { width: 128px; height: 128px; border-radius: 50%; border: 4px solid rgba(255,255,255,.72); }
+    .option-b .login-brand h2 { font-size: 33px; }
+    .option-b .sidebar { background: #075fc4; }
+    .option-b .topbar { border-top: 4px solid #25baf3; }
+    .option-b .login-btn { background: linear-gradient(90deg, #0872df, #21b4ed); }
+
+    /* Option C */
+    .option-c .login { grid-template-columns: 62% 38%; background: #06152d; }
+    .option-c .login-visual {
+      place-items: start;
+      background:
+        radial-gradient(circle at 78% 28%, rgba(37,181,246,.28), transparent 31%),
+        linear-gradient(120deg, #041027 0%, #092e63 67%, #075cc2 100%);
+    }
+    .option-c .login-brand { justify-items: start; align-self: center; max-width: 650px; padding-left: 68px; text-align: left; }
+    .option-c .brand-lockup { display: flex; align-items: center; gap: 23px; }
+    .option-c .logo-box { width: 116px; height: 116px; border-radius: 22px; flex: 0 0 auto; }
+    .option-c .login-brand h2 { margin: 0 0 10px; font-size: 38px; }
+    .option-c .login-brand p { color: #b6d0ef; }
+    .option-c .login-panel { background: #f8fbff; }
+    .option-c .sidebar { background: #06152d; }
+    .option-c .topbar { color: #fff; background: linear-gradient(90deg, #0a2854, #075fc4); border: 0; }
+    .option-c .top-brand p { color: #bcd4f2; }
+    .option-c .user-pill { color: #d9e9fb; background: rgba(255,255,255,.12); }
+
+    @media (max-width: 1180px) {
+      .preview-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 760px) {
+      .prototype-head { align-items: flex-start; flex-wrap: wrap; padding: 12px 16px; }
+      .option-tabs { width: 100%; margin-left: 0; overflow-x: auto; }
+      .option { padding: 16px; }
+      .option-intro { align-items: flex-start; flex-direction: column; }
+      .login { grid-template-columns: 1fr !important; }
+      .login-visual { min-height: 460px; }
+      .home { grid-template-columns: 115px 1fr; }
+      .side-brand { display: grid; }
+      .top-brand p { display: none; }
+      .kpis { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header class="prototype-head">
+    <div><strong>亿动优创品牌替换原型</strong><br><span>目标系统：www.9001iso.cn/icoa/，仅供版式确认</span></div>
+    <nav class="option-tabs">
+      <button class="active" data-target="a">方案 A｜稳重企业蓝</button>
+      <button data-target="b">方案 B｜明亮科技蓝</button>
+      <button data-target="c">方案 C｜深色国际化</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="option option-a active" data-option="a">
+      <div class="option-intro">
+        <div><h1>方案 A：稳重企业蓝</h1><p>延续现有系统布局，品牌替换最自然，正式、稳定，改造成本最低。</p></div>
+        <span class="option-tag">推荐：企业管理系统</span>
+      </div>
+      <div class="preview-grid">
+        <article class="frame">
+          <div class="frame-label"><span>登录欢迎界面</span><span>Desktop 1440</span></div>
+          <div class="login">
+            <section class="login-visual">
+              <div class="login-brand">
+                <div class="logo-box"><img src="./yidong-youchuang-new-logo.png" alt="亿动优创新图标"></div>
+                <h2>亿动优创・AI 智慧营销管理平台</h2>
+                <p>Yidong Youchuang・AI Intelligent Marketing Management Platform</p>
+              </div>
+            </section>
+            <section class="login-panel">
+              <div class="login-card">
+                <div class="card-logo"><img src="./yidong-youchuang-new-logo.png" alt="亿动优创"></div>
+                <h3>欢迎登录</h3>
+                <p>亿动优创智慧营销管理平台</p>
+                <div class="field"><i>◎</i>请输入账号</div>
+                <div class="field"><i>◇</i>请输入密码</div>
+                <button class="login-btn">登录系统</button>
+                <div class="copyright">© 2018-2026 西安亿动优创企业管理咨询有限公司</div>
+              </div>
+            </section>
+          </div>
+        </article>
+        <article class="frame">
+          <div class="frame-label"><span>登录后首页</span><span>品牌区域预览</span></div>
+          <div class="home">
+            <aside class="sidebar">
+              <div class="side-brand">
+                <div class="side-logo"><img src="./yidong-youchuang-new-logo.png" alt=""></div>
+                <div><strong>亿动优创</strong><small>YIDONG YOUCHUANG</small></div>
+              </div>
+              <div class="menu"><span class="active">运营大屏</span><span>商机管理</span><span>项目跟踪</span><span>运营事务</span><span>知识管理</span></div>
+            </aside>
+            <div class="home-main">
+              <header class="topbar">
+                <div class="top-brand">
+                  <div class="top-logo"><img src="./yidong-youchuang-new-logo.png" alt=""></div>
+                  <div><h2>亿动优创・AI 智慧营销管理平台</h2><p>Yidong Youchuang・AI Intelligent Marketing Management Platform</p></div>
+                </div>
+                <div class="user-pill">系统管理员</div>
+              </header>
+              <div class="dashboard">
+                <h1>运营大屏</h1><p>经营数据、项目进展与回款情况综合概览</p>
+                <div class="kpis"><article><span>项目总数</span><b>13</b></article><article><span>销售总额</span><b>73,000</b></article><article><span>净销售额</span><b>39,500</b></article><article><span>商机线索</span><b>10</b></article></div>
+                <div class="chart"><strong>六类项目数量总览</strong><div class="bars"><i></i><i></i><i></i><i></i><i></i></div></div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="option option-b" data-option="b">
+      <div class="option-intro">
+        <div><h1>方案 B：明亮科技蓝</h1><p>放大地球图标的视觉特征，整体更明快、更具数字科技和国际业务感。</p></div>
+        <span class="option-tag">推荐：品牌传播</span>
+      </div>
+      <div class="preview-grid">
+        <article class="frame">
+          <div class="frame-label"><span>登录欢迎界面</span><span>Desktop 1440</span></div>
+          <div class="login">
+            <section class="login-visual">
+              <div class="login-brand">
+                <div class="logo-box"><img src="./yidong-youchuang-new-logo.png" alt="亿动优创新图标"></div>
+                <h2>亿动优创<br>AI 智慧营销管理平台</h2>
+                <p>Yidong Youchuang・AI Intelligent Marketing Management Platform</p>
+              </div>
+            </section>
+            <section class="login-panel">
+              <div class="login-card">
+                <div class="card-logo"><img src="./yidong-youchuang-new-logo.png" alt="亿动优创"></div>
+                <h3>欢迎登录</h3>
+                <p>连接客户、项目与增长机会</p>
+                <div class="field"><i>◎</i>请输入账号</div>
+                <div class="field"><i>◇</i>请输入密码</div>
+                <button class="login-btn">登录系统</button>
+                <div class="copyright">© 2018-2026 西安亿动优创企业管理咨询有限公司</div>
+              </div>
+            </section>
+          </div>
+        </article>
+        <article class="frame">
+          <div class="frame-label"><span>登录后首页</span><span>品牌区域预览</span></div>
+          <div class="home">
+            <aside class="sidebar">
+              <div class="side-brand">
+                <div class="side-logo"><img src="./yidong-youchuang-new-logo.png" alt=""></div>
+                <div><strong>亿动优创</strong><small>AI MARKETING</small></div>
+              </div>
+              <div class="menu"><span class="active">运营大屏</span><span>商机管理</span><span>项目跟踪</span><span>运营事务</span><span>知识管理</span></div>
+            </aside>
+            <div class="home-main">
+              <header class="topbar">
+                <div class="top-brand">
+                  <div class="top-logo"><img src="./yidong-youchuang-new-logo.png" alt=""></div>
+                  <div><h2>亿动优创・AI 智慧营销管理平台</h2><p>Yidong Youchuang・AI Intelligent Marketing Management Platform</p></div>
+                </div>
+                <div class="user-pill">系统管理员</div>
+              </header>
+              <div class="dashboard">
+                <h1>运营大屏</h1><p>经营数据、项目进展与回款情况综合概览</p>
+                <div class="kpis"><article><span>项目总数</span><b>13</b></article><article><span>销售总额</span><b>73,000</b></article><article><span>净销售额</span><b>39,500</b></article><article><span>商机线索</span><b>10</b></article></div>
+                <div class="chart"><strong>六类项目数量总览</strong><div class="bars"><i></i><i></i><i></i><i></i><i></i></div></div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="option option-c" data-option="c">
+      <div class="option-intro">
+        <div><h1>方案 C：深色国际化</h1><p>强调英文副标题和品牌识别，视觉更克制、高端，适合对外展示与大屏环境。</p></div>
+        <span class="option-tag">推荐：国际业务形象</span>
+      </div>
+      <div class="preview-grid">
+        <article class="frame">
+          <div class="frame-label"><span>登录欢迎界面</span><span>Desktop 1440</span></div>
+          <div class="login">
+            <section class="login-visual">
+              <div class="login-brand">
+                <div class="brand-lockup">
+                  <div class="logo-box"><img src="./yidong-youchuang-new-logo.png" alt="亿动优创新图标"></div>
+                  <div>
+                    <h2>亿动优创・AI<br>智慧营销管理平台</h2>
+                    <p>Yidong Youchuang・AI Intelligent Marketing Management Platform</p>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="login-panel">
+              <div class="login-card">
+                <div class="card-logo"><img src="./yidong-youchuang-new-logo.png" alt="亿动优创"></div>
+                <h3>欢迎登录</h3>
+                <p>Yidong Youchuang AI Platform</p>
+                <div class="field"><i>◎</i>请输入账号</div>
+                <div class="field"><i>◇</i>请输入密码</div>
+                <button class="login-btn">登录系统</button>
+                <div class="copyright">© 2018-2026 西安亿动优创企业管理咨询有限公司</div>
+              </div>
+            </section>
+          </div>
+        </article>
+        <article class="frame">
+          <div class="frame-label"><span>登录后首页</span><span>品牌区域预览</span></div>
+          <div class="home">
+            <aside class="sidebar">
+              <div class="side-brand">
+                <div class="side-logo"><img src="./yidong-youchuang-new-logo.png" alt=""></div>
+                <div><strong>亿动优创</strong><small>YIDONG YOUCHUANG</small></div>
+              </div>
+              <div class="menu"><span class="active">运营大屏</span><span>商机管理</span><span>项目跟踪</span><span>运营事务</span><span>知识管理</span></div>
+            </aside>
+            <div class="home-main">
+              <header class="topbar">
+                <div class="top-brand">
+                  <div class="top-logo"><img src="./yidong-youchuang-new-logo.png" alt=""></div>
+                  <div><h2>亿动优创・AI 智慧营销管理平台</h2><p>Yidong Youchuang・AI Intelligent Marketing Management Platform</p></div>
+                </div>
+                <div class="user-pill">系统管理员</div>
+              </header>
+              <div class="dashboard">
+                <h1>运营大屏</h1><p>经营数据、项目进展与回款情况综合概览</p>
+                <div class="kpis"><article><span>项目总数</span><b>13</b></article><article><span>销售总额</span><b>73,000</b></article><article><span>净销售额</span><b>39,500</b></article><article><span>商机线索</span><b>10</b></article></div>
+                <div class="chart"><strong>六类项目数量总览</strong><div class="bars"><i></i><i></i><i></i><i></i><i></i></div></div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const tabs = document.querySelectorAll("[data-target]");
+    const options = document.querySelectorAll("[data-option]");
+    tabs.forEach(tab => {
+      tab.addEventListener("click", () => {
+        tabs.forEach(item => item.classList.toggle("active", item === tab));
+        options.forEach(item => item.classList.toggle("active", item.dataset.option === tab.dataset.target));
+      });
+    });
+  </script>
+</body>
+</html>

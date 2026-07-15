@@ -1,0 +1,315 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>亿动优创・AI 智慧营销管理平台 - 登录页原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, "Microsoft YaHei", sans-serif;
+      color: #172033;
+      background: #eef3f8;
+    }
+    .prototype-nav {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 18px;
+      background: rgba(255,255,255,.92);
+      border-bottom: 1px solid #dce5ef;
+      backdrop-filter: blur(12px);
+    }
+    .prototype-nav strong { margin-right: 8px; color: #0f172a; }
+    .prototype-nav a {
+      color: #2563eb;
+      text-decoration: none;
+      font-size: 13px;
+      padding: 6px 10px;
+      border: 1px solid #c7d8f4;
+      border-radius: 6px;
+      background: #fff;
+    }
+    .option {
+      min-height: 100vh;
+      position: relative;
+      overflow: hidden;
+      background: #f6f8fb;
+      border-bottom: 12px solid #e7edf5;
+    }
+    .option-label {
+      position: absolute;
+      left: 24px;
+      top: 24px;
+      z-index: 3;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: rgba(255,255,255,.86);
+      color: #2563eb;
+      font-size: 13px;
+      font-weight: 800;
+      box-shadow: 0 10px 24px rgba(15,23,42,.08);
+    }
+    .login-card {
+      width: 438px;
+      padding: 34px 34px 28px;
+      border: 1px solid #e4ecf6;
+      border-radius: 8px;
+      background: rgba(255,255,255,.82);
+      box-shadow: 0 22px 58px rgba(15, 23, 42, .08);
+      backdrop-filter: blur(10px);
+    }
+    .card-logo {
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 18px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      background: #fff;
+      box-shadow: 0 12px 28px rgba(37, 99, 235, .18);
+    }
+    .card-logo img { width: 54px; height: 54px; object-fit: contain; }
+    .login-card h2 { margin: 0 0 24px; text-align: center; color: #1f2937; font-size: 26px; }
+    .field { margin-bottom: 18px; }
+    .field label { display: block; margin-bottom: 8px; color: #4b5563; font-size: 13px; font-weight: 700; }
+    .input {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 12px;
+      border: 1px solid #d9e2ef;
+      border-radius: 6px;
+      background: #fff;
+      color: #9aa5b1;
+    }
+    .input::before { content: ""; width: 13px; height: 13px; border: 2px solid #c2cad6; border-radius: 50%; }
+    .login-btn {
+      width: 100%;
+      height: 44px;
+      margin-top: 8px;
+      border: 0;
+      border-radius: 7px;
+      color: #fff;
+      font-weight: 800;
+      background: linear-gradient(135deg, #176be8, #16b7a6);
+      box-shadow: 0 14px 26px rgba(23, 107, 232, .22);
+    }
+    .copyright {
+      margin: 15px auto 0;
+      max-width: 330px;
+      text-align: center;
+      color: #7b8794;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+    .brand-logo img { width: 100%; height: 100%; object-fit: contain; }
+    .support-mini {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 82px;
+      gap: 16px;
+      align-items: end;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255,255,255,.34);
+      color: #fff;
+    }
+    .support-mini strong { display: block; margin-bottom: 8px; font-size: 15px; }
+    .support-mini span { display: flex; gap: 22px; flex-wrap: wrap; color: rgba(255,255,255,.86); font-size: 13px; }
+    .support-mini small { display: block; margin-top: 8px; color: rgba(255,255,255,.72); font-size: 12px; }
+    .support-mini img { width: 82px; height: 82px; padding: 5px; border-radius: 6px; background: #fff; box-shadow: 0 12px 28px rgba(0,24,72,.22); }
+
+    .option-a {
+      display: grid;
+      grid-template-columns: 56% 44%;
+    }
+    .option-a .visual {
+      position: relative;
+      display: grid;
+      place-items: center;
+      padding: 72px 7vw 96px;
+      color: #fff;
+      background: linear-gradient(150deg, #124a9d 0%, #1f6fe4 58%, #23a7b6 100%);
+      clip-path: polygon(0 0, 100% 0, 78% 100%, 0 100%);
+    }
+    .option-a .brand { text-align: center; transform: translateX(-4vw); }
+    .option-a .hero-logo { width: 118px; height: 118px; margin: 0 auto 28px; padding: 18px; border-radius: 24px; background: #fff; box-shadow: 0 22px 60px rgba(2, 24, 67, .18); }
+    .option-a h1 { margin: 0; font-size: 38px; line-height: 1.2; letter-spacing: 0; text-shadow: 0 8px 26px rgba(0,0,0,.18); }
+    .option-a .en { margin-top: 16px; font-size: 15px; opacity: .9; }
+    .option-a .support-mini { position: absolute; left: 28px; bottom: 28px; width: min(650px, calc(100% - 190px)); }
+    .option-a .panel { display: grid; align-items: center; justify-items: start; padding: 0 8vw 0 3vw; }
+
+    .option-b {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 430px;
+      background:
+        radial-gradient(circle at 22% 24%, rgba(255,255,255,.22), transparent 32%),
+        linear-gradient(135deg, #0f58bd, #1e7bec 56%, #20aab8);
+      color: #fff;
+    }
+    .option-b .brand-block {
+      display: grid;
+      align-content: center;
+      padding: 86px 8vw 120px;
+    }
+    .option-b .hero-logo { width: 108px; height: 108px; padding: 16px; border-radius: 22px; background: #fff; box-shadow: 0 22px 60px rgba(2, 24, 67, .2); }
+    .option-b h1 { margin: 30px 0 0; font-size: 44px; line-height: 1.15; letter-spacing: 0; }
+    .option-b .en { max-width: 620px; margin-top: 16px; font-size: 16px; color: rgba(255,255,255,.88); }
+    .option-b .support-mini { width: min(640px, 100%); margin-top: 86px; }
+    .option-b .panel {
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      padding: 42px;
+      background: rgba(248, 250, 252, .96);
+      color: #172033;
+      box-shadow: -24px 0 60px rgba(15, 23, 42, .12);
+    }
+
+    .option-c {
+      display: grid;
+      grid-template-columns: 52% 48%;
+      background: #f5f8fc;
+    }
+    .option-c .visual {
+      position: relative;
+      display: grid;
+      align-content: center;
+      padding: 92px 7vw 140px;
+      color: #fff;
+      background:
+        linear-gradient(180deg, rgba(10, 58, 142, .22), rgba(8, 123, 210, .1)),
+        linear-gradient(135deg, #1454b8, #2276e4 56%, #1fa4b6);
+    }
+    .option-c .visual::after {
+      content: "";
+      position: absolute;
+      right: -78px;
+      top: 0;
+      width: 156px;
+      height: 100%;
+      background: #f5f8fc;
+      transform: skewX(-10deg);
+      transform-origin: top;
+    }
+    .option-c .brand { position: relative; z-index: 2; max-width: 720px; }
+    .option-c .hero-logo { width: 122px; height: 122px; padding: 18px; border-radius: 28px; background: #fff; box-shadow: 0 22px 60px rgba(2, 24, 67, .18); }
+    .option-c h1 { margin: 28px 0 0; font-size: 42px; line-height: 1.16; letter-spacing: 0; }
+    .option-c .en { margin-top: 16px; font-size: 16px; color: rgba(255,255,255,.88); }
+    .option-c .support-mini { position: absolute; z-index: 2; left: 32px; bottom: 30px; width: min(640px, calc(100% - 170px)); }
+    .option-c .panel { display: grid; align-items: center; justify-items: center; padding: 0 7vw 0 8vw; }
+    .option-c .login-card { background: #fff; box-shadow: 0 26px 70px rgba(15,23,42,.11); }
+
+    @media (max-width: 980px) {
+      .prototype-nav { flex-wrap: wrap; }
+      .option-a, .option-b, .option-c { display: block; }
+      .option-a .visual, .option-b .brand-block, .option-c .visual { min-height: 58vh; clip-path: none; padding: 72px 28px 170px; }
+      .option-a .brand { transform: none; }
+      .option-a .panel, .option-b .panel, .option-c .panel { min-height: 50vh; padding: 28px; }
+      .option-c .visual::after { display: none; }
+      .support-mini { grid-template-columns: 1fr 74px; }
+      .support-mini img { width: 74px; height: 74px; }
+      .option-a .support-mini, .option-c .support-mini { width: calc(100% - 56px); }
+      .option-a h1, .option-b h1, .option-c h1 { font-size: 30px; }
+      .login-card { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="prototype-nav">
+    <strong>登录页改造原型</strong>
+    <a href="#option-a">方案一</a>
+    <a href="#option-b">方案二</a>
+    <a href="#option-c">方案三</a>
+  </nav>
+
+  <section id="option-a" class="option option-a">
+    <div class="option-label">方案一：延续当前斜切布局</div>
+    <div class="visual">
+      <div class="brand">
+        <div class="hero-logo brand-logo"><img src="../frontend/public/assets/yidong-youchuang-logo.png" alt="亿动优创" /></div>
+        <h1>亿动优创・AI 智慧营销管理平台</h1>
+        <div class="en">Yidong Youchuang · AI Intelligent Marketing Management Platform</div>
+      </div>
+      <div class="support-mini">
+        <div>
+          <strong>技术支持：西安亿动优创企业管理咨询有限公司</strong>
+          <span><em>系统设计：马飞</em><em>综合开发：魏世杰</em></span>
+          <small>如有业务或技术问题，请扫描二维码寻求技术支持</small>
+        </div>
+        <img src="../frontend/public/assets/login-support-qr.png" alt="技术支持二维码" />
+      </div>
+    </div>
+    <div class="panel">
+      <div class="login-card">
+        <div class="card-logo"><img src="../frontend/public/assets/yidong-youchuang-logo.png" alt="亿动优创" /></div>
+        <h2>欢迎登录</h2>
+        <div class="field"><label>账号</label><div class="input">请输入账号</div></div>
+        <div class="field"><label>密码</label><div class="input">请输入密码</div></div>
+        <button class="login-btn">登录</button>
+        <div class="copyright">© 2018-2026 西安亿动优创企业管理咨询有限公司 版权所有</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="option-b" class="option option-b">
+    <div class="option-label">方案二：品牌沉浸 + 右侧登录</div>
+    <div class="brand-block">
+      <div class="hero-logo brand-logo"><img src="../frontend/public/assets/yidong-youchuang-logo.png" alt="亿动优创" /></div>
+      <h1>亿动优创・AI 智慧营销管理平台</h1>
+      <div class="en">Yidong Youchuang · AI Intelligent Marketing Management Platform</div>
+      <div class="support-mini">
+        <div>
+          <strong>技术支持：西安亿动优创企业管理咨询有限公司</strong>
+          <span><em>系统设计：马飞</em><em>综合开发：魏世杰</em></span>
+          <small>如有业务或技术问题，请扫描二维码寻求技术支持</small>
+        </div>
+        <img src="../frontend/public/assets/login-support-qr.png" alt="技术支持二维码" />
+      </div>
+    </div>
+    <div class="panel">
+      <div class="login-card">
+        <div class="card-logo"><img src="../frontend/public/assets/yidong-youchuang-logo.png" alt="亿动优创" /></div>
+        <h2>欢迎登录</h2>
+        <div class="field"><label>账号</label><div class="input">请输入账号</div></div>
+        <div class="field"><label>密码</label><div class="input">请输入密码</div></div>
+        <button class="login-btn">登录</button>
+        <div class="copyright">© 2018-2026 西安亿动优创企业管理咨询有限公司 版权所有</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="option-c" class="option option-c">
+    <div class="option-label">方案三：当前视觉精修版</div>
+    <div class="visual">
+      <div class="brand">
+        <div class="hero-logo brand-logo"><img src="../frontend/public/assets/yidong-youchuang-logo.png" alt="亿动优创" /></div>
+        <h1>亿动优创・AI 智慧营销管理平台</h1>
+        <div class="en">Yidong Youchuang · AI Intelligent Marketing Management Platform</div>
+      </div>
+      <div class="support-mini">
+        <div>
+          <strong>技术支持：西安亿动优创企业管理咨询有限公司</strong>
+          <span><em>系统设计：马飞</em><em>综合开发：魏世杰</em></span>
+          <small>如有业务或技术问题，请扫描二维码寻求技术支持</small>
+        </div>
+        <img src="../frontend/public/assets/login-support-qr.png" alt="技术支持二维码" />
+      </div>
+    </div>
+    <div class="panel">
+      <div class="login-card">
+        <div class="card-logo"><img src="../frontend/public/assets/yidong-youchuang-logo.png" alt="亿动优创" /></div>
+        <h2>欢迎登录</h2>
+        <div class="field"><label>账号</label><div class="input">请输入账号</div></div>
+        <div class="field"><label>密码</label><div class="input">请输入密码</div></div>
+        <button class="login-btn">登录</button>
+        <div class="copyright">© 2018-2026 西安亿动优创企业管理咨询有限公司 版权所有</div>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

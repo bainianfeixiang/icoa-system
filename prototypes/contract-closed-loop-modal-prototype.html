@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>合同闭环档案弹窗原型</title>
+  <style>
+    :root {
+      --bg: #f3f7fc;
+      --panel: #fff;
+      --line: #dfe8f4;
+      --soft-line: #edf3f9;
+      --text: #152033;
+      --muted: #66758a;
+      --blue: #2478f2;
+      --blue-soft: #eaf3ff;
+      --green: #10865b;
+      --green-soft: #e9f8f1;
+      --amber: #d97706;
+      --amber-soft: #fff5e2;
+      --red: #dc2626;
+      --red-soft: #fff0f0;
+      --cyan: #0891b2;
+      --shadow: 0 22px 60px rgba(15, 23, 42, .16);
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+    button, input, textarea { font: inherit; }
+    .page { min-height: 100vh; padding: 22px; }
+    .topbar { height: 54px; display: flex; align-items: center; justify-content: space-between; margin: -22px -22px 18px; padding: 0 24px; background: #fff; border-bottom: 1px solid var(--line); }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 18px; }
+    .brand i { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: linear-gradient(135deg, #2478f2, #73c7ff); color: #fff; font-style: normal; }
+    .board { max-width: 1380px; margin: 0 auto; }
+    .title { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
+    .title h1 { margin: 0; font-size: 24px; font-weight: 900; }
+    .title p { margin: 6px 0 0; color: var(--muted); }
+    .btn { border: 1px solid var(--line); background: #fff; color: #26364c; border-radius: 7px; padding: 8px 13px; cursor: pointer; font-weight: 800; }
+    .btn:hover { border-color: #96c4ff; color: var(--blue); }
+    .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: 0 8px 18px rgba(36,120,242,.22); }
+    .btn.success { background: var(--green); border-color: var(--green); color: #fff; }
+    .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .kpi { background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 14px; position: relative; overflow: hidden; }
+    .kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--blue); }
+    .kpi.green::before { background: var(--green); }
+    .kpi.amber::before { background: var(--amber); }
+    .kpi.red::before { background: var(--red); }
+    .kpi label { color: var(--muted); font-size: 12px; font-weight: 800; }
+    .kpi b { display: block; margin-top: 7px; font-size: 22px; }
+    .panel { background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; padding: 12px; color: #53647a; background: #f5f8fc; border-bottom: 1px solid var(--soft-line); font-size: 12px; }
+    td { padding: 13px 12px; border-bottom: 1px solid var(--soft-line); vertical-align: middle; }
+    tr:hover td { background: #f9fcff; }
+    .contract-cell { display: grid; gap: 4px; }
+    .contract-cell strong { font-weight: 900; }
+    .contract-cell span { color: var(--muted); font-size: 12px; }
+    .money { font-weight: 900; font-variant-numeric: tabular-nums; }
+    .money.green { color: var(--green); }
+    .money.amber { color: var(--amber); }
+    .tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+    .tag.warn { background: var(--amber-soft); color: var(--amber); }
+    .tag.danger { background: var(--red-soft); color: var(--red); }
+    .tag.ok { background: var(--green-soft); color: var(--green); }
+    .screen-mask { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(10, 18, 30, .18); z-index: 20; padding: 24px; }
+    .screen-mask.open { display: flex; }
+    .archive-modal { width: min(1120px, 92vw); height: min(82vh, 820px); display: grid; grid-template-rows: auto 1fr auto; background: #f6f9fd; border: 1px solid rgba(255,255,255,.7); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+    .modal-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding: 18px 20px; background: #fff; border-bottom: 1px solid var(--line); }
+    .identity { display: grid; gap: 8px; min-width: 0; }
+    .identity-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .identity h2 { margin: 0; font-size: 20px; line-height: 1.35; font-weight: 900; }
+    .identity p { margin: 0; color: var(--muted); }
+    .pill { display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); font-size: 12px; font-weight: 900; }
+    .pill.warn { background: var(--amber-soft); color: var(--amber); }
+    .pill.red { background: var(--red-soft); color: var(--red); }
+    .modal-money { display: grid; grid-template-columns: repeat(3, 116px); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; align-self: start; }
+    .modal-money article { padding: 10px 12px; border-right: 1px solid var(--soft-line); }
+    .modal-money article:last-child { border-right: 0; }
+    .modal-money span { display: block; color: var(--muted); font-size: 12px; font-weight: 800; }
+    .modal-money b { display: block; margin-top: 6px; font-size: 17px; font-variant-numeric: tabular-nums; }
+    .modal-money .paid b { color: var(--green); }
+    .modal-money .unpaid b { color: var(--amber); }
+    .modal-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; min-height: 0; padding: 14px; overflow: hidden; }
+    .content-scroll { display: grid; gap: 12px; overflow: auto; padding-right: 2px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+    .card-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 12px; }
+    .card-head h3 { margin: 0; font-size: 16px; font-weight: 900; }
+    .card-head span { color: var(--muted); font-size: 12px; font-weight: 800; }
+    .timeline { display: grid; gap: 10px; }
+    .pay-step { display: grid; grid-template-columns: 96px minmax(0, 1fr) 118px; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--soft-line); border-radius: 9px; background: #fbfdff; position: relative; }
+    .pay-step::before { content: ""; position: absolute; left: 18px; top: 38px; bottom: -18px; width: 2px; background: #dbe8f6; }
+    .pay-step:last-child::before { display: none; }
+    .step-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; background: var(--green-soft); color: var(--green); font-weight: 900; }
+    .pay-step.pending .step-icon { background: var(--amber-soft); color: var(--amber); }
+    .pay-step.risk .step-icon { background: var(--red-soft); color: var(--red); }
+    .step-main strong { display: block; font-size: 15px; }
+    .step-main span { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+    .step-amount { text-align: right; }
+    .step-amount b { display: block; font-size: 15px; }
+    .step-amount em { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; font-style: normal; }
+    .archive-progress { height: 9px; border-radius: 999px; background: #e8eef6; overflow: hidden; }
+    .archive-progress i { display: block; width: 25%; height: 100%; background: linear-gradient(90deg, var(--blue), var(--green)); border-radius: inherit; }
+    .file-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .file-tags span { border: 1px solid #bcd8ff; color: var(--blue); background: #f6fbff; border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 800; }
+    .file-tags .missing { border-color: #fecaca; color: var(--red); background: #fff7f7; }
+    .logs { display: grid; gap: 0; }
+    .log { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--soft-line); }
+    .log:last-child { border-bottom: 0; }
+    .log time { color: var(--muted); font-size: 12px; }
+    .log strong { display: block; font-size: 13px; }
+    .log p { margin: 4px 0 0; color: var(--muted); line-height: 1.55; font-size: 12px; }
+    .action-panel { display: grid; grid-template-rows: auto auto 1fr; gap: 12px; min-height: 0; }
+    .todo-card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+    .todo { display: grid; gap: 9px; margin-top: 12px; }
+    .todo article { display: grid; gap: 4px; padding: 10px; border-radius: 8px; background: #f8fbff; border: 1px solid var(--soft-line); }
+    .todo strong { font-size: 13px; }
+    .todo span { color: var(--muted); font-size: 12px; }
+    .mode-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .mode-tabs button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 9px 8px; cursor: pointer; color: #314158; font-size: 13px; font-weight: 900; }
+    .mode-tabs button.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .action-card { min-height: 0; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+    .action-card h3 { margin: 0 0 12px; font-size: 16px; }
+    .form { display: grid; gap: 10px; }
+    .field { display: grid; gap: 6px; }
+    .field label { color: #53647a; font-size: 12px; font-weight: 900; }
+    .field input, .field textarea { width: 100%; border: 1px solid var(--line); border-radius: 7px; padding: 9px 10px; outline: none; }
+    .field textarea { min-height: 82px; resize: vertical; }
+    .field input:focus, .field textarea:focus { border-color: #8ec2ff; box-shadow: 0 0 0 3px rgba(36,120,242,.12); }
+    .modal-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; background: #fff; border-top: 1px solid var(--line); }
+    .foot-hint { color: var(--muted); font-size: 12px; }
+    .foot-actions { display: flex; gap: 8px; }
+    .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(18px); opacity: 0; padding: 10px 14px; background: #10203a; color: #fff; border-radius: 8px; z-index: 40; transition: .2s ease; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    @media (max-width: 1000px) {
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .archive-modal { width: 96vw; height: 92vh; }
+      .modal-head, .modal-body { grid-template-columns: 1fr; }
+      .modal-money { grid-template-columns: repeat(3, 1fr); }
+      .action-panel { grid-template-rows: auto auto auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar"><div class="brand"><i>亿</i>亿动优创 · AI 智慧营销管理平台</div><button class="btn">系统管理员</button></header>
+    <main class="board">
+      <div class="title"><div><h1>运营事务管理</h1><p>点击“查看闭环”打开新的居中合同档案弹窗。</p></div><button class="btn primary" id="openModalTop">新增其他合同</button></div>
+      <section class="kpis">
+        <article class="kpi"><label>合同总数</label><b>2</b></article>
+        <article class="kpi green"><label>已回款</label><b>0.00</b></article>
+        <article class="kpi amber"><label>待回款</label><b>8,500.00</b></article>
+        <article class="kpi red"><label>预警事项</label><b>3</b></article>
+        <article class="kpi"><label>待归档</label><b>2</b></article>
+      </section>
+      <section class="panel">
+        <table>
+          <thead><tr><th>客户/委托</th><th>金额闭环</th><th>关键日期</th><th>风险/归档</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><div class="contract-cell"><strong>宝鸡铁路设备制造材料有限公司</strong><span>负责人 未分配</span></div></td>
+              <td><div class="contract-cell"><strong class="money">8,500.00</strong><span>已回 0.00 · 未回 8,500.00</span></div></td>
+              <td><div class="contract-cell"><span>签约 -</span><span>回款 2026-07-12</span><span>到期 -</span></div></td>
+              <td><span class="tag warn">应回 2026-07-12</span> <span class="tag danger">待补充</span></td>
+              <td><button class="btn primary" id="openModalRow">查看闭环</button></td>
+            </tr>
+            <tr>
+              <td><div class="contract-cell"><strong>信息安全管理体系认证合同</strong><span>负责人 运营部</span></div></td>
+              <td><div class="contract-cell"><strong class="money">36,000.00</strong><span>已回 22,000.00 · 未回 14,000.00</span></div></td>
+              <td><div class="contract-cell"><span>签约 2026-06-18</span><span>回款 2026-07-09</span><span>到期 2026-12-31</span></div></td>
+              <td><span class="tag danger">逾期 2 天</span> <span class="tag ok">资料 75%</span></td>
+              <td><button class="btn" onclick="openModal()">查看闭环</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+
+  <div class="screen-mask" id="mask">
+    <section class="archive-modal" role="dialog" aria-modal="true">
+      <header class="modal-head">
+        <div class="identity">
+          <div class="identity-row"><span class="pill">HT-0006</span><span class="pill warn">应回 2026-07-12</span><span class="pill red">资料待补齐</span></div>
+          <h2>宝鸡铁路设备制造材料有限公司-ISO9001</h2>
+          <p>客户：宝鸡铁路设备制造材料有限公司 · 合同状态：草拟中 · 负责人：未分配</p>
+        </div>
+        <div class="modal-money">
+          <article><span>合同金额</span><b>8,500.00</b></article>
+          <article class="paid"><span>已回款</span><b>0.00</b></article>
+          <article class="unpaid"><span>待回款</span><b>8,500.00</b></article>
+        </div>
+      </header>
+
+      <div class="modal-body">
+        <div class="content-scroll">
+          <section class="card">
+            <div class="card-head"><h3>回款计划</h3><span>到账进度 0%</span></div>
+            <div class="timeline">
+              <article class="pay-step pending"><div class="step-icon">1</div><div class="step-main"><strong>首付款</strong><span>计划到账：2026-06-20 · 当前未到账</span></div><div class="step-amount"><b>3,400.00</b><em>0.00 已回</em></div></article>
+              <article class="pay-step risk"><div class="step-icon">2</div><div class="step-main"><strong>阶段款</strong><span>计划到账：2026-07-12 · 即将到期</span></div><div class="step-amount"><b>3,400.00</b><em>0.00 已回</em></div></article>
+              <article class="pay-step pending"><div class="step-icon">3</div><div class="step-main"><strong>尾款</strong><span>计划到账：2026-09-30 · 等待前置款项完成</span></div><div class="step-amount"><b>1,700.00</b><em>0.00 已回</em></div></article>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><h3>电子档案袋</h3><span>完整度 25%</span></div>
+            <div class="archive-progress"><i></i></div>
+            <div class="file-tags"><span>盖章合同</span><span class="missing">回款凭证</span><span class="missing">发票</span><span class="missing">验收单</span></div>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><h3>操作留痕</h3><span>最近 4 条</span></div>
+            <div class="logs">
+              <article class="log"><time>2026-07-06</time><div><strong>回款跟进</strong><p>已联系客户财务，本周五前安排首付款。</p></div></article>
+              <article class="log"><time>2026-07-05</time><div><strong>预警处理</strong><p>合同到期前补充监督审核报价单，已转运营负责人复核。</p></div></article>
+              <article class="log"><time>2026-07-04</time><div><strong>归档补齐</strong><p>补传盖章扫描件与验收确认单，待财务上传银行回单。</p></div></article>
+            </div>
+          </section>
+        </div>
+
+        <aside class="action-panel">
+          <section class="todo-card">
+            <div class="card-head"><h3>当前待办</h3><span>3 项</span></div>
+            <div class="todo">
+              <article><strong>回款预警</strong><span>2026-07-12 应回款 8,500.00</span></article>
+              <article><strong>资料缺失</strong><span>缺少回款凭证、发票、验收单</span></article>
+              <article><strong>负责人待确认</strong><span>合同尚未分配运营负责人</span></article>
+            </div>
+          </section>
+
+          <nav class="mode-tabs" id="modeTabs">
+            <button class="active" data-mode="payment">登记回款</button>
+            <button data-mode="follow">补充跟进</button>
+            <button data-mode="alert">处理预警</button>
+            <button data-mode="archive">完成归档</button>
+          </nav>
+
+          <section class="action-card" id="actionCard"></section>
+        </aside>
+      </div>
+
+      <footer class="modal-foot">
+        <span class="foot-hint">居中档案面板替代左侧抽屉，操作集中在右侧行动栏。</span>
+        <div class="foot-actions"><button class="btn" id="closeModal">关闭</button><button class="btn success" onclick="toast('已保存当前处理结果')">保存处理结果</button></div>
+      </footer>
+    </section>
+  </div>
+  <div class="toast" id="toast">已保存</div>
+
+  <script>
+    const mask = document.getElementById('mask')
+    const actionCard = document.getElementById('actionCard')
+    const templates = {
+      payment: `<h3>登记回款</h3><div class="form"><div class="field"><label>本次回款金额</label><input value="3400.00" /></div><div class="field"><label>到账日期</label><input value="2026-07-08" /></div><div class="field"><label>回款凭证</label><input value="银行回单待上传" /></div><button class="btn primary" onclick="toast('回款登记已提交')">提交回款</button></div>`,
+      follow: `<h3>补充跟进</h3><div class="form"><div class="field"><label>跟进方式</label><input value="电话 + 微信" /></div><div class="field"><label>跟进内容</label><textarea>已联系客户财务，确认本周五前安排首付款。</textarea></div><button class="btn primary" onclick="toast('跟进记录已添加')">添加跟进</button></div>`,
+      alert: `<h3>处理预警</h3><div class="form"><div class="field"><label>处理结论</label><textarea>已确认客户付款排期，暂不升级，设置 2026-07-12 复核提醒。</textarea></div><button class="btn primary" onclick="toast('预警已处理')">标记处理</button></div>`,
+      archive: `<h3>完成归档</h3><div class="form"><div class="field"><label>缺失资料</label><textarea>回款凭证、发票、验收单仍缺失。完成归档前需上传。</textarea></div><button class="btn" onclick="toast('仍有缺失资料，暂不能完成归档')">检查归档</button><button class="btn primary" onclick="toast('已打开资料上传入口')">上传资料</button></div>`
+    }
+    function renderAction(mode) { actionCard.innerHTML = templates[mode] }
+    function openModal() { mask.classList.add('open'); renderAction('payment'); document.querySelectorAll('#modeTabs button').forEach((b, i) => b.classList.toggle('active', i === 0)) }
+    function closeModal() { mask.classList.remove('open') }
+    function toast(text) { const el = document.getElementById('toast'); el.textContent = text; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 1600) }
+    document.getElementById('openModalTop').onclick = openModal
+    document.getElementById('openModalRow').onclick = openModal
+    document.getElementById('closeModal').onclick = closeModal
+    mask.addEventListener('click', e => { if (e.target === mask) closeModal() })
+    document.getElementById('modeTabs').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-mode]')
+      if (!btn) return
+      document.querySelectorAll('#modeTabs button').forEach(item => item.classList.toggle('active', item === btn))
+      renderAction(btn.dataset.mode)
+    })
+    renderAction('payment')
+  </script>
+</body>
+</html>

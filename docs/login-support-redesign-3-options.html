@@ -1,0 +1,100 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>登录页技术支持区三版原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, "Microsoft YaHei", sans-serif; background: #eef3f8; color: #172033; }
+    .option-label { position: sticky; top: 0; z-index: 10; padding: 10px 22px; background: #0f172a; color: #fff; font-weight: 800; letter-spacing: 0; }
+    .login-page { min-height: 100vh; display: grid; grid-template-columns: 56% 44%; overflow: hidden; background: #f6f8fb; border-bottom: 1px solid #dbe4ef; }
+    .login-visual {
+      position: relative; min-height: 100vh; display: grid; place-items: center; color: #fff;
+      background: radial-gradient(circle at 25% 32%, rgba(255,255,255,.16), transparent 25%), linear-gradient(135deg, #073b7a 0%, #176be8 58%, #23b7a4 100%);
+      clip-path: polygon(0 0, 100% 0, 78% 100%, 0 100%);
+    }
+    .login-time { position: absolute; top: 26px; left: 30px; font-size: 14px; font-weight: 700; color: rgba(255,255,255,.9); }
+    .brand-center { transform: translateX(-8%); display: grid; justify-items: center; text-align: center; }
+    .logo-box { width: 148px; height: 148px; margin-bottom: 28px; display: grid; place-items: center; border-radius: 34px; background: rgba(255,255,255,.96); box-shadow: 0 24px 70px rgba(0,35,100,.32); }
+    .logo-box img { width: 126px; height: 126px; object-fit: contain; }
+    .brand-title { margin: 0; max-width: 620px; font-size: 36px; line-height: 1.2; font-weight: 900; letter-spacing: 0; text-shadow: 0 8px 26px rgba(0,0,0,.18); }
+    .brand-subtitle { margin-top: 16px; font-size: 16px; opacity: .9; }
+    .login-panel { min-height: 100vh; display: grid; align-items: center; justify-items: start; padding: 0 9vw 0 5vw; }
+    .login-card { width: 438px; max-width: 100%; padding: 34px 34px 30px; border: 1px solid #e4ecf6; border-radius: 8px; background: rgba(255,255,255,.84); box-shadow: 0 22px 58px rgba(15,23,42,.08); backdrop-filter: blur(10px); }
+    .login-card-logo { width: 68px; height: 68px; margin: 0 auto 18px; display: grid; place-items: center; border-radius: 12px; background: #fff; box-shadow: 0 12px 28px rgba(37,99,235,.18); }
+    .login-card-logo img { width: 64px; height: 64px; object-fit: contain; }
+    .login-card h2 { margin: 0; text-align: center; font-size: 30px; line-height: 1.2; color: #1e293b; font-weight: 900; }
+    .login-subtitle { margin: 10px 0 28px; text-align: center; color: #64748b; font-size: 14px; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; margin-bottom: 8px; color: #445266; font-size: 14px; font-weight: 700; }
+    .input { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 1px solid #dbe3ec; border-radius: 6px; background: #fff; color: #94a3b8; }
+    .input svg { width: 15px; height: 15px; stroke: #cbd5e1; }
+    .login-button { width: 100%; height: 48px; margin-top: 10px; border: 0; border-radius: 8px; color: #fff; font-weight: 800; background: linear-gradient(135deg, #176be8, #16b7a6); box-shadow: 0 14px 26px rgba(23,107,232,.22); }
+    .copyright { margin: 15px auto 0; max-width: 330px; text-align: center; color: #7b8794; font-size: 12px; line-height: 1.55; }
+    .qr-img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .support-a { position: absolute; left: 28px; bottom: 28px; width: min(570px, calc(100% - 170px)); display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 16px; align-items: center; padding: 16px; border: 1px solid rgba(255,255,255,.22); border-radius: 8px; background: rgba(6, 38, 88, .22); box-shadow: 0 18px 42px rgba(0, 27, 74, .16); backdrop-filter: blur(8px); }
+    .support-a .copy { display: grid; gap: 7px; min-width: 0; color: rgba(255,255,255,.9); font-size: 13px; line-height: 1.5; }
+    .support-a strong { color: #fff; font-size: 15px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .support-a .role { display: flex; gap: 18px; flex-wrap: wrap; }
+    .support-a .tip { color: rgba(255,255,255,.76); font-size: 12px; }
+    .support-a .qr { width: 96px; height: 96px; padding: 6px; border-radius: 8px; background: #fff; box-shadow: 0 10px 28px rgba(5,27,68,.24); }
+    .support-b { position: absolute; left: 28px; bottom: 28px; width: min(620px, calc(100% - 180px)); display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 18px; align-items: center; padding: 14px 18px 14px 14px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,255,255,.96), rgba(255,255,255,.74)); color: #12315c; box-shadow: 0 20px 48px rgba(0,31,78,.2); }
+    .support-b .qr { width: 104px; height: 104px; padding: 7px; border-radius: 8px; background: #fff; box-shadow: inset 0 0 0 1px #e2e8f0; }
+    .support-b .copy { display: grid; gap: 8px; min-width: 0; }
+    .support-b strong { color: #0b3f88; font-size: 16px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .support-b .role { display: flex; gap: 18px; flex-wrap: wrap; color: #334155; font-size: 13px; }
+    .support-b .tip { width: fit-content; padding: 5px 10px; border-radius: 999px; background: #e8f4ff; color: #176be8; font-size: 12px; font-weight: 700; }
+    .support-c { position: absolute; left: 28px; bottom: 28px; width: min(650px, calc(100% - 190px)); display: grid; grid-template-columns: minmax(0, 1fr) 82px; gap: 16px; align-items: end; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,.34); }
+    .support-c .copy { display: grid; gap: 8px; color: rgba(255,255,255,.9); }
+    .support-c strong { color: #fff; font-size: 15px; font-weight: 900; }
+    .support-c .role { display: flex; gap: 22px; flex-wrap: wrap; color: rgba(255,255,255,.86); font-size: 13px; }
+    .support-c .tip { color: rgba(255,255,255,.72); font-size: 12px; }
+    .support-c .qr { width: 82px; height: 82px; padding: 5px; border-radius: 6px; background: #fff; box-shadow: 0 12px 28px rgba(0,24,72,.22); }
+    @media (max-width: 1100px) {
+      .login-page { grid-template-columns: 1fr; }
+      .login-visual { min-height: 48vh; clip-path: none; padding: 86px 24px 180px; }
+      .brand-center { transform: none; }
+      .support-a, .support-b, .support-c { width: calc(100% - 48px); left: 24px; bottom: 24px; }
+      .login-panel { min-height: auto; padding: 42px 24px 56px; justify-items: center; }
+    }
+    @media (max-width: 620px) {
+      .brand-title { font-size: 26px; }
+      .brand-subtitle { font-size: 13px; }
+      .support-a, .support-b, .support-c { grid-template-columns: 1fr; align-items: start; }
+      .login-card { padding: 24px 18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="option-label">方案一：稳重信息卡</div>
+  <main class="login-page">
+    <section class="login-visual">
+      <div class="login-time">2026年06月12日 08:26:08</div>
+      <div class="brand-center"><div class="logo-box"><img src="../frontend/public/assets/yidong-youchuang-logo.png" alt="亿动优创" /></div><h1 class="brand-title">亿动优创・AI 智慧营销管理平台</h1><div class="brand-subtitle">Yidong Youchuang · AI Intelligent Marketing Management Platform</div></div>
+      <section class="support-a"><div class="copy"><strong>技术支持：西安亿动优创企业管理咨询有限公司</strong><span class="role"><span>系统设计：马飞</span><span>综合开发：魏世杰</span></span><span class="tip">如有业务或技术问题，请扫描二维码寻求技术支持</span></div><div class="qr"><img class="qr-img" src="login-support-qr.png" alt="技术支持二维码" /></div></section>
+    </section>
+    <section class="login-panel"><div class="login-card"><div class="login-card-logo"><img src="../frontend/public/assets/yidong-youchuang-logo.png" alt="亿动优创" /></div><h2>欢迎登录</h2><p class="login-subtitle">运营台账 · 成果资产 · 回款跟踪</p><div class="field"><label>账号</label><div class="input"><svg viewBox="0 0 24 24" fill="none"><path d="M20 21a8 8 0 0 0-16 0M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z" stroke-width="1.8"/></svg></div></div><div class="field"><label>密码</label><div class="input"><svg viewBox="0 0 24 24" fill="none"><path d="M7 11V8a5 5 0 0 1 10 0v3M6.5 11h11A1.5 1.5 0 0 1 19 12.5v7A1.5 1.5 0 0 1 17.5 21h-11A1.5 1.5 0 0 1 5 19.5v-7A1.5 1.5 0 0 1 6.5 11Z" stroke-width="1.8"/></svg></div></div><button class="login-button">→ 登录</button><div class="copyright">© 2018-2026 西安亿动优创企业管理咨询有限公司 版权所有</div></div></section>
+  </main>
+
+  <div class="option-label">方案二：二维码侧边签</div>
+  <main class="login-page">
+    <section class="login-visual">
+      <div class="login-time">2026年06月12日 08:26:08</div>
+      <div class="brand-center"><div class="logo-box"><img src="../frontend/public/assets/yidong-youchuang-logo.png" alt="亿动优创" /></div><h1 class="brand-title">亿动优创・AI 智慧营销管理平台</h1><div class="brand-subtitle">Yidong Youchuang · AI Intelligent Marketing Management Platform</div></div>
+      <section class="support-b"><div class="qr"><img class="qr-img" src="login-support-qr.png" alt="技术支持二维码" /></div><div class="copy"><strong>西安亿动优创企业管理咨询有限公司</strong><span class="role"><span>技术支持</span><span>系统设计：马飞</span><span>综合开发：魏世杰</span></span><span class="tip">扫码寻求业务或技术支持</span></div></section>
+    </section>
+    <section class="login-panel"><div class="login-card"><div class="login-card-logo"><img src="../frontend/public/assets/yidong-youchuang-logo.png" alt="亿动优创" /></div><h2>欢迎登录</h2><p class="login-subtitle">运营台账 · 成果资产 · 回款跟踪</p><div class="field"><label>账号</label><div class="input"><svg viewBox="0 0 24 24" fill="none"><path d="M20 21a8 8 0 0 0-16 0M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z" stroke-width="1.8"/></svg></div></div><div class="field"><label>密码</label><div class="input"><svg viewBox="0 0 24 24" fill="none"><path d="M7 11V8a5 5 0 0 1 10 0v3M6.5 11h11A1.5 1.5 0 0 1 19 12.5v7A1.5 1.5 0 0 1 17.5 21h-11A1.5 1.5 0 0 1 5 19.5v-7A1.5 1.5 0 0 1 6.5 11Z" stroke-width="1.8"/></svg></div></div><button class="login-button">→ 登录</button><div class="copyright">© 2018-2026 西安亿动优创企业管理咨询有限公司 版权所有</div></div></section>
+  </main>
+
+  <div class="option-label">方案三：极简底栏</div>
+  <main class="login-page">
+    <section class="login-visual">
+      <div class="login-time">2026年06月12日 08:26:08</div>
+      <div class="brand-center"><div class="logo-box"><img src="../frontend/public/assets/yidong-youchuang-logo.png" alt="亿动优创" /></div><h1 class="brand-title">亿动优创・AI 智慧营销管理平台</h1><div class="brand-subtitle">Yidong Youchuang · AI Intelligent Marketing Management Platform</div></div>
+      <section class="support-c"><div class="copy"><strong>技术支持：西安亿动优创企业管理咨询有限公司</strong><span class="role"><span>系统设计：马飞</span><span>综合开发：魏世杰</span></span><span class="tip">如有业务或技术问题，请扫描二维码寻求技术支持</span></div><div class="qr"><img class="qr-img" src="login-support-qr.png" alt="技术支持二维码" /></div></section>
+    </section>
+    <section class="login-panel"><div class="login-card"><div class="login-card-logo"><img src="../frontend/public/assets/yidong-youchuang-logo.png" alt="亿动优创" /></div><h2>欢迎登录</h2><p class="login-subtitle">运营台账 · 成果资产 · 回款跟踪</p><div class="field"><label>账号</label><div class="input"><svg viewBox="0 0 24 24" fill="none"><path d="M20 21a8 8 0 0 0-16 0M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z" stroke-width="1.8"/></svg></div></div><div class="field"><label>密码</label><div class="input"><svg viewBox="0 0 24 24" fill="none"><path d="M7 11V8a5 5 0 0 1 10 0v3M6.5 11h11A1.5 1.5 0 0 1 19 12.5v7A1.5 1.5 0 0 1 17.5 21h-11A1.5 1.5 0 0 1 5 19.5v-7A1.5 1.5 0 0 1 6.5 11Z" stroke-width="1.8"/></svg></div></div><button class="login-button">→ 登录</button><div class="copyright">© 2018-2026 西安亿动优创企业管理咨询有限公司 版权所有</div></div></section>
+  </main>
+</body>
+</html>

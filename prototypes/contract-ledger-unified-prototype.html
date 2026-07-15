@@ -1,0 +1,345 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>运营事务管理 - 合同台账整合原型</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --panel: #ffffff;
+      --ink: #152033;
+      --text: #25344a;
+      --muted: #718197;
+      --line: #dfe8f3;
+      --soft: #eef4fa;
+      --blue: #2478f2;
+      --blue-soft: #eaf3ff;
+      --green: #13875c;
+      --green-soft: #e9f8f1;
+      --amber: #d97706;
+      --amber-soft: #fff5e2;
+      --red: #dc2626;
+      --red-soft: #fff0f0;
+      --cyan: #0891b2;
+      --cyan-soft: #e8fbff;
+      --shadow: 0 18px 45px rgba(18, 35, 60, .08);
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .shell { min-height: 100vh; display: grid; grid-template-columns: 172px minmax(0, 1fr); }
+    .side { background: #111b2e; color: #d9e5f5; padding: 18px 14px; }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 26px; font-size: 18px; font-weight: 900; }
+    .brand-mark { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #2584ff, #7fd5ff); display: grid; place-items: center; color: #fff; }
+    .nav-title { margin: 18px 0 8px; color: #8ea1bb; font-size: 12px; }
+    .nav-item { padding: 10px 12px; border-radius: 8px; margin: 5px 0; color: #dce7f6; font-size: 13px; }
+    .nav-item.active { background: rgba(36,120,242,.18); color: #fff; }
+    .main { min-width: 0; display: grid; grid-template-rows: 54px 1fr; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: rgba(255,255,255,.94); border-bottom: 1px solid var(--line); padding: 0 22px; }
+    .topbar h1 { margin: 0; color: var(--ink); font-size: 18px; font-weight: 900; }
+    .topbar small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .user { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .avatar { width: 30px; height: 30px; border-radius: 50%; background: #18243a; color: #fff; display: grid; place-items: center; font-weight: 900; }
+    .page { padding: 18px 22px 24px; }
+    .board { max-width: 1780px; margin: 0 auto; }
+    .hero { background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+    .hero-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: start; padding: 18px 20px 14px; }
+    .title { display: flex; gap: 12px; align-items: flex-start; }
+    .title-icon { width: 34px; height: 34px; border-radius: 10px; background: var(--blue-soft); color: var(--blue); display: grid; place-items: center; font-size: 18px; font-weight: 900; flex: 0 0 auto; }
+    .title h2 { margin: 0; color: var(--ink); font-size: 22px; line-height: 1.25; font-weight: 900; }
+    .title p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+    .actions { display: flex; gap: 9px; }
+    .btn { min-height: 36px; border: 1px solid var(--line); background: #fff; color: #27364c; border-radius: 8px; padding: 0 14px; font-weight: 800; }
+    .btn:hover { border-color: #9cc7ff; color: var(--blue); }
+    .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: 0 10px 22px rgba(36,120,242,.22); }
+    .insight-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 0 20px 14px; }
+    .insight { border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 13px 14px; display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: center; min-height: 76px; }
+    .insight i { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; font-style: normal; font-weight: 900; }
+    .insight b { display: block; color: var(--ink); font-size: 22px; line-height: 1; font-variant-numeric: tabular-nums; }
+    .insight span { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
+    .insight.blue i { background: var(--blue-soft); color: var(--blue); }
+    .insight.green i { background: var(--green-soft); color: var(--green); }
+    .insight.amber i { background: var(--amber-soft); color: var(--amber); }
+    .insight.red i { background: var(--red-soft); color: var(--red); }
+    .toolbar { display: grid; grid-template-columns: minmax(280px, 1fr) auto; gap: 14px; padding: 14px 20px; border-top: 1px solid var(--soft); border-bottom: 1px solid var(--soft); background: #f9fcff; }
+    .search { width: 100%; height: 38px; border: 1px solid var(--line); border-radius: 9px; padding: 0 13px; color: var(--text); outline: none; background: #fff; }
+    .search:focus { border-color: #93c5fd; box-shadow: 0 0 0 3px rgba(36,120,242,.12); }
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+    .chip { min-height: 34px; border: 1px solid var(--line); background: #fff; color: #536176; border-radius: 999px; padding: 0 13px; font-size: 12px; font-weight: 900; }
+    .chip.active { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); box-shadow: inset 0 0 0 1px rgba(36,120,242,.14); }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 286px; gap: 14px; padding: 14px 20px 20px; align-items: start; }
+    .ledger { display: grid; gap: 12px; min-width: 0; }
+    .section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; }
+    .section-title strong { color: var(--ink); font-size: 15px; }
+    .contract-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; transition: .18s ease; }
+    .contract-card:hover { transform: translateY(-1px); box-shadow: 0 14px 34px rgba(18,35,60,.08); border-color: #bfd8f8; }
+    .contract-main { display: grid; grid-template-columns: minmax(250px, 1.1fr) minmax(420px, 2fr) 180px; gap: 18px; padding: 16px; align-items: start; }
+    .identity { display: grid; gap: 9px; }
+    .identity-row { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+    .pill { display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); font-size: 12px; font-weight: 900; }
+    .pill.warn { background: var(--amber-soft); color: var(--amber); }
+    .pill.red { background: var(--red-soft); color: var(--red); }
+    .pill.ok { background: var(--green-soft); color: var(--green); }
+    .identity h3 { margin: 0; color: var(--ink); font-size: 17px; line-height: 1.35; }
+    .meta { color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .money-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--soft); border-radius: 10px; overflow: hidden; background: #fbfdff; }
+    .money-strip article { padding: 10px 11px; border-right: 1px solid var(--soft); }
+    .money-strip article:last-child { border-right: 0; }
+    .money-strip label { display: block; color: var(--muted); font-size: 11px; font-weight: 800; }
+    .money-strip b { display: block; margin-top: 5px; color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+    .money-strip .green b { color: var(--green); }
+    .money-strip .amber b { color: var(--amber); }
+    .payment { display: grid; gap: 10px; }
+    .payment-head { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; }
+    .payment-head strong { color: var(--ink); font-size: 13px; }
+    .nodes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+    .node { position: relative; min-height: 108px; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 12px; display: grid; gap: 7px; transition: .18s ease; }
+    .node::before { content: ""; position: absolute; left: 12px; right: 12px; top: 40px; height: 4px; border-radius: 999px; background: #e8eef6; }
+    .node::after { content: ""; position: absolute; left: 12px; top: 40px; height: 4px; border-radius: 999px; width: var(--paid, 0%); background: var(--green); }
+    .node:hover { border-color: #9cc7ff; box-shadow: 0 10px 22px rgba(18,35,60,.08); transform: translateY(-1px); }
+    .node-title { display: flex; justify-content: space-between; gap: 8px; align-items: center; color: var(--ink); font-weight: 900; }
+    .node small { color: var(--muted); font-size: 11px; }
+    .node .amounts { display: grid; gap: 3px; margin-top: 9px; color: var(--muted); font-size: 12px; }
+    .node .amounts b { color: var(--ink); font-variant-numeric: tabular-nums; }
+    .node.done { background: linear-gradient(180deg, #ffffff, var(--green-soft)); border-color: #bfe9d7; --paid: 100%; }
+    .node.due { background: linear-gradient(180deg, #ffffff, var(--amber-soft)); border-color: #ffe0a8; --paid: 0%; }
+    .node.risk { background: linear-gradient(180deg, #ffffff, var(--red-soft)); border-color: #ffc7c7; --paid: 0%; }
+    .status-stack { display: grid; gap: 10px; }
+    .archive-box { border: 1px solid var(--soft); background: #fbfdff; border-radius: 11px; padding: 11px; display: grid; gap: 8px; }
+    .archive-box .top { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
+    .bar { height: 7px; border-radius: 999px; background: #e8eef6; overflow: hidden; }
+    .bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--cyan), #33d0e6); }
+    .card-actions { display: flex; gap: 8px; align-items: center; }
+    .link { border: 0; background: transparent; color: var(--blue); font-weight: 900; padding: 0; }
+    .side-panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; position: sticky; top: 14px; }
+    .side-head { padding: 14px; border-bottom: 1px solid var(--soft); }
+    .side-head strong { display: block; color: var(--ink); font-size: 15px; }
+    .side-head span { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+    .todo-list { display: grid; gap: 10px; padding: 12px; }
+    .todo { border: 1px solid var(--soft); border-radius: 11px; padding: 11px; background: #fbfdff; }
+    .todo strong { display: block; color: var(--ink); font-size: 13px; margin-bottom: 5px; }
+    .todo span { color: var(--muted); font-size: 12px; line-height: 1.45; }
+    .todo.warn { background: var(--amber-soft); border-color: #ffe0a8; }
+    .todo.red { background: var(--red-soft); border-color: #ffc7c7; }
+    .modal-mask { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 28px; background: rgba(10,18,30,.28); z-index: 20; }
+    .modal-mask.open { display: flex; }
+    .modal { width: min(1060px, 90vw); max-height: 82vh; display: grid; grid-template-rows: auto 1fr auto; background: #f6f9fd; border: 1px solid rgba(255,255,255,.75); border-radius: 16px; overflow: hidden; box-shadow: 0 24px 70px rgba(15,23,42,.18); }
+    .modal-head { display: flex; justify-content: space-between; gap: 16px; align-items: start; padding: 18px 20px; background: #fff; border-bottom: 1px solid var(--line); }
+    .modal-head h2 { margin: 0 0 7px; color: var(--ink); font-size: 20px; }
+    .modal-head p { margin: 0; color: var(--muted); }
+    .close { width: 32px; height: 32px; border: 1px solid var(--line); background: #fff; border-radius: 9px; font-size: 18px; color: var(--muted); }
+    .modal-body { overflow: auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; }
+    .modal-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+    .modal-card h3 { margin: 0 0 12px; color: var(--ink); font-size: 15px; }
+    .timeline { display: grid; gap: 10px; }
+    .timeline article { display: grid; grid-template-columns: 88px 1fr 78px; gap: 12px; align-items: center; padding: 11px; border: 1px solid var(--soft); border-radius: 10px; }
+    .timeline strong { color: var(--ink); font-size: 13px; }
+    .quick-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .quick-tabs button { border: 1px solid var(--line); border-radius: 9px; min-height: 34px; background: #fff; color: #526176; font-weight: 900; }
+    .quick-tabs button.active { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); }
+    .form { display: grid; gap: 9px; }
+    .form input, .form textarea { min-height: 38px; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; background: #fff; }
+    .form textarea { min-height: 78px; resize: vertical; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 13px 16px; background: #fff; border-top: 1px solid var(--line); }
+    @media (max-width: 1280px) {
+      .contract-main { grid-template-columns: 1fr; }
+      .workspace { grid-template-columns: 1fr; }
+      .side-panel { position: static; }
+    }
+    @media (max-width: 960px) {
+      .shell { grid-template-columns: 1fr; }
+      .side { display: none; }
+      .insight-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .toolbar { grid-template-columns: 1fr; }
+      .chips { justify-content: flex-start; }
+      .nodes { grid-template-columns: 1fr; }
+      .modal-body { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .page { padding: 10px; }
+      .hero-head { grid-template-columns: 1fr; }
+      .actions { flex-wrap: wrap; }
+      .insight-row { grid-template-columns: 1fr; }
+      .money-strip { grid-template-columns: 1fr; }
+      .money-strip article { border-right: 0; border-bottom: 1px solid var(--soft); }
+      .money-strip article:last-child { border-bottom: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="side">
+      <div class="brand"><div class="brand-mark">亿</div><span>亿动优创</span></div>
+      <div class="nav-item">运营大屏</div>
+      <div class="nav-title">商机管理</div>
+      <div class="nav-item">私域客户档案</div>
+      <div class="nav-item">项目跟踪</div>
+      <div class="nav-title">运营事务</div>
+      <div class="nav-item active">合同台账</div>
+      <div class="nav-item">运营事务通知</div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div><h1>亿动优创 · AI 智慧营销管理平台</h1><small>Yidong Youchuang · AI Intelligent Marketing Management Platform</small></div>
+        <div class="user"><span>2026年07月09日</span><div class="avatar">系</div><strong>系统管理员</strong></div>
+      </header>
+      <section class="page">
+        <div class="board">
+          <section class="hero">
+            <div class="hero-head">
+              <div class="title">
+                <div class="title-icon">合</div>
+                <div>
+                  <h2>运营事务管理</h2>
+                  <p>以合同台账为主入口，集中查看回款节点、预警事项和归档进度</p>
+                </div>
+              </div>
+              <div class="actions">
+                <button class="btn">新增认证合同</button>
+                <button class="btn primary">新增其他合同</button>
+              </div>
+            </div>
+            <div class="insight-row">
+              <article class="insight blue"><i>总</i><div><b>2</b><span>在管合同</span></div></article>
+              <article class="insight green"><i>实</i><div><b>0.00</b><span>实际回款</span></div></article>
+              <article class="insight amber"><i>待</i><div><b>8,500.00</b><span>待回款金额</span></div></article>
+              <article class="insight red"><i>警</i><div><b>3</b><span>预警事项</span></div></article>
+            </div>
+            <div class="toolbar">
+              <input id="search" class="search" placeholder="搜索合同编号、合同名称、客户、委托公司、关联业务" />
+              <div class="chips">
+                <button class="chip active" data-filter="all">全部合同</button>
+                <button class="chip" data-filter="unpaid">待回款</button>
+                <button class="chip" data-filter="alert">有预警</button>
+                <button class="chip" data-filter="archive">待归档</button>
+                <button class="chip" data-filter="done">已结清</button>
+              </div>
+            </div>
+            <div class="workspace">
+              <section class="ledger">
+                <div class="section-title"><strong>合同台账</strong><span>每张合同展示应回款、实际回款、预警和归档状态</span></div>
+                <article class="contract-card" data-status="unpaid alert archive" data-keywords="宝鸡铁路设备制造材料有限公司 ISO9001 HT-0006 认证项目合同">
+                  <div class="contract-main">
+                    <div class="identity">
+                      <div class="identity-row"><span class="pill">HT-0006</span><span class="pill warn">应回 2026-07-12</span><span class="pill red">资料缺失</span></div>
+                      <h3>宝鸡铁路设备制造材料有限公司-ISO9001</h3>
+                      <div class="meta">客户：宝鸡铁路设备制造材料有限公司<br>合同类型：认证项目合同 · 负责人：未分配</div>
+                      <div class="money-strip">
+                        <article><label>合同金额</label><b>8,500.00</b></article>
+                        <article class="green"><label>实际回款</label><b>0.00</b></article>
+                        <article class="amber"><label>待回款</label><b>8,500.00</b></article>
+                      </div>
+                    </div>
+                    <div class="payment">
+                      <div class="payment-head"><strong>回款节点</strong><span>点击节点登记实际回款</span></div>
+                      <div class="nodes">
+                        <button class="node due open-modal"><div class="node-title">首付款 <small>待回</small></div><div class="amounts"><span>应回 <b>3,400.00</b></span><span>实回 <b>0.00</b></span><span>日期 2026-06-20</span></div></button>
+                        <button class="node risk open-modal"><div class="node-title">阶段款 <small>预警</small></div><div class="amounts"><span>应回 <b>3,400.00</b></span><span>实回 <b>0.00</b></span><span>日期 2026-07-12</span></div></button>
+                        <button class="node due open-modal"><div class="node-title">尾款 <small>未到期</small></div><div class="amounts"><span>应回 <b>1,700.00</b></span><span>实回 <b>0.00</b></span><span>日期 2026-09-30</span></div></button>
+                      </div>
+                    </div>
+                    <div class="status-stack">
+                      <div class="archive-box"><div class="top"><strong>归档完整度</strong><span>25%</span></div><div class="bar"><i style="width:25%"></i></div><span class="meta">待补：回款凭证、发票、验收单</span></div>
+                      <div class="card-actions"><button class="btn open-modal">查看闭环</button><button class="link">编辑</button></div>
+                    </div>
+                  </div>
+                </article>
+                <article class="contract-card" data-status="done archive" data-keywords="HT-0005 体系认证 其他合同 已结清">
+                  <div class="contract-main">
+                    <div class="identity">
+                      <div class="identity-row"><span class="pill ok">HT-0005</span><span class="pill ok">已结清</span><span class="pill warn">待补充</span></div>
+                      <h3>HT-0005 · 体系认证</h3>
+                      <div class="meta">客户：未填写<br>合同类型：其他合同 · 负责人：未分配</div>
+                      <div class="money-strip">
+                        <article><label>合同金额</label><b>0.00</b></article>
+                        <article class="green"><label>实际回款</label><b>0.00</b></article>
+                        <article class="amber"><label>待回款</label><b>0.00</b></article>
+                      </div>
+                    </div>
+                    <div class="payment">
+                      <div class="payment-head"><strong>回款节点</strong><span>已无待回款</span></div>
+                      <div class="nodes">
+                        <button class="node done open-modal"><div class="node-title">合同款 <small>已结清</small></div><div class="amounts"><span>应回 <b>0.00</b></span><span>实回 <b>0.00</b></span><span>状态 已完成</span></div></button>
+                        <button class="node done open-modal"><div class="node-title">开票 <small>已处理</small></div><div class="amounts"><span>应开 <b>0.00</b></span><span>已开 <b>0.00</b></span><span>状态 已完成</span></div></button>
+                        <button class="node open-modal"><div class="node-title">归档 <small>待补</small></div><div class="amounts"><span>资料 <b>合同扫描件</b></span><span>状态 <b>待上传</b></span><span>归档完整度 60%</span></div></button>
+                      </div>
+                    </div>
+                    <div class="status-stack">
+                      <div class="archive-box"><div class="top"><strong>归档完整度</strong><span>60%</span></div><div class="bar"><i style="width:60%"></i></div><span class="meta">待补：盖章合同扫描件</span></div>
+                      <div class="card-actions"><button class="btn open-modal">查看闭环</button><button class="link">编辑</button></div>
+                    </div>
+                  </div>
+                </article>
+              </section>
+              <aside class="side-panel">
+                <div class="side-head"><strong>待办队列</strong><span>只保留需要处理的事项，避免主表过重</span></div>
+                <div class="todo-list">
+                  <div class="todo warn"><strong>阶段款即将到期</strong><span>宝鸡铁路设备制造材料有限公司，2026-07-12 应回 3,400.00。</span></div>
+                  <div class="todo red"><strong>归档资料缺失</strong><span>缺少回款凭证、发票、验收单，影响合同闭环。</span></div>
+                  <div class="todo"><strong>负责人未分配</strong><span>建议分配运营负责人，方便后续跟进记录沉淀。</span></div>
+                  <button class="btn primary open-modal">打开当前合同</button>
+                </div>
+              </aside>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-mask" id="modalMask">
+    <section class="modal">
+      <header class="modal-head">
+        <div><h2>合同闭环档案</h2><p>宝鸡铁路设备制造材料有限公司-ISO9001 · HT-0006</p></div>
+        <button class="close" id="closeModal">×</button>
+      </header>
+      <div class="modal-body">
+        <div class="modal-card">
+          <h3>回款节点详情</h3>
+          <div class="timeline">
+            <article><strong>首付款</strong><div><span class="meta">应回 3,400.00 · 实回 0.00</span><div class="bar"><i style="width:0%"></i></div></div><span class="pill warn">待回</span></article>
+            <article><strong>阶段款</strong><div><span class="meta">应回 3,400.00 · 实回 0.00 · 2026-07-12</span><div class="bar"><i style="width:0%"></i></div></div><span class="pill red">预警</span></article>
+            <article><strong>尾款</strong><div><span class="meta">应回 1,700.00 · 实回 0.00 · 2026-09-30</span><div class="bar"><i style="width:0%"></i></div></div><span class="pill">未到期</span></article>
+          </div>
+        </div>
+        <aside class="modal-card">
+          <h3>快速处理</h3>
+          <div class="quick-tabs"><button class="active">登记回款</button><button>补充归档</button><button>处理预警</button><button>添加跟进</button></div>
+          <div class="form"><input placeholder="本次实际回款金额" /><input placeholder="到账日期" /><textarea placeholder="跟进备注"></textarea><button class="btn primary">保存处理结果</button></div>
+        </aside>
+      </div>
+      <footer class="modal-actions"><button class="btn" id="cancelModal">取消</button><button class="btn primary">保存并返回</button></footer>
+    </section>
+  </div>
+
+  <script>
+    const chips = document.querySelectorAll('.chip');
+    const cards = document.querySelectorAll('.contract-card');
+    const search = document.getElementById('search');
+    let currentFilter = 'all';
+    function refreshCards() {
+      const keyword = search.value.trim().toLowerCase();
+      cards.forEach(card => {
+        const matchFilter = currentFilter === 'all' || card.dataset.status.includes(currentFilter);
+        const matchKeyword = !keyword || card.dataset.keywords.toLowerCase().includes(keyword);
+        card.style.display = matchFilter && matchKeyword ? '' : 'none';
+      });
+    }
+    chips.forEach(chip => chip.addEventListener('click', () => {
+      chips.forEach(item => item.classList.remove('active'));
+      chip.classList.add('active');
+      currentFilter = chip.dataset.filter;
+      refreshCards();
+    }));
+    search.addEventListener('input', refreshCards);
+    const mask = document.getElementById('modalMask');
+    document.querySelectorAll('.open-modal').forEach(el => el.addEventListener('click', () => mask.classList.add('open')));
+    document.getElementById('closeModal').addEventListener('click', () => mask.classList.remove('open'));
+    document.getElementById('cancelModal').addEventListener('click', () => mask.classList.remove('open'));
+    mask.addEventListener('click', event => { if (event.target === mask) mask.classList.remove('open'); });
+  </script>
+</body>
+</html>

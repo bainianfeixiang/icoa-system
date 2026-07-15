@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>私域客户档案筛选原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+      color: #1f2937;
+      background: #eef2f7;
+    }
+    .page { min-height: 100vh; padding: 0 0 28px; }
+    .topbar {
+      height: 72px;
+      background: #fff;
+      border-bottom: 1px solid #e5e7eb;
+      box-shadow: 0 2px 12px rgba(15, 23, 42, .04);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 28px;
+    }
+    .title h1 { margin: 0; font-size: 24px; line-height: 1.35; color: #111827; }
+    .title p { margin: 4px 0 0; color: #758195; font-size: 13px; }
+    .actions { display: flex; gap: 10px; }
+    .btn {
+      border: 1px solid #d8dee9;
+      background: #fff;
+      color: #374151;
+      height: 34px;
+      padding: 0 16px;
+      border-radius: 6px;
+      font-size: 14px;
+      cursor: default;
+    }
+    .btn.primary { background: #2f80ed; border-color: #2f80ed; color: #fff; }
+    .btn.ghost-blue { border-color: #bcd8ff; color: #1d65d8; background: #f4f8ff; }
+    .wrap { padding: 14px 20px 0; }
+    .warning {
+      background: #fff7e8;
+      border: 1px solid #ffd894;
+      color: #9a5b00;
+      border-radius: 7px;
+      padding: 10px 14px;
+      font-size: 14px;
+      margin-bottom: 12px;
+    }
+    .filter-panel {
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 14px 16px 12px;
+      margin-bottom: 12px;
+      box-shadow: 0 8px 22px rgba(15, 23, 42, .035);
+    }
+    .filter-row {
+      display: grid;
+      grid-template-columns: 2fr 1.5fr 1.05fr 1.2fr auto auto;
+      gap: 10px;
+      align-items: end;
+    }
+    .filter-row.second {
+      grid-template-columns: 2fr 1.3fr auto 1fr;
+      margin-top: 10px;
+      align-items: center;
+    }
+    .field label {
+      display: block;
+      color: #687386;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+    .control {
+      height: 36px;
+      border: 1px solid #d8dee9;
+      border-radius: 6px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #111827;
+      background: #fff;
+      font-size: 14px;
+      min-width: 0;
+    }
+    .placeholder { color: #9aa3b2; }
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip {
+      height: 30px;
+      border-radius: 999px;
+      padding: 0 12px;
+      border: 1px solid #d8dee9;
+      background: #fff;
+      color: #4b5563;
+      display: inline-flex;
+      align-items: center;
+      font-size: 13px;
+    }
+    .chip.active { color: #1d65d8; border-color: #8bbcff; background: #eef6ff; font-weight: 700; }
+    .chip.danger { color: #d92d20; border-color: #f3b6ae; background: #fff3f1; }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .metric {
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 12px 14px;
+      border-left: 4px solid #2f80ed;
+    }
+    .metric:nth-child(2) { border-left-color: #16a34a; }
+    .metric:nth-child(3) { border-left-color: #f59e0b; }
+    .metric:nth-child(4) { border-left-color: #0891b2; }
+    .metric:nth-child(5) { border-left-color: #d92d20; }
+    .metric span { display: block; color: #758195; font-size: 12px; }
+    .metric strong { display: block; margin-top: 6px; font-size: 22px; color: #111827; }
+    .table-card {
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 8px 22px rgba(15, 23, 42, .035);
+    }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    th {
+      background: #f8fafc;
+      color: #6b7280;
+      text-align: left;
+      height: 42px;
+      padding: 0 12px;
+      border-bottom: 1px solid #e5e7eb;
+      white-space: nowrap;
+      font-weight: 700;
+    }
+    td {
+      height: 48px;
+      padding: 0 12px;
+      border-bottom: 1px solid #edf0f5;
+      color: #374151;
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    .intent {
+      display: inline-flex;
+      align-items: center;
+      height: 26px;
+      border-radius: 999px;
+      padding: 0 11px;
+      font-weight: 700;
+      border: 1px solid;
+    }
+    .intent.high { color: #168247; background: #eaf8f0; border-color: #a9dfbd; }
+    .intent.middle { color: #1d65d8; background: #eef6ff; border-color: #9bc5ff; }
+    .intent.low { color: #667085; background: #f3f4f6; border-color: #d5d9e1; }
+    .intent.none { color: #d92d20; background: #fff1f0; border-color: #f3b6ae; }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 5px;
+      background: #eef2f7;
+      color: #536076;
+      font-weight: 700;
+    }
+    .tag.warn { background: #fff7e8; color: #b76a00; }
+    .tag.danger { background: #fff1f0; color: #d92d20; }
+    .op { color: #1d65d8; font-weight: 700; margin-right: 12px; }
+    .muted { color: #9aa3b2; }
+    @media (max-width: 1180px) {
+      .filter-row, .filter-row.second, .summary { grid-template-columns: 1fr 1fr; }
+      .actions { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <div class="title">
+        <h1>私域客户档案管理</h1>
+        <p>认领后7天内需添加跟进记录，超时自动退回公海；新增筛选用于快速定位重点客户</p>
+      </div>
+      <div class="actions">
+        <button class="btn">自动释放超期客户</button>
+        <button class="btn primary">新增客户</button>
+      </div>
+    </header>
+
+    <section class="wrap">
+      <div class="warning">客户【陕西云启信息科技有限公司】将在2天后超时退回公海（2026-06-18），请尽快跟进。</div>
+
+      <section class="filter-panel">
+        <div class="filter-row">
+          <div class="field">
+            <label>关键词</label>
+            <div class="control">搜索客户编号、客户、联系人、电话、意向业务、录入人</div>
+          </div>
+          <div class="field">
+            <label>录入时间</label>
+            <div class="control"><span>2026-06-01 至 2026-06-16</span><span class="placeholder">日历</span></div>
+          </div>
+          <div class="field">
+            <label>意向标记</label>
+            <div class="control"><span>高意向 / 中意向</span><span class="placeholder">下拉</span></div>
+          </div>
+          <div class="field">
+            <label>沟通状态</label>
+            <div class="control"><span>全部状态</span><span class="placeholder">下拉</span></div>
+          </div>
+          <button class="btn primary">查询</button>
+          <button class="btn">重置</button>
+        </div>
+        <div class="filter-row second">
+          <div class="field">
+            <label>转公海时间</label>
+            <div class="control"><span class="placeholder">请选择拟转公海日期范围</span><span class="placeholder">日历</span></div>
+          </div>
+          <div class="field">
+            <label>快捷筛选</label>
+            <div class="chips">
+              <span class="chip active">3天内转公海</span>
+              <span class="chip">7天内转公海</span>
+              <span class="chip danger">已超期</span>
+            </div>
+          </div>
+          <button class="btn ghost-blue">仅看我的高意向</button>
+          <div class="muted">当前筛选：录入时间、本周即将转公海、高/中意向</div>
+        </div>
+      </section>
+
+      <section class="summary">
+        <article class="metric"><span>筛选结果</span><strong>18</strong></article>
+        <article class="metric"><span>高意向客户</span><strong>6</strong></article>
+        <article class="metric"><span>待签约/已报价</span><strong>4</strong></article>
+        <article class="metric"><span>7天内转公海</span><strong>5</strong></article>
+        <article class="metric"><span>已超期</span><strong>2</strong></article>
+      </section>
+
+      <section class="table-card">
+        <table>
+          <thead>
+            <tr>
+              <th>意向标记</th>
+              <th>客户编号</th>
+              <th>客户名称</th>
+              <th>联系人</th>
+              <th>电话</th>
+              <th>认证项目</th>
+              <th>沟通状态</th>
+              <th>录入人</th>
+              <th>录入时间</th>
+              <th>转公海时间</th>
+              <th>最近沟通记录</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="intent high">高意向</span></td>
+              <td>KH-202606-018</td>
+              <td>陕西云启信息科技有限公司</td>
+              <td>刘经理</td>
+              <td>13800010001</td>
+              <td>ISO27001信息安全</td>
+              <td><span class="tag warn">已报价</span></td>
+              <td>杨笑</td>
+              <td>2026-06-12 09:18</td>
+              <td><span class="tag danger">2026-06-18</span></td>
+              <td>客户关注取证周期，需今日回访</td>
+              <td><span class="op">编辑</span><span class="op">转商机</span></td>
+            </tr>
+            <tr>
+              <td><span class="intent middle">中意向</span></td>
+              <td>KH-202606-011</td>
+              <td>西安锐成企业管理有限公司</td>
+              <td>陈总</td>
+              <td>13900010002</td>
+              <td>ISO三体系</td>
+              <td><span class="tag">二次沟通</span></td>
+              <td>张倩</td>
+              <td>2026-06-10 14:32</td>
+              <td><span class="tag warn">2026-06-20</span></td>
+              <td>已发送资料清单，等待营业执照</td>
+              <td><span class="op">编辑</span><span class="op">释放公海</span></td>
+            </tr>
+            <tr>
+              <td><span class="intent low">低意向</span></td>
+              <td>KH-202606-006</td>
+              <td>陕西凯诺科技服务有限公司</td>
+              <td>王女士</td>
+              <td>13700010003</td>
+              <td>AAA信用认证</td>
+              <td><span class="tag">第一次沟通</span></td>
+              <td>李学芹</td>
+              <td>2026-06-08 11:05</td>
+              <td>2026-06-22</td>
+              <td class="muted">暂无沟通记录</td>
+              <td><span class="op">编辑</span><span class="op">商机信息</span></td>
+            </tr>
+            <tr>
+              <td><span class="intent none">无意向</span></td>
+              <td>KH-202606-002</td>
+              <td>西安博达商务咨询中心</td>
+              <td>赵先生</td>
+              <td>13600010004</td>
+              <td>商标注册</td>
+              <td><span class="tag">待签约</span></td>
+              <td>牛佳乐</td>
+              <td>2026-06-04 16:20</td>
+              <td><span class="tag danger">2026-06-15</span></td>
+              <td>客户暂缓，建议释放公海</td>
+              <td><span class="op">编辑</span><span class="op">释放公海</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </section>
+  </main>
+</body>
+</html>
