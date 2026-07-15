@@ -4,291 +4,57 @@ import { watch } from 'vue'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import 'element-plus/dist/index.css'
 import * as Icons from '@element-plus/icons-vue'
-import axios from 'axios'
-import { useCascaderAreaData } from '@vant/area-data'
 import appTemplate from './app-template'
 import './style.css'
+import './administration.css'
+import { api, appOrigin, assertApiOk } from './services/api'
+import { AUTH_STORAGE_KEYS, clearAuthSession, isDemoToken, loadLocalObject, loadLocalRows, readStorageJson } from './utils/storage'
+import { amountOf, amountPercent, barWidth, daysLeftText, formatBackupSize, money, progressTagType, reviewClass, reviewTagType } from './utils/uiFormat'
+import { useKnowledge } from './composables/useKnowledge'
+import { useAnnouncements } from './composables/useAnnouncements'
+import { useAnnualReview } from './composables/useAnnualReview'
+import { useDataBackup } from './composables/useDataBackup'
+import { useSystemAdmin } from './composables/useSystemAdmin'
+import { useOperationReportState } from './composables/useOperationReportState'
+import { useOperationStats } from './composables/useOperationStats'
+import { useOperationReportComputed } from './composables/useOperationReportComputed'
+import { useOperationReportLoaders } from './composables/useOperationReportLoaders'
+import { useOperationDailyLoaders } from './composables/useOperationDailyLoaders'
+import { useProductServices } from './composables/useProductServices'
+import { useCompanyInfo } from './composables/useCompanyInfo'
+import { useQuotations } from './composables/useQuotations'
+import { useCustomerProfiles } from './composables/useCustomerProfiles'
+import { useAdministration } from './composables/useAdministration'
+import { certificationSubjectOptions, joinCertificationSubjects, splitCertificationSubjects } from './domain/certification'
+import { defaultCert, defaultContract, defaultCrmCommunicationRecord, defaultCrmCustomer, defaultOperatorPatent, defaultOpportunity, defaultPaper, defaultProject, defaultTrademark } from './domain/defaults'
+import { fromCert, fromContract, fromCrmCustomer, fromOperatorPatent, fromOpportunity, fromPaper, fromProject, fromTrademark, nextOpportunityCode, parseOpportunityAttachments, parseOpportunityObject } from './domain/normalizers'
+import { crmAreaOptions, findCrmRegionPathByAddress } from './utils/crmRegion'
+import { appVersions, cnWeekdayToWorkDay, createDefaultSummaryCards, createReportDraftSections, crmCommunicationMethodOptions, crmCommunicationStatusOptions, crmMarkerColorOptions, crmOpportunityStageOptions, crmServiceInterestOptions, defaultAiSuggestions, defaultLocationText, mobileTrendBars, projectTypes, reportDataSources, useUnifiedProjectChart, workDailyFixedProjects, workWeekdayLabels, zhWeekdays } from './config/appConstants'
+import { addDays, aiConversationHistory, aiPeriodPayload, cloneDashboardPeriod, currentMonth, currentQuarter, currentYear, dashboardPeriodLabel, dashboardPeriodParams, defaultDashboardPeriod, formatCnDate, formatIsoDate, workWeekRange, workWeekRangeByDate } from './utils/date'
 
-const basePath = import.meta.env.BASE_URL.replace(/\/$/, '')
-const apiBase = import.meta.env.VITE_API_BASE || `${basePath || ''}/api`
-const appOrigin = import.meta.env.VITE_API_BASE ? new URL(import.meta.env.VITE_API_BASE).origin : ''
+let authExpiredNotified = false
+if (typeof window !== 'undefined') {
+  window.addEventListener('icoa:unauthorized', event => {
+    if (authExpiredNotified) return
+    authExpiredNotified = true
+    clearAuthSession()
+    ElMessage.error(event?.detail?.message || '\u767b\u5f55\u5df2\u5931\u6548\uff0c\u8bf7\u91cd\u65b0\u767b\u5f55')
+    setTimeout(() => window.location.reload(), 800)
+  })
+}
+
 const brandVariant = import.meta.env.VITE_BRAND_VARIANT || 'rz'
 const isIsoBrand = brandVariant === 'iso'
-const appBrand = isIsoBrand ? '亿动优创' : '博雅韶华'
-const appBrandAlt = isIsoBrand ? '亿动优创' : '博雅韶华'
-const appCompany = isIsoBrand ? '西安亿动优创企业管理咨询有限公司' : '陕西博雅韶华企业管理咨询有限公司'
+const appBrand = isIsoBrand ? '\u4ebf\u52a8\u4f18\u521b' : '\u535a\u96c5\u97f6\u534e'
+const appBrandAlt = isIsoBrand ? '\u4ebf\u52a8\u4f18\u521b' : '\u535a\u96c5\u97f6\u534e'
+const appCompany = isIsoBrand ? '\u897f\u5b89\u4ebf\u52a8\u4f18\u521b\u4f01\u4e1a\u7ba1\u7406\u54a8\u8be2\u6709\u9650\u516c\u53f8' : '\u9655\u897f\u535a\u96c5\u97f6\u534e\u4f01\u4e1a\u7ba1\u7406\u54a8\u8be2\u6709\u9650\u516c\u53f8'
 const appWebsite = isIsoBrand ? 'www.9001iso.cn' : 'www.9001rz.cn'
-const appPlatformTitle = isIsoBrand ? '亿动优创・AI 智慧营销管理平台' : '博雅韶华・AI 智慧营销管理平台'
-const appPlatformEn = isIsoBrand ? 'Yidong Youchuang・AI Intelligent Marketing Management Platform' : 'Boya Shaohua・AI Intelligent Marketing Management Platform'
+const appPlatformTitle = isIsoBrand ? '\u4ebf\u52a8\u4f18\u521b\u30fbAI \u667a\u6167\u8425\u9500\u7ba1\u7406\u5e73\u53f0' : '\u535a\u96c5\u97f6\u534e\u30fbAI \u667a\u6167\u8425\u9500\u7ba1\u7406\u5e73\u53f0'
+const appPlatformEn = isIsoBrand ? 'Yidong Youchuang\u30fbAI Intelligent Marketing Management Platform' : 'Boya Shaohua\u30fbAI Intelligent Marketing Management Platform'
 const appLogoFile = isIsoBrand ? 'yidong-youchuang-logo.png?v=20260613-iso-yidong' : 'boya-shaohua-logo.png?v=20260613-rz-boya'
 const appLogo = `${import.meta.env.BASE_URL}assets/${appLogoFile}`
 const loginSupportQr = `${import.meta.env.BASE_URL}assets/login-support-qr.png`
 const aiAssistantIcon = `${import.meta.env.BASE_URL}assets/ai-assistant-owl.png`
-const appVersions = [
-  { version: 'V2.2', name: 'PC最新版同步版 Build 28', file: 'operations-platform-v2.2-build28-android.apk', date: '2026-05-29', latest: true, features: ['同步最新版PC端', 'AI权限控制', '项目台账同步优化'] },
-  { version: 'V2.1.1', name: '品牌预警安全版 Build 27', file: 'operations-platform-v2.1.1-build27-android.apk', date: '2026-05-27', latest: false, features: ['新版品牌标识', '年审与专利动态', '指纹登录与开屏引导'] },
-  { version: 'V2.1.0', name: '柱状趋势滑动版 Build 26', file: 'operations-platform-v2.1.0-build26-android.apk', date: '2026-05-27', latest: false, features: ['回款趋势柱状图', '五模块滑动切换', '仅纵向内容滚动'] },
-  { version: 'V2.1.0', name: '原型界面新版 Build 25', file: 'operations-platform-v2.1.0-build25-android.apk', date: '2026-05-27', latest: false, features: ['五模块新版界面', '独立合同与AI助手', 'PC同款品牌标识'] },
-  { version: 'V2.0.1', name: '智能协同修复版', file: 'operations-platform-v2.0.1-android.apk', date: '2026-05-26', latest: false, features: ['优化手机二级页面返回', '支持系统返回键', '附件移动卡片适配'] },
-  { version: 'V2.0.0', name: '智能协同首发版', file: 'operations-platform-v2.0.0-android.apk', date: '2026-05-26', latest: false, features: ['移动工作台', '风险提醒', '业务卡片视图'] }
-]
-const api = axios.create({ baseURL: apiBase })
-api.interceptors.request.use(config => {
-  const token = localStorage.getItem('icoa_token')
-  if (token) config.headers.Authorization = `Bearer ${token}`
-  return config
-})
-let authExpiredNotified = false
-api.interceptors.response.use(
-  response => response,
-  error => {
-    const status = error?.response?.status
-    const url = String(error?.config?.url || '')
-    if (status === 401 && !url.includes('/auth/login') && !authExpiredNotified) {
-      authExpiredNotified = true
-      localStorage.removeItem('icoa_token')
-      localStorage.removeItem('icoa_user')
-      localStorage.removeItem('icoa_permissions')
-      ElMessage.error(error?.response?.data?.message || '登录已失效，请重新登录')
-      setTimeout(() => window.location.reload(), 800)
-    }
-    return Promise.reject(error)
-  }
-)
-function assertApiOk(response) {
-  if (response?.data && response.data.code !== undefined && response.data.code !== 200) {
-    throw new Error(response.data.message || '保存失败')
-  }
-  return response?.data
-}
-const demoPermissions = [
-  'dashboard:view', 'projects:view', 'projects:export', 'paper:view', 'cert:view',
-  'operatorPatent:view', 'trademark:view', 'crm:view', 'opportunities:view', 'contracts:view', 'operationTracking:view', 'files:view', 'costs:view', 'system:view'
-]
-function isDemoToken(value = localStorage.getItem('icoa_token')) {
-  return String(value || '').startsWith('demo-token')
-}
-function readStorageJson(key, fallback) {
-  const raw = localStorage.getItem(key)
-  if (!raw) return fallback
-  try {
-    return JSON.parse(raw)
-  } catch {
-    localStorage.removeItem(key)
-    return fallback
-  }
-}
-const projectTypes = ['论文', '软著', '认证', '专利', '商标', '其他']
-const useUnifiedProjectChart = true
-const certificationSubjectOptions = [
-  'ISO9001 质量管理体系',
-  'ISO14001 环境管理体系',
-  'ISO45001 职业健康安全管理体系',
-  'ISO27001 信息安全管理体系',
-  'ISO20000 信息技术服务管理体系',
-  'HSE 管理体系',
-  'GJB9001C 武器装备质量管理体系',
-  'CMMI',
-  'ITSS',
-  'CS 信息系统建设和服务能力',
-  'DCMM 数据管理能力成熟度',
-  '两化融合管理体系',
-  '知识产权管理体系',
-  '其他'
-]
-const currentDate = new Date()
-const currentYear = currentDate.getFullYear()
-const currentQuarter = Math.floor(currentDate.getMonth() / 3) + 1
-const currentMonth = currentDate.getMonth() + 1
-const defaultLocationText = '西安'
-
-const zhWeekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
-const workWeekdayLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
-const cnWeekdayToWorkDay = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
-const workDailyFixedProjects = ['电话数量', '意向客户', '微信数量', '其他']
-const crmAreaOptions = useCascaderAreaData().map(toElementAreaOption)
-
-function toElementAreaOption(option) {
-  return {
-    label: option.text,
-    value: option.text,
-    children: option.children?.map(toElementAreaOption)
-  }
-}
-
-function findCrmRegionPath(region) {
-  const raw = String(region || '').trim()
-  if (!raw) return []
-  const parts = raw.split(/[\/,，、\s]+/).map(item => item.trim()).filter(Boolean)
-  if (parts.length >= 3) return parts.slice(0, 3)
-  for (const province of crmAreaOptions) {
-    if (raw === province.label) return [province.label]
-    for (const city of province.children || []) {
-      if (raw === city.label) return [province.label, city.label]
-      for (const county of city.children || []) {
-        if (raw === county.label || raw.endsWith(county.label)) return [province.label, city.label, county.label]
-      }
-    }
-  }
-  return parts.length ? parts : [raw]
-}
-
-function crmRegionLabelVariants(label) {
-  const raw = String(label || '').trim()
-  const short = raw.replace(/(省|市|区|县|自治州|地区|盟|特别行政区)$/u, '')
-  return Array.from(new Set([raw, short].filter(item => item.length >= 2)))
-}
-
-function crmAddressIncludes(address, label) {
-  return crmRegionLabelVariants(label).some(item => address.includes(item))
-}
-
-function findCrmRegionPathByAddress(address) {
-  const raw = String(address || '').replace(/\s+/g, '')
-  if (!raw) return []
-  let best = { score: 0, path: [] }
-  for (const province of crmAreaOptions) {
-    const provinceMatched = crmAddressIncludes(raw, province.label)
-    const provinceScore = provinceMatched ? 2 : 0
-    if (provinceScore > best.score) best = { score: provinceScore, path: [province.label] }
-    for (const city of province.children || []) {
-      const cityMatched = crmAddressIncludes(raw, city.label)
-      const cityScore = provinceScore + (cityMatched ? 3 : 0)
-      if (cityScore > best.score) best = { score: cityScore, path: [province.label, city.label] }
-      for (const county of city.children || []) {
-        if (county.label === '市辖区') continue
-        const countyMatched = crmAddressIncludes(raw, county.label)
-        const countyScore = cityScore + (countyMatched ? 5 : 0)
-        if (countyScore > best.score) best = { score: countyScore, path: [province.label, city.label, county.label] }
-      }
-    }
-  }
-  return best.score >= 3 ? best.path : []
-}
-
-function padDatePart(value) {
-  return String(value).padStart(2, '0')
-}
-
-function formatCnDate(date) {
-  return `${date.getFullYear()}年${padDatePart(date.getMonth() + 1)}月${padDatePart(date.getDate())}日`
-}
-
-function formatIsoDate(date) {
-  return `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`
-}
-
-function startOfMondayWeek(date) {
-  const copy = new Date(date)
-  copy.setHours(0, 0, 0, 0)
-  const day = copy.getDay() || 7
-  copy.setDate(copy.getDate() - day + 1)
-  return copy
-}
-
-function addDays(date, days) {
-  const copy = new Date(date)
-  copy.setDate(copy.getDate() + days)
-  return copy
-}
-
-function isoWeekInfo(date) {
-  const utcDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
-  const day = utcDate.getUTCDay() || 7
-  utcDate.setUTCDate(utcDate.getUTCDate() + 4 - day)
-  const yearStart = new Date(Date.UTC(utcDate.getUTCFullYear(), 0, 1))
-  return {
-    year: utcDate.getUTCFullYear(),
-    week: Math.ceil((((utcDate - yearStart) / 86400000) + 1) / 7)
-  }
-}
-
-function workWeekRange(offset = 0) {
-  const start = addDays(startOfMondayWeek(new Date()), offset * 7)
-  const end = addDays(start, 6)
-  const info = isoWeekInfo(start)
-  return {
-    start,
-    end,
-    startDate: formatIsoDate(start),
-    endDate: formatIsoDate(end),
-    label: `${info.year}年第${padDatePart(info.week)}周（${formatCnDate(start)}-${formatCnDate(end)}）`
-  }
-}
-
-function workWeekRangeByDate(date) {
-  const start = startOfMondayWeek(date)
-  const end = addDays(start, 6)
-  const info = isoWeekInfo(start)
-  return {
-    start,
-    end,
-    startDate: formatIsoDate(start),
-    endDate: formatIsoDate(end),
-    label: `${info.year}年第${padDatePart(info.week)}周（${formatCnDate(start)}-${formatCnDate(end)}）`
-  }
-}
-
-function defaultDashboardPeriod() {
-  return { mode: 'year', year: currentYear, quarter: currentQuarter, month: currentMonth }
-}
-
-function cloneDashboardPeriod(period) {
-  return { mode: period.mode, year: period.year, quarter: period.quarter, month: period.month }
-}
-
-function dashboardPeriodParams(period) {
-  const params = { period: period.mode }
-  if (period.mode === 'year' || period.mode === 'quarter' || period.mode === 'month') params.year = period.year
-  if (period.mode === 'quarter') params.quarter = period.quarter
-  if (period.mode === 'month') params.month = period.month
-  return params
-}
-
-function aiPeriodPayload(period) {
-  return { ...dashboardPeriodParams(period) }
-}
-
-function aiConversationHistory(messages) {
-  return messages
-    .filter(item => item && (item.role === 'user' || item.role === 'assistant') && item.text)
-    .slice(-8)
-    .map(item => ({ role: item.role, text: item.text }))
-}
-
-function dashboardPeriodLabel(period) {
-  if (!period) return '按年'
-  if (period.mode === 'month') return `${period.year}年${String(period.month).padStart(2, '0')}月`
-  if (period.mode === 'quarter') return `${period.year}年第${period.quarter}季度`
-  if (period.mode === 'all') return '全部'
-  return `${period.year}年`
-}
-
-function splitCertificationSubjects(value) {
-  const raw = String(value || '').trim()
-  if (!raw) return { selected: [], other: '' }
-  let normalized = raw
-    .replace(/三体系/g, 'ISO9001 质量管理体系、ISO14001 环境管理体系、ISO45001 职业健康安全管理体系')
-    .replace(/[，,\/;；\n]+/g, '、')
-  const parts = normalized.split('、').map(item => item.trim()).filter(Boolean)
-  const selected = []
-  const other = []
-  for (const item of parts) {
-    const option = certificationSubjectOptions.find(opt => opt !== '其他' && (opt === item || opt.startsWith(item) || item.startsWith(opt.split(' ')[0])))
-    if (option && !selected.includes(option)) selected.push(option)
-    else if (!other.includes(item)) other.push(item)
-  }
-  if (other.length && !selected.includes('其他')) selected.push('其他')
-  return { selected, other: other.join('、') }
-}
-
-function joinCertificationSubjects(selected, other) {
-  const values = (selected || []).filter(item => item && item !== '其他')
-  const custom = String(other || '').trim()
-  if (custom) values.push(custom)
-  return [...new Set(values)].join('、')
-}
-
 const App = {
   setup() {
     if (isDemoToken()) {
@@ -309,14 +75,6 @@ const App = {
     const biometricEnabled = ref(localStorage.getItem('icoa_biometric_enabled') === 'yes')
     const biometricAvailable = ref(false)
     const mobileSlideDirection = ref('')
-    const mobileTrendBars = [
-      { month: '12月', value: 18 },
-      { month: '1月', value: 32 },
-      { month: '2月', value: 45 },
-      { month: '3月', value: 68 },
-      { month: '4月', value: 62 },
-      { month: '本月', value: 82 }
-    ]
     let mobileTouchStartX = 0
     let mobileTouchStartY = 0
     let mobileTouchLocked = false
@@ -348,7 +106,7 @@ const App = {
     const aiMessages = ref([
       { role: 'assistant', text: '你好，我是运营助手。可以直接问我项目、回款、年审、专利和论文情况。' }
     ])
-    const aiSuggestions = ['统计项目情况', '查看未回款', '认证年审提醒', '论文情况']
+    const aiSuggestions = [...defaultAiSuggestions]
     const projectType = ref('')
     const loading = ref(false)
     const loginForm = reactive({ username: '', password: '' })
@@ -366,46 +124,316 @@ const App = {
         hourAngle: ((now.getHours() % 12) + now.getMinutes() / 60) * 30,
         minuteAngle: (now.getMinutes() + now.getSeconds() / 60) * 6,
         secondAngle: now.getSeconds() * 6,
-        weather: `${dashboardWeather.value.city} · ${dashboardWeather.value.text}`
+        weather: `${dashboardWeather.value.city} 路 ${dashboardWeather.value.text}`
       }
     })
     const dashboard = ref({})
+    async function downloadBlob(url, fallbackFilename) {
+      try {
+        const response = await api.get(url, { responseType: 'blob' })
+        const disposition = String(response.headers?.['content-disposition'] || '')
+        const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1]
+        const plain = disposition.match(/filename="?([^";]+)"?/i)?.[1]
+        const filename = encoded ? decodeURIComponent(encoded) : (plain || fallbackFilename || 'download')
+        const objectUrl = URL.createObjectURL(response.data)
+        const link = document.createElement('a')
+        link.href = objectUrl
+        link.download = filename
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        URL.revokeObjectURL(objectUrl)
+      } catch (error) {
+        ElMessage.error(error?.response?.data?.message || error?.message || '下载失败')
+      }
+    }
     const projects = ref([])
     const certifications = ref([])
-    const annualReviewSummary = ref({})
-    const annualReviewImporting = ref(false)
-    const annualReviewRows = ref([])
-    const annualReviewTotal = ref(0)
-    const annualReviewPage = ref(1)
-    const annualReviewPageSize = ref(10)
-    const annualReviewFilter = ref('all')
-    const annualReviewKeyword = ref('')
-    const annualReviewBodyFilter = ref('')
-    const annualReviewBodyList = ref([])
-    const annualReviewSelected = ref([])
-    const annualReviewTable = ref(null)
-    const annualReviewRemarkVisible = ref(false)
-    const annualReviewRemarkRow = ref(null)
-    const annualReviewRemarkText = ref('')
-    const annualReviewBatchModifyVisible = ref(false)
-    const annualReviewBatchStatus = ref('')
-    const annualReviewBatchAction = ref('')
-    const annualReviewBatchRemark = ref('')
-    const annualReviewAuthVisible = ref(false)
-    const annualReviewAuthForm = reactive({ username: '', password: '' })
-    const annualReviewAuthSubmitting = ref(false)
-    const annualReviewAuthError = ref('')
-    const annualReviewPendingOp = ref('')
-    const annualReviewConfirmToken = ref('')
-    const annualReviewDeleteConfirmVisible = ref(false)
-    const annualReviewDeleteConfirmChecked = ref(false)
-    const annualReviewDedupLoading = ref(false)
+    const {
+      annualReviewSummary,
+      annualReviewImporting,
+      annualReviewRows,
+      annualReviewTotal,
+      annualReviewPage,
+      annualReviewPageSize,
+      annualReviewFilter,
+      annualReviewKeyword,
+      annualReviewBodyFilter,
+      annualReviewBodyList,
+      annualReviewSelected,
+      annualReviewTable,
+      annualReviewRemarkVisible,
+      annualReviewRemarkRow,
+      annualReviewRemarkText,
+      annualReviewBatchModifyVisible,
+      annualReviewBatchStatus,
+      annualReviewBatchAction,
+      annualReviewBatchRemark,
+      annualReviewAuthVisible,
+      annualReviewAuthForm,
+      annualReviewAuthSubmitting,
+      annualReviewAuthError,
+      annualReviewPendingOp,
+      annualReviewDeleteConfirmVisible,
+      annualReviewDeleteConfirmChecked,
+      annualReviewDedupLoading,
+      annualReviewStats,
+      annualReviewImportSummary,
+      annualReviewFilterLabel,
+      annualReviewPages,
+      uploadAnnualReviewExcel,
+      loadAnnualReviewData,
+      dedupAnnualReview,
+      downloadAnnualReview,
+      applyAnnualReviewFilter,
+      applyBodyFilter,
+      onAnnualReviewSelect,
+      cellBg,
+      batchDeleteAnnualReviewRows,
+      openBatchModify,
+      saveBatchModify,
+      submitAnnualReviewAuth,
+      executeAnnualReviewBatchDelete,
+      openAnnualReviewRemark,
+      saveAnnualReviewRemark
+    } = useAnnualReview({ api, token, isDemoToken, downloadBlob })
     const operatorPatents = ref([])
     const operatorPatentSummary = ref({})
     const operatorPatentFiles = ref([])
     const contracts = ref([])
     const contractSummary = ref({})
     const contractFiles = ref([])
+    // Contract-ledger view state. Keep it derived from the existing contract API rows.
+    const contractLedgerType = ref('certification')
+    const contractLedgerFilter = ref('all')
+    const isCertificationContract = row => /\u8ba4\u8bc1|ISO|\u4f53\u7cfb/i.test(String(row.contract_type || row.related_biz_type || row.related_biz_name || ''))
+    const certContractRows = computed(() => contracts.value.filter(isCertificationContract))
+    const otherContractRows = computed(() => contracts.value.filter(row => !isCertificationContract(row)))
+    const selectedContractPrototype = ref(null)
+    const contractPrototypeDrawer = ref(false)
+    const contractArchiveAction = ref('follow')
+    const contractTablePages = reactive({})
+    const normalizedContractType = row => isCertificationContract(row) ? 'certification' : 'other'
+    const contractArchiveMissing = row => {
+      if (row.archive_status === '\u5df2\u5f52\u6863' || Number(row.file_count || row.fileCount || 0) > 0) return []
+      return ['\u5408\u540c\u6863\u6848']
+    }
+    const contractArchivePercent = row => contractArchiveMissing(row).length ? 0 : 100
+    const contractDueDate = row => row.next_payment_date || row.expiry_date || row.effective_date || ''
+    const contractDueLabel = row => {
+      const unpaid = Number(row?.unpaid_amount || 0)
+      const dueDate = contractDueDate(row || {})
+      if (unpaid <= 0) return '\u5df2\u7ed3\u6e05'
+      if (!dueDate) return '\u672a\u8bbe\u56de\u6b3e\u65e5'
+      const due = new Date(`${dueDate}T00:00:00`).getTime()
+      if (Number.isNaN(due)) return '\u5f85\u56de\u6b3e'
+      const days = Math.ceil((due - Date.now()) / (24 * 60 * 60 * 1000))
+      if (days < 0) return '\u5df2\u903e\u671f'
+      if (days <= 7) return '\u4e34\u8fd1\u56de\u6b3e'
+      return '\u5f85\u56de\u6b3e'
+    }
+    const contractDueBadgeType = row => {
+      const label = contractDueLabel(row)
+      if (label === '\u5df2\u7ed3\u6e05') return 'success'
+      if (label === '\u5df2\u903e\u671f') return 'danger'
+      if (label === '\u4e34\u8fd1\u56de\u6b3e') return 'warning'
+      return 'info'
+    }
+    const contractPaymentPlans = row => {
+      const total = Number(row.contract_amount || 0)
+      const paidTotal = Number(row.payment_amount || 0)
+      const stages = isCertificationContract(row)
+        ? ['\u521d\u5ba1\u56de\u6b3e', '\u76d1\u5ba11\u56de\u6b3e', '\u76d1\u5ba12\u56de\u6b3e']
+        : ['\u9996\u4ed8\u6b3e', '\u9636\u6bb5\u6b3e', '\u5c3e\u6b3e']
+      let paidLeft = paidTotal
+      return stages.map((stage, index) => {
+        const amount = index === stages.length - 1 ? total - total / stages.length * index : total / stages.length
+        const paid = Math.min(Math.max(paidLeft, 0), amount)
+        paidLeft -= paid
+        return {
+          stage,
+          amount,
+          paid,
+          date: index === 0 ? contractDueDate(row) : '',
+          status: paid >= amount && amount > 0 ? '\u5df2\u56de\u6b3e' : '\u5f85\u56de\u6b3e',
+          tone: paid >= amount && amount > 0 ? 'done' : paid > 0 ? 'partial' : 'pending'
+        }
+      })
+    }
+    const contractPaymentPlanPercent = plan => {
+      const amount = Number(plan?.amount || 0)
+      if (amount <= 0) return 0
+      return Math.min(100, Math.round(Number(plan?.paid || 0) / amount * 100))
+    }
+    const contractPaymentPlanStatus = plan => {
+      const amount = Number(plan?.amount || 0)
+      const paid = Number(plan?.paid || 0)
+      if (amount > 0 && paid >= amount) return '\u5df2\u5230\u8d26'
+      if (paid > 0) return '\u90e8\u5206\u5230\u8d26'
+      return '\u5f85\u5230\u8d26'
+    }
+    const contractPaymentPlanTone = plan => {
+      const amount = Number(plan?.amount || 0)
+      const paid = Number(plan?.paid || 0)
+      if (amount > 0 && paid >= amount) return 'done'
+      const due = plan?.date ? new Date(`${plan.date}T00:00:00`).getTime() : NaN
+      if (Number.isNaN(due)) return paid > 0 ? 'due' : 'pending'
+      if (paid < amount && due < Date.now()) return 'risk'
+      if (paid < amount && due <= Date.now() + 7 * 24 * 60 * 60 * 1000) return 'due'
+      return paid > 0 ? 'due' : 'pending'
+    }
+    const decorateContractLedgerRow = row => ({
+      ...row,
+      contract_category: normalizedContractType(row) === 'other' ? 'other' : 'certification',
+      unpaid_amount: Number(row.unpaid_amount ?? Math.max(Number(row.contract_amount || 0) - Number(row.payment_amount || 0), 0)),
+      archiveMissing: contractArchiveMissing(row),
+      archiveProgress: contractArchivePercent(row),
+      archiveFiles: contractArchiveMissing(row).length ? [] : ['\u5408\u540c\u6863\u6848'],
+      alerts: [
+        ...(isContractAlert(row) ? [{ type: contractDueLabel(row), message: row.risk_note || '\u8bf7\u5173\u6ce8\u56de\u6b3e\u8282\u70b9\u548c\u8d44\u6599\u5f52\u6863' }] : [])
+      ],
+      paymentPlans: contractPaymentPlans(row)
+    })
+    const activeContractLedgerRows = computed(() => contractLedgerType.value === 'other' ? otherContractRows.value : certContractRows.value)
+    const isContractAlert = row => {
+      const dueDate = contractDueDate(row)
+      const due = dueDate ? new Date(`${dueDate}T00:00:00`).getTime() : NaN
+      const sevenDays = Date.now() + 7 * 24 * 60 * 60 * 1000
+      return Boolean(row.risk_note) || (Number(row.unpaid_amount || 0) > 0 && !Number.isNaN(due) && due <= sevenDays)
+    }
+    const filteredContractLedgerRows = computed(() => activeContractLedgerRows.value.filter(row => {
+      const unpaid = Number(row.unpaid_amount || 0)
+      if (contractLedgerFilter.value === 'unpaid') return unpaid > 0
+      if (contractLedgerFilter.value === 'alert') return isContractAlert(row)
+      if (contractLedgerFilter.value === 'archive') return contractArchiveMissing(row).length > 0
+      if (contractLedgerFilter.value === 'paid' || contractLedgerFilter.value === 'done') return unpaid <= 0
+      return true
+    }))
+    const contractLedgerRows = computed(() => filteredContractLedgerRows.value.map(decorateContractLedgerRow))
+    const activeContractPrototype = computed(() => selectedContractPrototype.value || contractLedgerRows.value[0] || null)
+    const contractLedgerSummary = computed(() => {
+      const rows = activeContractLedgerRows.value
+      return {
+        total: rows.length,
+        unpaidTotal: rows.reduce((sum, row) => sum + Number(row.unpaid_amount || 0), 0),
+        paidTotal: rows.reduce((sum, row) => sum + Number(row.payment_amount || 0), 0),
+        alerts: rows.filter(isContractAlert).length,
+        urgent: rows.filter(row => {
+          const dueDate = contractDueDate(row)
+          const due = dueDate ? new Date(`${dueDate}T00:00:00`).getTime() : NaN
+          return Number(row.unpaid_amount || 0) > 0 && !Number.isNaN(due) && due < Date.now()
+        }).length,
+        archiveTodo: rows.filter(row => contractArchiveMissing(row).length).length
+      }
+    })
+    const certStageSummary = computed(() => ['\u521d\u5ba1\u56de\u6b3e', '\u76d1\u5ba11\u56de\u6b3e', '\u76d1\u5ba12\u56de\u6b3e'].map((label, index) => {
+      const plans = certContractRows.value.map(row => contractPaymentPlans(row)[index])
+      return {
+        key: index,
+        label,
+        unpaid: plans.reduce((sum, plan) => sum + Math.max(plan.amount - plan.paid, 0), 0),
+        paid: plans.reduce((sum, plan) => sum + plan.paid, 0),
+        expected: plans.reduce((sum, plan) => sum + plan.amount, 0),
+        tone: ['blue', 'amber', 'cyan'][index]
+      }
+    }))
+    const contractLedgerMoneySummary = computed(() => ({
+      total: contractLedgerSummary.value.total,
+      unpaidTotal: contractLedgerSummary.value.unpaidTotal,
+      paymentTotal: contractLedgerSummary.value.paidTotal,
+      alertCount: contractLedgerSummary.value.alerts,
+      urgentCount: contractLedgerSummary.value.urgent,
+      archivePending: contractLedgerSummary.value.archiveTodo
+    }))
+    const contractLedgerNodeSummary = computed(() => {
+      const rows = activeContractLedgerRows.value
+      const labels = contractLedgerType.value === 'other'
+        ? ['\u9996\u4ed8\u6b3e', '\u9636\u6bb5\u6b3e', '\u5c3e\u6b3e']
+        : ['\u521d\u5ba1\u56de\u6b3e', '\u76d1\u5ba11\u56de\u6b3e', '\u76d1\u5ba12\u56de\u6b3e']
+      return labels.map((label, index) => {
+        const plans = rows.map(row => contractPaymentPlans(row)[index])
+        const expected = plans.reduce((sum, plan) => sum + Number(plan?.amount || 0), 0)
+        const paid = plans.reduce((sum, plan) => sum + Number(plan?.paid || 0), 0)
+        return {
+          key: ['first', 'second', 'third'][index],
+          label,
+          expected,
+          paid,
+          unpaid: Math.max(expected - paid, 0),
+          percent: expected > 0 ? Math.min(100, Math.round(paid / expected * 100)) : 0
+        }
+      })
+    })
+    const contractLedgerTypeTabs = computed(() => [
+      { key: 'certification', label: '\u8ba4\u8bc1\u5408\u540c', desc: '\u521d\u5ba1\u56de\u6b3e / \u76d1\u5ba11\u56de\u6b3e / \u76d1\u5ba12\u56de\u6b3e', count: certContractRows.value.length },
+      { key: 'other', label: '\u5176\u4ed6\u5408\u540c', desc: '\u9996\u4ed8\u6b3e / \u9636\u6bb5\u6b3e / \u5c3e\u6b3e', count: otherContractRows.value.length }
+    ])
+    const countByContractFilter = key => activeContractLedgerRows.value.filter(row => {
+      const unpaid = Number(row.unpaid_amount || 0)
+      if (key === 'unpaid') return unpaid > 0
+      if (key === 'alert') return isContractAlert(row)
+      if (key === 'archive') return contractArchiveMissing(row).length > 0
+      if (key === 'paid') return unpaid <= 0
+      return true
+    }).length
+    const contractLedgerFilterTabs = computed(() => [
+      { key: 'all', label: '\u5168\u90e8', count: countByContractFilter('all') },
+      { key: 'unpaid', label: '\u5f85\u56de\u6b3e', count: countByContractFilter('unpaid') },
+      { key: 'alert', label: '\u6709\u9884\u8b66', count: countByContractFilter('alert') },
+      { key: 'archive', label: '\u5f85\u5f52\u6863', count: countByContractFilter('archive') },
+      { key: 'paid', label: '\u5df2\u7ed3\u6e05', count: countByContractFilter('paid') }
+    ])
+    const contractLedgerTodoRows = computed(() => {
+      const row = activeContractPrototype.value
+      if (!row) return []
+      const todos = []
+      if (isContractAlert(row)) todos.push({ level: contractDueLabel(row) === '\u5df2\u903e\u671f' ? '\u7d27\u6025' : '\u91cd\u8981', title: contractDueLabel(row), content: row.risk_note || '\u8bf7\u8ddf\u8fdb\u56de\u6b3e\u8282\u70b9' })
+      const missing = contractArchiveMissing(row)
+      if (missing.length) todos.push({ level: '\u91cd\u8981', title: '\u8d44\u6599\u5f85\u8865\u9f50', content: `\u7f3a\u5c11 ${missing.join('\u3001')}` })
+      return todos
+    })
+    const contractPrototypeActions = computed(() => {
+      const rows = contractLedgerRows.value.slice(0, 4)
+      return rows.map((row, index) => ({
+        id: row.id || index,
+        date: row.updated_at || row.sign_date || row.next_payment_date || '',
+        type: row.unpaid_amount > 0 ? '\u56de\u6b3e\u8ddf\u8fdb' : '\u5408\u540c\u95ed\u73af',
+        contractName: row.contract_name || '',
+        owner: row.owner_name || '\u672a\u5206\u914d',
+        content: row.risk_note || '\u5408\u540c\u53f0\u8d26\u81ea\u52a8\u8bb0\u5f55'
+      }))
+    })
+    const filteredMobileContracts = computed(() => {
+      const rows = contracts.value.filter(row => {
+        const unpaid = Number(row.unpaid_amount || 0)
+        if (mobileContractFilter.value === 'unpaid') return unpaid > 0
+        if (mobileContractFilter.value === 'alert') return isContractAlert(row)
+        if (mobileContractFilter.value === 'archive') return contractArchiveMissing(row).length > 0
+        if (mobileContractFilter.value === 'paid') return unpaid <= 0
+        return true
+      })
+      return rows.map(decorateContractLedgerRow)
+    })
+    const contractPaymentPercent = row => {
+      const amount = Number(row?.contract_amount || 0)
+      if (amount <= 0) return 0
+      return Math.min(100, Math.round(Number(row?.payment_amount || 0) / amount * 100))
+    }
+    const tablePage = key => contractTablePages[key] || (contractTablePages[key] = { page: 1, pageSize: 10 })
+    const tableTotal = rows => Array.isArray(rows) ? rows.length : Number(rows?.length || 0)
+    const pagedRows = (key, rows) => {
+      const page = tablePage(key)
+      const list = Array.isArray(rows) ? rows : []
+      const start = (page.page - 1) * page.pageSize
+      return list.slice(start, start + page.pageSize)
+    }
+    const setTablePage = (key, page) => { tablePage(key).page = page || 1 }
+    const setTablePageSize = (key, pageSize) => {
+      const page = tablePage(key)
+      page.pageSize = pageSize || 10
+      page.page = 1
+    }
+    const resetTablePage = key => { tablePage(key).page = 1 }
     const papers = ref([])
     const paperSummary = ref({})
     const trademarks = ref([])
@@ -419,12 +447,7 @@ const App = {
     const showSyncLogs = ref(false)
     const costs = ref([])
     const files = ref([])
-    const systemUsers = ref([])
-    const systemRoles = ref([])
-    const systemPermissions = ref([])
-    const systemLoginLogs = ref([])
-    const selectedLoginLogIds = ref([])
-    // 批量操作 + 管理员验证
+    // 鎵归噺鎿嶄綔 + 绠＄悊鍛橀獙璇?
     const authModalVisible = ref(false)
     const authForm = reactive({ username: '', password: '' })
     const authSubmitting = ref(false)
@@ -436,32 +459,103 @@ const App = {
     const deleteConfirmChecked = ref(false)
     const batchSelectedIds = ref([])
     const batchSelectedReports = ref([])
-    // 数据备份专区
-    const dataBackupList = ref([])
-    const dataBackupLoading = ref(false)
-    const dataBackupKeyword = ref('')
-    const dataBackupDateRange = ref(null)
-    const dataBackupReason = ref('')
-    const dataBackupExpandedRows = reactive({})
-    const restoreAuthVisible = ref(false)
-    const restoreAuthForm = reactive({ username: '', password: '' })
-    const purgeAuthVisible = ref(false)
-    const purgeConfirmVisible = ref(false)
-    const purgeConfirmChecked = ref(false)
-    const purgeTargetBatchId = ref('')
-    const purgeConfirmToken = ref('')
-    const dataViewVisible = ref(false)
-    const viewingBackupData = ref('')
-    const dataBackupStats = computed(() => {
-      const rows = dataBackupList.value || []
-      const totalReports = rows.reduce((sum, row) => sum + Number(row.report_count || 0), 0)
-      const totalSize = rows.reduce((sum, row) => sum + Number(row.total_size || 0), 0)
-      const deleteBatches = rows.filter(row => row.backup_reason === 'BATCH_DELETE').length
-      const latest = rows[0]?.created_at || '-'
-      return { batches: rows.length, totalReports, totalSize, deleteBatches, latest }
-    })
-    const selectedRolePermissions = ref([])
+    let operationDailyLoaders = null
+    function loadReports() {
+      return operationDailyLoaders?.loadReports()
+    }
+    // 鏁版嵁澶囦唤涓撳尯
+    const {
+      dataBackupList,
+      dataBackupLoading,
+      dataBackupKeyword,
+      dataBackupDateRange,
+      dataBackupReason,
+      dataBackupExpandedRows,
+      fullBackupList,
+      fullBackupExpandedRows,
+      dataBackupStats,
+      restoreAuthVisible,
+      restoreAuthForm,
+      purgeAuthVisible,
+      purgeConfirmVisible,
+      purgeConfirmChecked,
+      purgeTargetBatchId,
+      dataViewVisible,
+      viewingBackupData,
+      loadDataBackup,
+      loadFullBackups,
+      createFullBackup,
+      loadFullBackupLogs,
+      downloadFullBackup,
+      loadBackupDetail,
+      viewBackupData,
+      openRestoreAuth,
+      submitRestore,
+      openPurgeAuth,
+      submitPurgeAuth,
+      executePurge
+    } = useDataBackup({ api, loadReports, authForm, authErrorMsg, authSubmitting })
     const keyword = ref('')
+    const userRoleCodes = computed(() => {
+      if (Array.isArray(user.value?.role_codes)) return user.value.role_codes
+      return user.value?.role_code ? [user.value.role_code] : []
+    })
+    const hasRole = code => userRoleCodes.value.includes(code)
+    const isSalesConsultant = computed(() => hasRole('sales_consultant'))
+    const isSystemAdmin = computed(() =>
+      hasRole('system_admin') ||
+      hasRole('admin') ||
+      ['admin', 'system_admin'].includes(user.value?.username)
+    )
+    const {
+      productServiceKeyword,
+      suppliers,
+      productServiceItems,
+      productServiceLoading,
+      supplierDialog,
+      productServiceDialog,
+      supplierForm,
+      productServiceForm,
+      supplierSummary,
+      productServiceSummary,
+      canMaintainProductServices,
+      loadProductServices,
+      openSupplier,
+      saveSupplier,
+      deleteSupplier,
+      openProductServiceItem,
+      saveProductServiceItem,
+      deleteProductServiceItem
+    } = useProductServices({ api, isSystemAdmin, hasRole })
+    const {
+      systemUsers,
+      systemRoles,
+      systemPermissions,
+      systemLoginLogs,
+      selectedLoginLogIds,
+      selectedRolePermissions,
+      userDialog,
+      roleDialog,
+      permissionDialog,
+      userForm,
+      roleForm,
+      loadSystemUsers,
+      loadSystemRoles,
+      loadSystemPermissions,
+      loadSystemLoginLogs,
+      onLoginLogSelectionChange,
+      deleteLoginLog,
+      batchDeleteLoginLogs,
+      openUser,
+      saveUser,
+      toggleUserStatus,
+      deleteUser,
+      resetUserPassword,
+      openRole,
+      saveRole,
+      editRolePermissions,
+      saveRolePermissions
+    } = useSystemAdmin({ api, keyword, token, isDemoToken, isSystemAdmin })
     const lastExcelName = ref('')
     const notificationsEnabled = ref(localStorage.getItem('icoa_alerts') === 'enabled')
     const reportMode = ref('周报')
@@ -474,12 +568,7 @@ const App = {
     const reports = ref([])
     const filteredReports = computed(() => reports.value.filter(item => item.type === reportMode.value))
     const selectedReportOwner = ref('')
-    const reportDraftSections = [
-      { title: '一、本周期经营概览', content: '本周期项目台账共128项，合同金额128.60万元，采购额42.60万元，净销售额86.00万元，已回款92.40万元，未回款36.80万元。' },
-      { title: '二、项目进展情况', content: '论文、软著、认证、专利、其他项目整体推进平稳，其中认证年审和专利补正存在临期事项，需要优先跟进。' },
-      { title: '三、回款与风险事项', content: '本周期回款跟随大屏筛选周期统计。当前重点风险为已交付未回款项目和年审逾期项目，建议本周优先处理2项回款异常。' },
-      { title: '四、下周期工作计划', content: '完成逾期年审安排、推进合同回款确认、补齐专利材料，并将本周待办处理结果同步回填项目台账。' }
-    ]
+    const reportDraftSections = createReportDraftSections()
     const reportCenterTab = ref('weekly')
     const workReportVisible = ref(false)
     const draftEdits = reactive({})
@@ -487,150 +576,74 @@ const App = {
     const monthlyOperationStatsData = ref(null)
     const staffWorkWeeklies = ref([])
     const workReportOwners = ref([])
-    const reportDataSources = [
-      { module: '合同管理', content: '落单合同、合同金额、客户项目', status: '已接入' },
-      { module: '项目台账', content: '项目阶段、进度、风险、负责人', status: '已接入' },
-      { module: '运营大屏', content: '项目总量、销售额、采购额、回款额', status: '已接入' }
-    ]
-    const weekDays = workWeekdayLabels
-    const workWeekOffset = ref(0)
-    const workWeekWeather = ref({ city: defaultLocationText, days: {} })
-    const workDailySaved = reactive(Object.fromEntries(workWeekdayLabels.map(day => [day, false])))
-    const selectedWorkReportOwnerId = ref(null)
-    const currentWorkWeek = computed(() => workWeekRange(workWeekOffset.value))
-    const workWeekLabel = computed(() => currentWorkWeek.value.label)
-    const workDayMetas = computed(() => Object.fromEntries(weekDays.map((day, index) => {
-      const date = addDays(currentWorkWeek.value.start, index)
-      const dateKey = formatIsoDate(date)
-      const isToday = dateKey === formatIsoDate(new Date())
-      const weather = workWeekWeather.value.days?.[dateKey] || {}
-      return [day, {
-        date: dateKey,
-        title: `${formatCnDate(date)}，${zhWeekdays[date.getDay()]}`,
-        isToday,
-        city: weather.city || workWeekWeather.value.city || defaultLocationText,
-        weather: weather.text || '暂无天气',
-        temperature: weather.temperature || ''
-      }]
-    })))
-    const createWorkDailyRows = () => workDailyFixedProjects.map((project, index) => ({
-      no: index + 1,
-      project,
-      target: null,
-      actual: null,
-      connected: null,
-      content: '',
-      remark: '',
-      due: ''
-    }))
-    const workDailyRows = reactive(Object.fromEntries(weekDays.map(day => [day, createWorkDailyRows()])))
-    const salesDailyDate = ref(formatIsoDate(new Date()))
-    const salesDailyLoading = ref(false)
-    const salesDailyData = ref(null)
-    const salesDailyStatusFilter = ref('全部')
-    const salesDailyViewTab = ref('overview')
-    const selectedSalesDailyRow = ref(null)
-    const salesDailyAiVisible = ref(false)
-    const salesDailyReminderDialog = ref(false)
-    const salesDailyReminderTarget = ref(null)
-    const salesDailyReminderRemark = ref('请尽快补交今日日报，便于运营统计当日销售进展。')
-    const salesDailyReminderSending = ref(false)
+    const {
+      weekDays, workWeekOffset, workWeekWeather, workDailySaved, selectedWorkReportOwnerId,
+      currentWorkWeek, workWeekLabel, workDayMetas, createWorkDailyRows, workDailyRows,
+      salesDailyDate, salesDailyLoading, salesDailyData, salesDailyStatusFilter,
+      salesDailyViewTab, selectedSalesDailyRow, salesDailyRows, salesDailySummaryCards,
+      salesDailyContext, salesDailyAiVisible, salesDailyAiSummary, salesDailyReminderDialog,
+      salesDailyReminderTarget, salesDailyReminderRemark, salesDailyReminderSending, callRate
+    } = useOperationReportState()
     const unreadNotifications = ref([])
     const activeNotification = ref(null)
     const notificationDialog = ref(false)
-    const salesDailyContext = computed(() => {
-      const date = new Date(`${salesDailyDate.value || formatIsoDate(new Date())}T00:00:00`)
-      return {
-        date,
-        period: workWeekRangeByDate(date).label,
-        day: cnWeekdayToWorkDay[date.getDay()] || '周一'
-      }
-    })
-    const salesDailyRows = computed(() => {
-      const rows = salesDailyData.value?.rows || []
-      if (salesDailyStatusFilter.value === '全部') return rows
-      if (salesDailyStatusFilter.value === '已提交') return rows.filter(row => row.submitted && row.status !== '待关注')
-      if (salesDailyStatusFilter.value === '待关注') return rows.filter(row => row.status === '待关注')
-      if (salesDailyStatusFilter.value === '未提交') return rows.filter(row => !row.submitted)
-      return rows
-    })
-    const salesDailySummaryCards = computed(() => {
-      const s = salesDailyData.value?.summary || {}
-      return [
-        { label: '应提交人数', value: s.total || 0, hint: '销售顾问角色', tone: 'blue' },
-        { label: '已提交', value: s.submitted || 0, hint: `提交率 ${s.submitRate || '0%'}`, tone: 'green' },
-        { label: '未提交', value: s.missing || 0, hint: '需运营主管提醒', tone: Number(s.missing || 0) ? 'amber' : 'green' },
-        { label: '已提醒', value: s.reminded || 0, hint: '今日提醒记录', tone: Number(s.reminded || 0) ? 'blue' : 'green' },
-        { label: '电话完成', value: s.callActual || 0, hint: `目标 ${s.callTarget || 0}`, tone: 'cyan' },
-        { label: '接通率', value: s.callRate || '0%', hint: `${s.callConnected || 0}/${s.callActual || 0}`, tone: 'blue' },
-        { label: '意向客户', value: s.intentActual || 0, hint: `目标 ${s.intentTarget || 0}`, tone: 'amber' }
-      ]
-    })
-    const salesDailyAiSummary = computed(() => salesDailyData.value?.analysis || '暂无可汇总的销售顾问日报数据。')
-    const callRate = row => {
-      const actual = Number(row?.actual || 0)
-      if (!actual) return '0%'
-      return `${((Number(row?.connected || 0) / actual) * 100).toFixed(2)}%`
-    }
-    const knowledgeKeyword = ref('')
-    const knowledgeCategories = ['全部', '论文知识库', '认证知识库', '前沿技术知识库', '专利案例库', '制度模板库']
-    const knowledgeCategory = ref('全部')
-    const knowledgeFiles = ref([
-      { title: 'SCI论文结构与投稿检查模板', category: '论文知识库', type: 'DOCX', updated: '2026-05-26', owner: '成果组', uploader: '系统管理员' },
-      { title: 'ISO27001 年审审核要点解读', category: '认证知识库', type: 'PDF', updated: '2026-05-27', owner: '认证组', uploader: '系统管理员' },
-      { title: 'ISO9001 监督审核资料清单', category: '认证知识库', type: 'XLSX', updated: '2026-05-25', owner: '认证组', uploader: '系统管理员' },
-      { title: '大模型可信评估白皮书', category: '前沿技术知识库', type: 'PDF', updated: '2026-05-27', owner: '研究中心', uploader: '系统管理员' },
-      { title: '通信领域发明专利授权案例', category: '专利案例库', type: 'PDF', updated: '2026-05-24', owner: '专利组', uploader: '系统管理员' },
-      { title: '项目交付材料标准模板', category: '制度模板库', type: 'DOCX', updated: '2026-05-23', owner: '运营部', uploader: '系统管理员' }
-    ])
-    const knowledgeUploadDialog = ref(false)
-    const knowledgePreviewDialog = ref(false)
-    const selectedKnowledgeFile = ref(null)
-    const knowledgeUploadFile = ref(null)
-    const knowledgeUploadForm = reactive({ title: '', category: '制度模板库', owner: '运营部', summary: '' })
-    const userRoleCodes = computed(() => {
-      if (Array.isArray(user.value?.role_codes)) return user.value.role_codes
-      return user.value?.role_code ? [user.value.role_code] : []
-    })
-    const hasRole = code => userRoleCodes.value.includes(code)
-    const isSalesConsultant = computed(() => hasRole('sales_consultant'))
-    const isSystemAdmin = computed(() =>
-      hasRole('system_admin') ||
-      hasRole('admin') ||
-      ['admin', 'system_admin'].includes(user.value?.username)
-    )
+    const {
+      knowledgeKeyword,
+      knowledgeCategories,
+      knowledgeCategory,
+      knowledgeFiles,
+      filteredKnowledgeFiles,
+      knowledgeUploadDialog,
+      knowledgePreviewDialog,
+      selectedKnowledgeFile,
+      knowledgeUploadFile,
+      knowledgeUploadForm,
+      loadKnowledgeFiles,
+      openKnowledgeUpload,
+      handleKnowledgeFileChange,
+      saveKnowledgeUpload,
+      previewKnowledge,
+      downloadKnowledge,
+      canDeleteKnowledge,
+      deleteKnowledge
+    } = useKnowledge({ api, token, user, isSystemAdmin, isDemoToken })
     const canManageAnnouncements = computed(() => isSystemAdmin.value || hasRole('super_admin') || hasRole('business_admin') || hasRole('operation_manager'))
     const canManageGlobalPopups = computed(() => canManageAnnouncements.value)
     const canDownloadAnnualReview = computed(() => isSystemAdmin.value || hasRole('super_admin') || hasRole('operation_manager'))
-    const defaultAnnouncementRows = [
-      { title: '6月认证项目资料归档要求', scope: '全员', publisher: '运营部', publishDate: '2026-06-01', expireDate: '2026-06-30', status: '已发布', pinned: true, summary: '所有认证项目需在交付后3个工作日内完成证书、审核计划、整改记录归档。' },
-      { title: '客户响应与交付事项值班安排', scope: '商务组、项目组', publisher: '综合部', publishDate: '2026-06-03', expireDate: '2026-06-10', status: '已发布', pinned: true, summary: '客户咨询由值班商务统一登记，紧急交付事项同步到运营事务通知和运营事务跟踪。' },
-      { title: '知识库模板更新：ISO9001审核清单', scope: '认证组', publisher: '认证组', publishDate: '2026-05-27', expireDate: '2026-07-31', status: '草稿', pinned: false, summary: '新版监督审核资料清单已上传，请认证组按最新版模板准备客户材料。' }
-    ]
-    const announcements = ref(isDemoToken(token.value) ? defaultAnnouncementRows : [])
-    const announcementDialog = ref(false)
-    const announcementDetailDialog = ref(false)
-    const announcementForm = reactive(defaultAnnouncement())
-    const selectedAnnouncement = ref(null)
-    const globalPopups = ref([])
-    const globalPopupDialog = ref(false)
-    const globalPopupReceiptDialog = ref(false)
-    const globalPopupForm = reactive(defaultGlobalPopup())
-    const selectedGlobalPopup = ref(null)
-    const globalPopupReceipts = ref([])
-    const globalPopupTargets = reactive({ roles: [], departments: [], users: [] })
-    const publishedAnnouncements = computed(() => announcements.value.filter(row => row.status === '已发布').sort((a, b) => Number(b.pinned) - Number(a.pinned) || String(b.publishDate || '').localeCompare(String(a.publishDate || ''))))
-    const dashboardAnnouncementRows = computed(() => publishedAnnouncements.value.slice(0, 4))
+    const {
+      announcements,
+      announcementDialog,
+      announcementDetailDialog,
+      announcementForm,
+      selectedAnnouncement,
+      publishedAnnouncements,
+      dashboardAnnouncementRows,
+      openAnnouncement,
+      saveAnnouncement,
+      deleteAnnouncement,
+      viewAnnouncement,
+      loadAnnouncements,
+      globalPopups,
+      globalPopupDialog,
+      globalPopupReceiptDialog,
+      globalPopupForm,
+      selectedGlobalPopup,
+      globalPopupReceipts,
+      globalPopupTargets,
+      loadGlobalPopups,
+      loadGlobalPopupTargets,
+      openGlobalPopup,
+      saveGlobalPopup,
+      publishGlobalPopup,
+      stopGlobalPopup,
+      deleteGlobalPopup,
+      viewGlobalPopupReceipts
+    } = useAnnouncements({ api, token, canManageAnnouncements, canManageGlobalPopups, isDemoToken })
     const opportunityKeyword = ref('')
     const opportunityStageFilter = ref('全部')
     const opportunityView = ref('win')
     const opportunityDialog = ref(false)
     const opportunityStages = ['跟进中', '成交', '丢单']
-    const defaultOpportunityRows = [
-      { code: 'SJ-202606-001', customer: '陕西云启信息科技有限公司', contact: '刘经理', phone: '13800010001', type: '认证', title: 'ISO27001信息安全管理体系认证', source: '老客户转介绍', stage: '方案报价', amount: 68000, probability: 65, owner: '张经理', nextAction: '发送报价单并确认审核范围', nextDate: '2026-06-03', lastFollow: '已完成需求访谈，客户关注取证周期。', createdAt: '2026-06-01', archived: false, attachments: [{ name: 'ISO27001方案报价单.pdf', category: '方案报价单', size: 248000 }] },
-      { code: 'SJ-202605-018', customer: '宁夏乾一科技有限公司', contact: '王总', phone: '13900010002', type: '软著', title: '智能巡检平台软著与操作手册', source: '官网咨询', stage: '合同谈判', amount: 42000, probability: 80, owner: '李顾问', nextAction: '确认付款节点并发合同初稿', nextDate: '2026-06-02', lastFollow: '客户已认可报价，等待法务确认合同条款。', createdAt: '2026-05-28', archived: false, attachments: [{ name: '软著服务报价单.xlsx', category: '方案报价单', size: 86000 }] },
-      { code: 'SJ-202605-014', customer: '杭州云创智能科技有限公司', contact: '陈工', phone: '13700010003', type: '专利', title: '多屏拼接接口自锁结构专利布局', source: '商务拜访', stage: '需求确认', amount: 96000, probability: 45, owner: '赵老师', nextAction: '补充技术交底材料并评估可授权点', nextDate: '2026-06-05', lastFollow: '技术负责人已提供初版结构图，需进一步拆分权利要求。', createdAt: '2026-05-25', archived: false, attachments: [] }
-    ]
     const opportunities = ref([])
     const opportunityForm = reactive(defaultOpportunity())
     const opportunityPendingFiles = ref([])
@@ -642,6 +655,7 @@ const App = {
     const crmPrivateCommunicationStatus = ref('')
     const crmPrivateReleaseRange = ref([])
     const crmPrivateReleaseDue = ref('')
+    const crmPrivateKpiFilter = ref('')
     const crmCustomerDialog = ref(false)
     const crmCustomerPool = ref('private')
     const crmCustomerForm = reactive(defaultCrmCustomer())
@@ -652,17 +666,63 @@ const App = {
     const crmHasNewCommunicationRecords = computed(() => (crmCommunicationRecords.value || []).some(row => !row.id && String(row.content || '').trim()))
     const crmCanSaveCustomer = computed(() => !crmCustomerReadOnly.value || crmHasNewCommunicationRecords.value)
     const crmCustomerSaveLabel = computed(() => crmCanAppendCommunication.value ? '保存新增沟通' : '保存并提交信息')
-    const crmMarkerColorOptions = [
-      { value: 'high', label: '高意向', color: '#168247' },
-      { value: 'middle', label: '中意向', color: '#1d65d8' },
-      { value: 'low', label: '低意向', color: '#667085' },
-      { value: 'none', label: '无意向', color: '#d92d20' }
-    ]
-    const crmCommunicationStatusOptions = ['第一次沟通', '二次沟通', '多次沟通', '深度洽谈', '已报价', '待签约']
-    const crmServiceInterestOptions = ['ISO9001', 'ISO9001质量管理体系', 'ISO三体系', 'AAA信用认证', 'AAA信用等级企业', '国军标', '商标', '商标注册', '软件著作权', '软件著作权申报', '实用新型', '发明专利', '高新企业', '工程建设体系-50430', 'ISO27001信息安全', 'ISO22000食品安全', 'HSE健康安全环境体系', 'HACCP危害分析关键控制点', '综合服务认证', '企业资质办理', '企业联系认证', '其他']
-    const crmCommunicationMethodOptions = ['电话', '微信', '现场拜访']
     const crmRegionOptions = crmAreaOptions
     const crmRegionCascaderProps = { value: 'label', label: 'label', children: 'children', checkStrictly: false }
+    const crmCustomerMotiveOptions = ['投标', '验厂', '供应商准入', '平台入驻', '续期换证', '合规补齐', '决策链复杂', '观望培育']
+    const crmPriceSensitivityOptions = ['高', '中', '低']
+    const crmNeedClarityOptions = ['明确', '一般', '模糊']
+    const crmTimeUrgencyOptions = ['紧急', '正常', '暂不急']
+    const crmDecisionRoleOptions = ['企业负责人', '财务或行政负责人', '项目负责人']
+    const crmDemandMotiveScores = { 投标: 30, 验厂: 28, 供应商准入: 28, 续期换证: 26, 平台入驻: 24, 合规补齐: 22, 决策链复杂: 16, 观望培育: 8 }
+    const crmTimeUrgencyScores = { 紧急: 25, 正常: 15, 暂不急: 6 }
+    const crmNeedClarityScores = { 明确: 20, 一般: 12, 模糊: 5 }
+    const crmDecisionRoleScores = { 企业负责人: 15, 财务或行政负责人: 12, 项目负责人: 9 }
+    const crmPriceSensitivityScores = { 低: 10, 中: 6, 高: 2 }
+    const crmDemandScoreParts = computed(() => {
+      const motives = Array.isArray(crmCustomerForm.customerMotive) ? crmCustomerForm.customerMotive : []
+      const roles = Array.isArray(crmCustomerForm.decisionRoles) ? crmCustomerForm.decisionRoles : []
+      return {
+        motive: motives.reduce((score, item) => Math.max(score, crmDemandMotiveScores[item] || 0), 0),
+        urgency: crmTimeUrgencyScores[crmCustomerForm.timeUrgency] || 0,
+        clarity: crmNeedClarityScores[crmCustomerForm.needClarity] || 0,
+        decision: roles.reduce((score, item) => Math.max(score, crmDecisionRoleScores[item] || 0), roles.length ? 0 : 3),
+        price: crmPriceSensitivityScores[crmCustomerForm.priceSensitivity] || 0
+      }
+    })
+    const crmDemandScore = computed(() => Object.values(crmDemandScoreParts.value).reduce((sum, score) => sum + score, 0))
+    const crmDemandLevel = computed(() => crmDemandScore.value >= 85 ? 'A类重点客户' : crmDemandScore.value >= 70 ? 'B类高潜客户' : crmDemandScore.value >= 50 ? 'C类培育客户' : 'D类低优先级客户')
+    const crmDemandStrategy = computed(() => crmDemandScore.value >= 85
+      ? '建议当天报价，确认截止日期、预算接受区间和最终拍板人。'
+      : crmDemandScore.value >= 70
+        ? '建议重点跟进，优先解决价格、决策人或时间节点中的短板。'
+        : crmDemandScore.value >= 50
+          ? '建议持续培育，补充案例、办理方案和客户实际用途确认。'
+          : '建议降低跟进频率，等待客户明确办理场景。')
+    const crmDemandRadarRows = computed(() => [
+      { key: 'motive', label: '需求匹配度', score: crmDemandScoreParts.value.motive, max: 30 },
+      { key: 'urgency', label: '时间紧迫度', score: crmDemandScoreParts.value.urgency, max: 25 },
+      { key: 'clarity', label: '需求明确度', score: crmDemandScoreParts.value.clarity, max: 20 },
+      { key: 'decision', label: '决策人完备度', score: crmDemandScoreParts.value.decision, max: 15 },
+      { key: 'price', label: '价格接受度', score: crmDemandScoreParts.value.price, max: 10 }
+    ])
+    function crmDemandRadarPoint(index, ratio = 1) {
+      const count = crmDemandRadarRows.value.length || 5
+      const angle = Math.PI * 2 * index / count - Math.PI / 2
+      const radius = 58 * ratio
+      return { x: 80 + Math.cos(angle) * radius, y: 80 + Math.sin(angle) * radius }
+    }
+    function crmDemandRadarRingPoints(ring) {
+      return crmDemandRadarRows.value.map((_, index) => {
+        const point = crmDemandRadarPoint(index, ring / 5)
+        return `${point.x},${point.y}`
+      }).join(' ')
+    }
+    function crmDemandRadarAxisPoint(index) { return crmDemandRadarPoint(index, 1) }
+    function crmDemandRadarScorePoint(index, score, max) { return crmDemandRadarPoint(index, max ? score / max : 0) }
+    const crmDemandRadarPoints = computed(() => crmDemandRadarRows.value.map((row, index) => {
+      const point = crmDemandRadarScorePoint(index, row.score, row.max)
+      return `${point.x},${point.y}`
+    }).join(' '))
     let crmAddressRegionTimer = null
     function syncCrmRegionFromAddress(showMessage = true) {
       if (crmCustomerReadOnly.value) return
@@ -687,7 +747,7 @@ const App = {
     const crmClaimDialog = ref(false)
     const crmClaimTarget = ref(null)
     const crmClaimReason = ref('')
-    // === 公海池增强筛选 ===
+    // === 鍏捣姹犲寮虹瓫閫?===
     const crmPublicFilterServiceInterest = ref('')
     const crmPublicFilterCustomerLevel = ref('')
     const crmPublicFilterPublicDaysMin = ref('')
@@ -696,31 +756,31 @@ const App = {
     const crmPublicViewMode = ref('list') // 'list' | 'card'
     const crmTodayClaimCount = ref(0)
     const crmDailyClaimMax = 50
-    // === 超时预警 ===
+    // === 鐡掑懏妞傛０鍕劅 ===
     const crmTimeoutWarnings = ref([])
     const crmTimeoutWarningVisible = ref(false)
-    // === 分配 ===
+    // === 鍒嗛厤 ===
     const crmAssignDialog = ref(false)
     const crmAssignTarget = ref(null)
     const crmAssignForm = reactive({ targetUserId: null, targetUserName: '', remark: '' })
-    // === 客户删除（管理员验证） ===
+    // === 瀹㈡埛鍒犻櫎锛堢鐞嗗憳楠岃瘉锛?===
     const crmDeleteDialog = ref(false)
     const crmDeleteTarget = ref(null)
     const crmDeleteAuthForm = reactive({ reason: '', username: '', password: '' })
     const crmDeleteError = ref('')
     const crmDeleteSubmitting = ref(false)
     const crmAssignUserOptions = ref([])
-    // === 私域补充字段 ===
+    // === 缁変礁鐓欑悰銉ュ帠鐎涙顔?===
     const crmPrivateFieldDialog = ref(false)
     const crmPrivateFieldTarget = ref(null)
     const crmPrivateFieldForm = reactive({ opportunityStage: '', estimatedAmount: '', expectedCloseDate: '', tags: '', lossReason: '', nextFollowDate: '' })
-    const crmOpportunityStageOptions = ['初步沟通', '需求确认', '报价', '谈判', '签约', '赢单', '丢单']
+    const crmOpportunityStageOptions = ['初步沟通', '需求确认', '方案报价', '合同谈判', '赢单成交', '成交', '丢单']
     const crmImportDialog = ref(false)
     const crmImportLoading = ref(false)
     const crmImportBatch = ref(null)
     const crmImportBatches = ref([])
     const crmImportStrategy = ref('SKIP')
-    // === 天衣云公海池 ===
+    // === 澶╄。浜戝叕娴锋睜 ===
     const crmTyyCustomers = ref([])
     const crmTyyKeyword = ref('')
     const crmTyyFilterServiceInterest = ref('')
@@ -739,6 +799,8 @@ const App = {
     const crmTyyPageSize = ref(20)
     const crmTyyTotal = ref(0)
     const crmTyyLoading = ref(false)
+    const crmPrivatePage = ref(1)
+    const crmPrivatePageSize = ref(20)
     const crmTyyTodayClaimCount = ref(0)
     const crmTyyDailyClaimMax = 50
     const crmTyyPublicCustomerDetail = ref(null)
@@ -771,45 +833,65 @@ const App = {
     const crmPrivateFilterStats = computed(() => {
       const today = new Date()
       today.setHours(0, 0, 0, 0)
-      const inDays = days => {
-        const target = new Date(today)
-        target.setDate(target.getDate() + days)
-        return target
-      }
       const toDate = value => {
         if (!value) return null
         const date = new Date(`${value}T00:00:00`)
         return Number.isNaN(date.getTime()) ? null : date
       }
+      const inDays = days => {
+        const target = new Date(today)
+        target.setDate(target.getDate() + days)
+        return target
+      }
+      const weekStart = Date.now() - 7 * 24 * 60 * 60 * 1000
+      const allRows = privateCustomers.value.filter(row => {
+        if (crmPrivateKpiFilter.value === 'high') return row.markerColor === 'high' || ['A', '\u91cd\u70b9', '\u9ad8\u610f\u5411'].includes(row.customerLevel) || String(row.tags || '').includes('\u9ad8\u610f\u5411')
+        if (crmPrivateKpiFilter.value === 'new') return row.createdAt ? new Date(row.createdAt).getTime() >= weekStart : false
+        if (crmPrivateKpiFilter.value === 'follow') return Boolean(row.nextFollowDate && row.nextFollowDate <= new Date().toISOString().slice(0, 10))
+        if (crmPrivateKpiFilter.value === 'amount') return Number(row.estimatedAmount || row.latestOpportunity?.amount || 0) > 0
+        return true
+      })
+      const pageSize = Number(crmPrivatePageSize.value || 20)
+      const page = Math.max(1, Number(crmPrivatePage.value || 1))
+      const maxPage = Math.max(1, Math.ceil(allRows.length / pageSize))
+      if (page > maxPage) crmPrivatePage.value = maxPage
+      const currentPage = Math.min(page, maxPage)
+      const start = (currentPage - 1) * pageSize
+      const rows = allRows.slice(start, start + pageSize)
       return {
+        active: crmPrivateKpiFilter.value,
+        select: value => {
+          crmPrivateKpiFilter.value = value || 'all'
+          crmPrivatePage.value = 1
+        },
+        rows,
+        pageStart: allRows.length ? start + 1 : 0,
+        pageEnd: Math.min(start + pageSize, allRows.length),
         total: privateCustomers.value.length,
-        highIntent: privateCustomers.value.filter(row => row.markerColor === 'high').length,
-        quoteOrSign: privateCustomers.value.filter(row => ['已报价', '待签约'].includes(row.communicationStatus)).length,
-        releaseSoon: privateCustomers.value.filter(row => {
-          const date = toDate(row.releaseAt)
-          return date && date >= today && date <= inDays(7)
-        }).length,
-        overdue: privateCustomers.value.filter(row => {
-          const date = toDate(row.releaseAt)
-          return date && date < today
-        }).length
+        filteredTotal: allRows.length,
+        highIntent: privateCustomers.value.filter(row => row.markerColor === 'high' || ['A', '\u91cd\u70b9', '\u9ad8\u610f\u5411'].includes(row.customerLevel)).length,
+        quoteOrSign: privateCustomers.value.filter(row => ['\u5df2\u62a5\u4ef7', '\u5f85\u7b7e\u7ea6'].includes(row.communicationStatus)).length,
+        releaseSoon: privateCustomers.value.filter(row => { const date = toDate(row.releaseAt); return date && date >= today && date <= inDays(7) }).length,
+        overdue: privateCustomers.value.filter(row => { const date = toDate(row.releaseAt); return date && date < today }).length
       }
     })
+    const crmPrivatePagedRows = computed(() => crmPrivateFilterStats.value.rows)
+    const crmPrivateDisplayTotal = computed(() => crmPrivateFilterStats.value.filteredTotal)
     const crmPrivateFilterSummary = computed(() => {
       const parts = []
-      if (crmPrivateCreatedRange.value?.length === 2) parts.push('录入时间')
-      if (crmPrivateMarkerColor.value) parts.push(crmMarkerColorOptions.find(item => item.value === crmPrivateMarkerColor.value)?.label || '意向标记')
+      if (crmPrivateCreatedRange.value?.length === 2) parts.push('\u5f55\u5165\u65f6\u95f4')
+      if (crmPrivateMarkerColor.value) parts.push(crmMarkerColorOptions.find(item => item.value === crmPrivateMarkerColor.value)?.label || '\u610f\u5411\u6807\u8bb0')
       if (crmPrivateCommunicationStatus.value) parts.push(crmPrivateCommunicationStatus.value)
-      if (crmPrivateReleaseRange.value?.length === 2) parts.push('转公海时间')
-      if (crmPrivateReleaseDue.value) parts.push({ '3days': '3天内转公海', '7days': '7天内转公海', overdue: '已超期' }[crmPrivateReleaseDue.value])
-      return parts.filter(Boolean).join('、') || '全部私域客户'
+      if (crmPrivateReleaseRange.value?.length === 2) parts.push('\u8f6c\u516c\u6d77\u65f6\u95f4')
+      if (crmPrivateReleaseDue.value) parts.push({ '3days': '3\u5929\u5185\u8f6c\u516c\u6d77', '7days': '7\u5929\u5185\u8f6c\u516c\u6d77', overdue: '\u5df2\u8d85\u671f' }[crmPrivateReleaseDue.value])
+      return parts.filter(Boolean).join('\u3001') || '\u5168\u90e8\u79c1\u57df\u5ba2\u6237'
     })
     const crmTodayFollowRows = computed(() => privateCustomers.value.filter(row => row.nextFollowDate && row.nextFollowDate <= new Date().toISOString().slice(0, 10)).slice(0, 6))
-    const crmHighIntentRows = computed(() => privateCustomers.value.filter(row => row.markerColor === 'high' || ['A', '重点', '高意向'].includes(row.customerLevel) || String(row.tags || '').includes('高意向')).slice(0, 6))
-    const crmOverdueReleaseRows = computed(() => privateCustomers.value.filter(row => row.releaseAt && row.releaseAt < new Date().toISOString().slice(0, 10) && row.dealStatus !== '已成交' && row.status !== '已成交').slice(0, 6))
+    const crmHighIntentRows = computed(() => privateCustomers.value.filter(row => row.markerColor === 'high' || ['A', '\u91cd\u70b9', '\u9ad8\u610f\u5411'].includes(row.customerLevel) || String(row.tags || '').includes('\u9ad8\u610f\u5411')).slice(0, 6))
+    const crmOverdueReleaseRows = computed(() => privateCustomers.value.filter(row => row.releaseAt && row.releaseAt < new Date().toISOString().slice(0, 10) && row.dealStatus !== '\u5df2\u6210\u4ea4' && row.status !== '\u5df2\u6210\u4ea4').slice(0, 6))
     const opportunityStats = computed(() => {
       const total = opportunities.value.length
-      const activeRows = opportunities.value.filter(row => row.resultStatus === '跟进中' || row.resultStatus === '等待')
+      const activeRows = opportunities.value.filter(row => row.resultStatus === '跟进中' || row.resultStatus === '待成交')
       const amount = opportunities.value.reduce((sum, row) => sum + Number(row.amount || 0), 0)
       return { total, leads: activeRows.length, active: activeRows.length, amount, weighted: amount, win: opportunities.value.filter(row => row.resultStatus === '成交').length, lost: opportunities.value.filter(row => row.resultStatus === '丢单').length }
     })
@@ -822,11 +904,11 @@ const App = {
       return opportunities.value.filter(row => {
         const matchesKeyword = !keywordText || [row.code, row.customer, row.contact, row.phone, row.type, row.title, row.owner].some(value => String(value || '').toLowerCase().includes(keywordText))
         const matchesStage = opportunityStageFilter.value === '全部' || row.resultStatus === opportunityStageFilter.value
-        const matchesView = opportunityView.value === 'win' ? row.resultStatus === '成交' : row.resultStatus === '丢单'
+        const matchesView = opportunityView.value === 'win' ? row.resultStatus === '成交' : opportunityView.value === 'lost' ? row.resultStatus === '丢单' : !row.archived
         return matchesKeyword && matchesStage && matchesView
       })
     })
-    const waitingOpportunities = computed(() => opportunities.value.filter(row => row.resultStatus === '跟进中' || row.resultStatus === '等待'))
+    const waitingOpportunities = computed(() => opportunities.value.filter(row => row.resultStatus === '跟进中' || row.resultStatus === '待成交'))
     const dashboardOpportunityRows = computed(() => waitingOpportunities.value.slice(0, 5))
     const opportunityQuoteRows = computed(() => opportunities.value.filter(row => !row.archived && ['需求确认', '方案报价'].includes(row.stage)).slice(0, 6))
     const opportunityNegotiationRows = computed(() => opportunities.value.filter(row => !row.archived && row.stage === '合同谈判').slice(0, 6))
@@ -834,6 +916,10 @@ const App = {
     const canMaintainSalesDaily = computed(() => hasRole('operation_manager'))
     const canSendSalesDailyReminder = computed(() => canManageOperationReports.value)
     const canViewOperationReportTabs = computed(() => !isSalesConsultant.value || canManageOperationReports.value)
+    const isManagedOperationReport = row => ['运营周报', '运营月报', '工作周报', '工作日报汇总'].includes(String(row?.type || ''))
+    const canViewOperationReport = row => !isManagedOperationReport(row) || canManageOperationReports.value
+    const canEditOperationReport = row => !isManagedOperationReport(row) || canManageOperationReports.value
+    const canExportOperationReport = row => !isManagedOperationReport(row) || canManageOperationReports.value
     const workReportOwnerOptions = computed(() => {
       const systemRows = (systemUsers.value || []).filter(row => {
         const roles = Array.isArray(row.role_codes) ? row.role_codes : [row.role_code]
@@ -861,7 +947,7 @@ const App = {
       )
     })
     const currentSavedWorkReport = computed(() => reports.value.find(item =>
-      item.type === '工作周报' &&
+        item.type === '工作周报' &&
       item.period === workWeekLabel.value &&
       item.owner === activeWorkReportOwnerName.value
     ))
@@ -879,181 +965,16 @@ const App = {
       const data = reportCenterTab.value === 'monthly' ? monthlyOperationStatsData.value : weeklyOperationStatsData.value
       return `${data?.period?.label || dashboardPeriodText.value}${kind}`
     })
-    const weeklyStats = computed(() => {
-      const summary = weeklyOperationStatsData.value?.summary
-      if (summary) {
-        return [
-          { label: '电话/接通', value: `${summary.callCount || 0}/${summary.connectedCount || 0}`, hint: `微信 ${summary.actualWechatCount || 0}`, tone: 'green' },
-          { label: '意向客户', value: summary.actualIntentCount || 0, hint: `目标 ${summary.targetIntentCount || 0}`, tone: 'amber' },
-          { label: '证书到期', value: summary.certExpiring60Count || 0, hint: `7天内 ${summary.certExpiring7Count || 0} / 逾期 ${summary.certOverdueCount || 0}`, tone: 'amber' },
-          { label: '商机跟进', value: summary.periodFollowOpportunityCount || 0, hint: `新增 ${summary.periodNewOpportunityCount || 0} / 成交 ${summary.wonArchivePeriod || 0}`, tone: 'cyan' },
-          { label: '新签合同', value: summary.contractCount || 0, hint: `成交 ${money(summary.contractAmount || 0)}`, tone: 'green' }
-        ]
-      }
-      return [
-        { label: '电话/接通', value: '0/0', hint: '点击生成后读取数据库', tone: 'green' },
-        { label: '意向客户', value: 0, hint: '目标 0', tone: 'amber' },
-        { label: '证书到期', value: 0, hint: '点击生成后读取数据库', tone: 'amber' },
-        { label: '商机跟进', value: 0, hint: '点击生成后读取数据库', tone: 'cyan' },
-        { label: '新签合同', value: 0, hint: '点击生成后读取数据库', tone: 'green' }
-      ]
-    })
-    const monthlyStats = computed(() => {
-      const summary = monthlyOperationStatsData.value?.summary
-      if (summary) {
-        return [
-          { label: '新签合同', value: summary.contractCount || 0, hint: `成交 ${money(summary.contractAmount || 0)}`, tone: 'green' },
-          { label: '意向客户', value: summary.actualIntentCount || 0, hint: `目标 ${summary.targetIntentCount || 0}`, tone: 'amber' },
-          { label: '商机新增', value: summary.periodNewOpportunityCount || 0, hint: `跟进中 ${summary.trackingOpportunityCount || 0}`, tone: 'cyan' },
-          { label: '证书年审', value: summary.certExpiringCount || 0, hint: `逾期 ${summary.certOverdueCount || 0}`, tone: 'amber' },
-          { label: '月度回款', value: money(summary.contractPaymentAmount || 0), hint: `净销售 ${money(summary.contractNetSalesAmount || 0)}`, tone: 'cyan' }
-        ]
-      }
-      return [
-        { label: '新签合同', value: 0, hint: '点击生成后读取数据库', tone: 'green' },
-        { label: '意向客户', value: 0, hint: '目标 0', tone: 'amber' },
-        { label: '商机新增', value: 0, hint: '点击生成后读取数据库', tone: 'cyan' },
-        { label: '证书年审', value: 0, hint: '点击生成后读取数据库', tone: 'amber' },
-        { label: '月度回款', value: '¥0', hint: '点击生成后读取数据库', tone: 'cyan' }
-      ]
-    })
-    const opportunityStageReportRows = computed(() => {
-      const map = new Map()
-      opportunities.value.forEach(row => {
-        const stage = row.stage || '未标注'
-        const current = map.get(stage) || { name: stage, count: 0, amount: 0 }
-        current.count += 1
-        current.amount += Number(row.amount || 0)
-        map.set(stage, current)
-      })
-      return Array.from(map.values()).length ? Array.from(map.values()) : [{ name: '暂无商机', count: 0, amount: 0 }]
-    })
-    function opportunityReportText(data = {}) {
-      const summary = data.summary || {}
-      const opportunityData = data.opportunities || {}
-      const employees = opportunityData.employees || []
-      const followRows = opportunityData.followSummary || []
-      const followMap = new Map(followRows.map(row => [row.employeeName, row]))
-      const employeeText = employees.length
-        ? employees.slice(0, 8).map(row => {
-          const follow = followMap.get(row.employeeName) || {}
-          return `${row.employeeName}：跟进中 ${row.trackingOpportunityCount || 0} 个，本期新增 ${row.periodNewOpportunityCount || 0} 个，本期跟进 ${follow.periodFollowOpportunityCount || 0} 个/记录 ${follow.periodFollowRecordCount || 0} 条，成交归档 ${row.wonArchivePeriod || 0} 个，丢单归档 ${row.lostArchivePeriod || 0} 个`
-        }).join('\n')
-        : '暂无员工维度商机数据。'
-      return `数据来源：商机管理。当前跟进中商机 ${summary.trackingOpportunityCount || 0} 个；本期新增 ${summary.periodNewOpportunityCount || 0} 个；本期有跟进记录的商机 ${summary.periodFollowOpportunityCount || 0} 个，跟进记录 ${summary.periodFollowRecordCount || 0} 条；本期成交归档 ${summary.wonArchivePeriod || 0} 个，丢单归档 ${summary.lostArchivePeriod || 0} 个。\n员工维度：\n${employeeText}`
-    }
-    function opportunityReportRows(data = {}) {
-      const opportunityData = data.opportunities || {}
-      const employees = opportunityData.employees || []
-      const followRows = opportunityData.followSummary || []
-      const followMap = new Map(followRows.map(row => [row.employeeName, row]))
-      return employees.map(row => {
-        const follow = followMap.get(row.employeeName) || {}
-        return {
-          ...row,
-          periodFollowOpportunityCount: follow.periodFollowOpportunityCount || 0,
-          periodFollowRecordCount: follow.periodFollowRecordCount || 0
-        }
-      })
-    }
-    const operatorPatentCarrierRows = computed(() => {
-      const rows = ['移动', '联通', '电信'].map(name => ({ name, count: operatorPatents.value.filter(row => String(row.operator_customer || '').includes(name)).length }))
-      const other = Math.max(0, operatorPatents.value.length - rows.reduce((sum, row) => sum + row.count, 0))
-      return other ? [...rows, { name: '其他', count: other }] : rows
-    })
-    const annualReviewStats = computed(() => [
-      { label: '年审客户总数', value: annualReviewSummary.value.total || 0, hint: '来自年审台账主表', tone: 'primary', filter: 'all' },
-      { label: '60 天内应处理', value: annualReviewSummary.value.within60 || 0, hint: '按证书有效期推算', tone: 'warning', filter: 'within60' },
-      { label: '30 天内应处理', value: annualReviewSummary.value.within30 || 0, hint: '近期需重点关注', tone: 'orange', filter: 'within30' },
-      { label: '15 天内应处理', value: annualReviewSummary.value.within15 || 0, hint: '紧急优先处理', tone: 'danger', filter: 'within15' },
-      { label: '已逾期 / 暂停', value: annualReviewSummary.value.overdue || 0, hint: '含暂停、撤销、失效', tone: 'danger', filter: 'overdue' },
-      { label: '已对接 / 已审核', value: annualReviewSummary.value.handled || 0, hint: '颜色标记和备注状态', tone: 'success', filter: 'handled' },
-      { label: '再认证', value: annualReviewSummary.value.recert || 0, hint: '该进行字段统计', tone: 'teal', filter: 'recert' },
-      { label: '本月重点', value: annualReviewSummary.value.monthFocus || 0, hint: '本月台账记录', tone: 'violet', filter: 'monthFocus' }
-    ])
-    const annualReviewImportSummary = computed(() => ({
-      total: annualReviewSummary.value.total || 0,
-      inserted: annualReviewSummary.value.lastInserted || 0,
-      updated: annualReviewSummary.value.lastUpdated || 0,
-      skipped: annualReviewSummary.value.lastSkipped || 0
-    }))
-    const annualReviewFilterLabel = computed(() => {
-      const m = { within60: '60天内', within30: '30天内', within15: '15天内', overdue: '已逾期', handled: '已对接', recert: '再认证', monthFocus: '本月' }
-      return m[annualReviewFilter.value] || ''
-    })
-    const annualReviewPages = computed(() => {
-      const tp = Math.ceil(annualReviewTotal.value / annualReviewPageSize.value) || 1
-      const pages = []; if (tp <= 7) { for (let i = 1; i <= tp; i++) pages.push(i) }
-      else { pages.push(1); if (annualReviewPage.value > 3) pages.push('...')
-        for (let i = Math.max(2, annualReviewPage.value - 1); i <= Math.min(tp - 1, annualReviewPage.value + 1); i++) pages.push(i)
-        if (annualReviewPage.value < tp - 2) pages.push('...'); pages.push(tp) }
-      return pages
-    })
-    const weeklyReportSections = computed(() => {
-      const data = weeklyOperationStatsData.value || {}
-      const summary = data.summary || {}
-      const certAlerts = data.certificationAlerts || {}
-      const overdueList = certAlerts.overdue || []
-      const within7List = certAlerts.within7Days || []
-      const within15List = certAlerts.within15Days || []
-      const within30List = certAlerts.within30Days || []
-      const contractRows = data.newContracts || []
-      const staffItems = staffWorkWeeklies.value || []
-      return [
-        { title: '一、本周工作统计', content: `数据来源：工作周报。电话 ${summary.callCount || 0} 次，接通 ${summary.connectedCount || 0} 次；实际添加微信 ${summary.actualWechatCount || 0}；实际意向客户 ${summary.actualIntentCount || 0}。` },
-        { title: '二、商机管理情况', content: opportunityReportText(data) },
-        { title: '三、认证到期预警', content: `数据来源：认证跟踪（年审）。已逾期：${overdueList.length ? overdueList.map(r => `${r.customerName}(${r.expiryDate})`).join('、') : '无'}；7天内到期：${within7List.length ? within7List.map(r => `${r.customerName}(${r.expiryDate})`).join('、') : '无'}；15天内到期：${within15List.length ? within15List.map(r => `${r.customerName}(${r.expiryDate})`).join('、') : '无'}；30天内到期：${within30List.length ? within30List.map(r => `${r.customerName}(${r.expiryDate})`).join('、') : '无'}。` },
-        { title: '四、本周新增合同明细', content: `数据来源：合同管理。${contractRows.length ? contractRows.map((row, i) => `${i + 1}. ${row.customerName || row.contractName} - 签单 ${money(row.contractAmount || 0)} / 回款 ${money(row.periodPaymentAmount || 0)} / 净销售 ${money(row.netSalesAmount || 0)}`).join('\n') : '本周暂无新增合同。'}` },
-        { title: '五、员工工作周报汇总', content: `数据来源：工作周报。${staffItems.length ? staffItems.map(r => `${r.owner} 状态：${r.status}，更新时间：${r.updated}`).join('\n') : '暂无员工提交本周工作周报。'}` },
-        { title: '六、风险与建议', content: `建议重点跟进已逾期及7天内到期认证客户，推进本期新增与已跟进商机转化，及时处理本周新签合同回款事项，关注未提交工作周报员工。` }
-      ]
-    })
-    const monthlyReportSections = computed(() => {
-      const data = monthlyOperationStatsData.value || {}
-      const summary = data.summary || {}
-      const trends = data.trends || {}
-      const weekTrends = trends.weeks || []
-      const mom = trends.monthOverMonth || {}
-      const certSummary = data.certificationSummary || {}
-      const pipeline = data.contractPipeline || {}
-      return [
-        { title: '一、月度经营概览', content: `数据来源：工作周报 + 商机管理 + 合同管理 + 认证跟踪。本月新签合同 ${summary.contractCount || 0} 份，成交金额 ${money(summary.contractAmount || 0)}，回款 ${money(summary.contractPaymentAmount || 0)}；新增商机 ${summary.periodNewOpportunityCount || 0} 个，跟进中商机 ${summary.trackingOpportunityCount || 0} 个；意向客户 ${summary.actualIntentCount || 0}；电话 ${summary.callCount || 0}，接通 ${summary.connectedCount || 0}。` },
-        { title: '二、商机管理分析', content: opportunityReportText(data) },
-        { title: '三、各周趋势对比', content: `数据来源：各周汇总。${weekTrends.length ? weekTrends.map((w, i) => `第${i + 1}周(${w.startDate}~${w.endDate})：电话 ${w.callCount || 0}，微信 ${w.actualWechatCount || 0}，意向 ${w.actualIntentCount || 0}，合同 ${w.contractCount || 0} 份/¥${money(w.contractAmount || 0)}`).join('\n') : '暂无周趋势数据。'}环比变化：合同数 ${mom.contractCount?.change || '-'}，合同金额 ${mom.contractAmount?.change || '-'}。` },
-        { title: '四、认证年审与到期管理', content: `数据来源：认证跟踪（年审）。本月到期 ${certSummary.dueThisMonth || 0} 项，已逾期 ${certSummary.overdue || 0} 项。${certSummary.byType && certSummary.byType.length ? '按类型：' + certSummary.byType.map(t => `${t.type}(${t.count}项)`).join('、') : ''}` },
-        { title: '五、合同与回款分析', content: `数据来源：合同管理。本月新签合同明细：${pipeline.recent && pipeline.recent.length ? pipeline.recent.map((r, i) => `${i + 1}. ${r.customerName || r.contractName} - 签单 ${money(r.contractAmount || 0)} / 回款 ${money(r.periodPaymentAmount || 0)} / 状态 ${r.contractStatus || '-'}`).join('\n') : '暂无。'}${pipeline.byStatus && pipeline.byStatus.length ? '\n按状态汇总：' + pipeline.byStatus.map(s => `${s.status}: ${s.count}份/¥${money(s.amount || 0)}`).join('；') : ''}` },
-        { title: '六、下月工作计划', content: `建议下月优先处理已逾期认证年审，推进未回款合同收款，重点提升新增商机跟进频次与成交转化，关注月内各周趋势波动，对连续两周下降的指标制定改进措施。` }
-      ]
-    })
-    const workReportSections = computed(() => {
-      const dailyRows = weekDays.flatMap(day => (workDailyRows[day] || []).map(row => ({ day: workDayMetas.value[day]?.title || day, ...row })))
-      const sumByProject = project => dailyRows
-        .filter(row => row.project === project)
-        .reduce((acc, row) => ({
-          target: acc.target + Number(row.target || 0),
-          actual: acc.actual + Number(row.actual || 0),
-          connected: acc.connected + Number(row.connected || 0)
-        }), { target: 0, actual: 0, connected: 0 })
-      const call = sumByProject('电话数量')
-      const intent = sumByProject('意向客户')
-      const wechat = sumByProject('微信数量')
-      const otherRows = dailyRows.filter(row => row.project === '其他' && (row.content || row.remark))
-      const callRateText = call.actual ? `${((call.connected / call.actual) * 100).toFixed(2)}%` : '0%'
-      return [
-        { title: '一、本周工作概览', content: `${workWeekLabel.value}工作日报采用固定指标填报。电话数量目标 ${call.target}，实际完成 ${call.actual}，接通 ${call.connected}，接通率 ${callRateText}；意向客户目标 ${intent.target}，实际完成 ${intent.actual}；微信数量目标 ${wechat.target}，实际完成 ${wechat.actual}。` },
-        { title: '二、每日完成情况', content: weekDays.map(day => {
-          const title = workDayMetas.value[day]?.title || day
-          const rows = workDailyRows[day] || []
-          const c = rows.find(row => row.project === '电话数量') || {}
-          const i = rows.find(row => row.project === '意向客户') || {}
-          const w = rows.find(row => row.project === '微信数量') || {}
-          const o = rows.find(row => row.project === '其他') || {}
-          return `${title}：电话目标 ${c.target || 0}，实际 ${c.actual || 0}，接通 ${c.connected || 0}，接通率 ${callRate(c)}；意向客户目标 ${i.target || 0}，实际 ${i.actual || 0}；微信目标 ${w.target || 0}，实际 ${w.actual || 0}；其他：${o.content || o.remark || '无'}`
-        }).join('\n') },
-        { title: '三、其他事项', content: otherRows.length ? otherRows.map(row => `${row.day}：${row.content || row.remark}`).join('\n') : '本周暂无其他事项。' },
-        { title: '四、跟进建议', content: '建议结合电话接通率、意向客户完成情况和微信触达情况复盘获客质量，并对未达成目标的日期补充原因说明。' }
-      ]
-    })
+    const { weeklyStats, monthlyStats } = useOperationStats({ weeklyOperationStatsData, monthlyOperationStatsData })
+    const {
+      opportunityStageReportRows,
+      opportunityReportText,
+      opportunityReportRows,
+      operatorPatentCarrierRows,
+      weeklyReportSections,
+      monthlyReportSections,
+      workReportSections
+    } = useOperationReportComputed({ opportunities, operatorPatents, weeklyOperationStatsData, monthlyOperationStatsData, staffWorkWeeklies, weekDays, workDailyRows, workDayMetas, workWeekLabel, callRate })
     const projectDialog = ref(false)
     const certDialog = ref(false)
     const operatorPatentDialog = ref(false)
@@ -1061,9 +982,9 @@ const App = {
     const paperDialog = ref(false)
     const trademarkDialog = ref(false)
     const costDialog = ref(false)
-    const userDialog = ref(false)
-    const roleDialog = ref(false)
-    const permissionDialog = ref(false)
+
+
+
     const projectForm = reactive(defaultProject())
     const certForm = reactive(defaultCert())
     const operatorPatentForm = reactive(defaultOperatorPatent())
@@ -1071,10 +992,10 @@ const App = {
     const paperForm = reactive(defaultPaper())
     const trademarkForm = reactive(defaultTrademark())
     const costForm = reactive({ projectId: '', costType: '官费', amount: 0, paymentStatus: '未付款', invoiceStatus: '未开票' })
-    const userForm = reactive({ id: '', username: '', password: '', realName: '', phone: '', email: '', roleCodes: ['sales_consultant'], status: 'enabled' })
+
     const changePasswordForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
     const changePasswordVisible = ref(false)
-    const roleForm = reactive({ id: '', roleCode: '', roleName: '', roleDesc: '', status: 'enabled' })
+
     const projectOptions = computed(() => projects.value.map(p => ({ label: p.project_name, value: p.id })))
     const mobileReviewAlerts = computed(() => dashboard.value.certReviewList || [])
     const unpaidProjects = computed(() => projects.value.filter(project => Number(project.unpaid_amount || 0) > 0).slice(0, 4))
@@ -1090,15 +1011,16 @@ const App = {
       privateCustomers: '私域档案',
       publicCustomers: '公海客户池',
       opportunities: '商机跟踪',
-      announcements: '运营事务通知',
-      globalPopups: '全员弹窗提示',
+      quotations: '报价单管理',
+      announcements: '信息发布',
+      globalPopups: '运营事务管理',
       contracts: '合同回款',
-      operationTracking: '运营事务跟踪',
+      operationTracking: '周报日报',
       paperTrack: '论文跟踪',
       mobileAi: 'AI助手',
       mobileProfile: '我的',
       appDownloads: 'APP下载'
-    }[active.value] || '工作台'))
+    })[active.value] || '工作台')
     const mobileRootPages = computed(() => canUseAi.value ? ['dashboard', 'projects', 'contracts', 'mobileAi', 'mobileProfile'] : ['dashboard', 'projects', 'contracts', 'mobileProfile'])
     const mobileCanBack = computed(() => !mobileRootPages.value.includes(active.value))
     const projectSummary = computed(() => {
@@ -1112,14 +1034,7 @@ const App = {
         unpaidAmount: sum('unpaid_amount')
       }
     })
-    const defaultSummaryCards = [
-      { name: '论文', projectCount: 0, projectAmount: 0, purchaseAmount: 0, netSalesAmount: 0, paymentAmount: 0, unpaidAmount: 0, runningCount: 0 },
-      { name: '软著', projectCount: 0, projectAmount: 0, purchaseAmount: 0, netSalesAmount: 0, paymentAmount: 0, unpaidAmount: 0, runningCount: 0 },
-      { name: '认证', projectCount: 0, projectAmount: 0, purchaseAmount: 0, netSalesAmount: 0, paymentAmount: 0, unpaidAmount: 0, runningCount: 0 },
-      { name: '专利', projectCount: 0, projectAmount: 0, purchaseAmount: 0, netSalesAmount: 0, paymentAmount: 0, unpaidAmount: 0, runningCount: 0 },
-      { name: '商标', projectCount: 0, projectAmount: 0, purchaseAmount: 0, netSalesAmount: 0, paymentAmount: 0, unpaidAmount: 0, runningCount: 0 },
-      { name: '其他', projectCount: 0, projectAmount: 0, purchaseAmount: 0, netSalesAmount: 0, paymentAmount: 0, unpaidAmount: 0, runningCount: 0 }
-    ]
+    const defaultSummaryCards = createDefaultSummaryCards()
     const allSummaryCards = computed(() => {
       const serverCards = dashboard.value.projectSummaryCards || []
       return defaultSummaryCards.map(item => ({ ...item, ...(serverCards.find(row => row.name === item.name) || {}) }))
@@ -1168,7 +1083,7 @@ const App = {
       const tones = ['blue', 'green', 'amber', 'violet', 'cyan', 'slate']
       return allSummaryCards.value.map((item, index) => {
         const count = Number(item.projectCount || 0)
-        const countRatio = count / max.count
+        const countRatio = count / max.coun
         return {
           ...item,
           tone: tones[index % tones.length],
@@ -1217,17 +1132,6 @@ const App = {
       const type = summaryFilters.projectType
       return (dashboard.value.projectDrilldown || []).filter(row => !type || row.project_type === type)
     })
-    const filteredMobileContracts = computed(() => {
-      if (mobileContractFilter.value === 'unpaid') return contracts.value.filter(row => Number(row.unpaid_amount || 0) > 0)
-      if (mobileContractFilter.value === 'paid') return contracts.value.filter(row => Number(row.unpaid_amount || 0) <= 0)
-      return contracts.value
-    })
-    const filteredKnowledgeFiles = computed(() => knowledgeFiles.value.filter(item => {
-      const categoryMatches = knowledgeCategory.value === '全部' || item.category === knowledgeCategory.value
-      const word = knowledgeKeyword.value.trim()
-      return categoryMatches && (!word || item.title.includes(word) || item.category.includes(word) || String(item.summary || '').includes(word))
-    }))
-
     async function login() {
       if (!loginForm.username.trim() || !loginForm.password) {
         ElMessage.warning('请输入账号和密码')
@@ -1247,7 +1151,7 @@ const App = {
         const failedModules = await refreshAll()
         await loadUnreadNotifications(true)
         if (failedModules.length) {
-          ElMessage.warning(`登录成功，以下数据加载失败：${failedModules.join('、')}`)
+          ElMessage.warning('登录成功，以下数据加载失败：' + failedModules.join('、'))
         }
       } catch (error) {
         token.value = ''
@@ -1307,7 +1211,6 @@ const App = {
         ElMessage.error(e.response?.data?.message || '密码修改失败')
       }
     }
-
     function finishGuide() {
       localStorage.setItem('icoa_guide_done', 'yes')
       showMobileGuide.value = false
@@ -1393,10 +1296,17 @@ const App = {
         ElMessage.warning('指纹验证未通过')
       }
     }
-
     function can(code) {
+      if (isSystemAdmin.value || hasRole('super_admin')) return true
+      if (hasRole('operation_manager') && ['contracts:view', 'contracts:write', 'companyInfo:view', 'companyInfo:write', 'companyInfo:sensitive', 'quotations:company', 'quotations:approve'].includes(code)) return true
       return permissions.value.includes(code)
     }
+    const companyInfo = useCompanyInfo({ api, can, token, isDemoToken })
+    const quotationModule = useQuotations({
+      api, can, token, isDemoToken, opportunities, loadOpportunities
+    })
+    const customerProfilesModule = useCustomerProfiles({ api, privateCustomers, opportunities, loadCrmCustomers, loadOpportunities })
+    const administrationModule = useAdministration({ api, isSystemAdmin, hasRole })
 
     function isRetiredPage(index) {
       return retiredPages.has(index)
@@ -1404,9 +1314,8 @@ const App = {
 
     function generateAiReportDraft() {
       aiReportDraftVisible.value = true
-      ElMessage.success(`已生成${reportMode.value}初稿，可继续人工补充`)
+      ElMessage.success('已生成' + reportMode.value + '初稿，可继续人工补充')
     }
-
 
     function currentReportTitle() {
       const year = Number(dashboardPeriod.value.year || new Date().getFullYear())
@@ -1419,7 +1328,6 @@ const App = {
       const week = Math.ceil((dayOfYear + firstWeekday - 1) / 7)
       return `${year}年第${week}周运营周报`
     }
-
     function reportDraftContent() {
       return reportDraftSections.map(item => `${item.title}\n${item.content}`).join('\n\n')
     }
@@ -1436,6 +1344,15 @@ const App = {
       return weeklyOperationStatsData.value?.period?.label ? `${weeklyOperationStatsData.value.period.label}运营周报` : `${dashboardPeriodText.value}运营周报`
     }
 
+    async function exportSavedReport(row) {
+      if (!row?.id || isDemoToken(token.value)) {
+        selectedReport.value = row
+        exportGeneratedReport('word')
+        return
+      }
+      await downloadBlob(`/operation-tracking/${row.id}/export/word`, `${row.title || '报告'}.docx`)
+    }
+
     function onDraftEdit(title, event) {
       draftEdits[title] = event.target.textContent || ''
     }
@@ -1443,47 +1360,16 @@ const App = {
     function generatedReportContent() {
       const sections = activeGeneratedSections()
       return sections.map(item => {
-        const content = draftEdits[item.title] !== undefined ? draftEdits[item.title] : item.content
+        const content = draftEdits[item.title] !== undefined ? draftEdits[item.title] : item.conten
         return `${item.title}\n${content}`
       }).join('\n\n')
     }
 
-    async function loadWeeklyOperationStats() {
-      if (isDemoToken(token.value)) return null
-      const res = await api.get('/operation-tracking/weekly-stats')
-      if (res.data.code !== 200) {
-        ElMessage.warning(res.data.message || '运营周报统计加载失败')
-        return null
-      }
-      weeklyOperationStatsData.value = res.data.data
-      return res.data.data
-    }
-
-    async function loadMonthlyOperationStats() {
-      if (isDemoToken(token.value)) return null
-      const now = new Date()
-      const params = { year: Number(dashboardPeriod.value.year || now.getFullYear()), month: Number(dashboardPeriod.value.month || now.getMonth() + 1) }
-      const res = await api.get('/operation-tracking/monthly-stats', { params })
-      if (res.data.code !== 200) {
-        ElMessage.warning(res.data.message || '运营月报统计加载失败')
-        return null
-      }
-      monthlyOperationStatsData.value = res.data.data
-      return res.data.data
-    }
-
-    async function loadStaffWorkWeeklies(periodLabel) {
-      if (isDemoToken(token.value)) return
-      const params = periodLabel ? { periodLabel } : {}
-      const res = await api.get('/operation-tracking/staff-work-weeklies', { params })
-      if (res.data.code === 200) {
-        staffWorkWeeklies.value = res.data.data || []
-      }
-    }
+    const { loadWeeklyOperationStats, loadMonthlyOperationStats, loadStaffWorkWeeklies } = useOperationReportLoaders({ api, token, isDemoToken, dashboardPeriod, weeklyOperationStatsData, monthlyOperationStatsData, staffWorkWeeklies })
 
     async function generateWeeklyReport() {
       if (!canManageOperationReports.value) {
-        ElMessage.warning('仅运营主管和系统管理员可以生成运营周报')
+        ElMessage.warning('\u4ec5\u8fd0\u8425\u4e3b\u7ba1\u548c\u7cfb\u7edf\u7ba1\u7406\u5458\u53ef\u4ee5\u751f\u6210\u8fd0\u8425\u5468\u62a5')
         return
       }
       const stats = await loadWeeklyOperationStats()
@@ -1492,12 +1378,12 @@ const App = {
       aiReportDraftVisible.value = true
       reportCenterTab.value = 'weekly'
       Object.keys(draftEdits).forEach(k => delete draftEdits[k])
-      ElMessage.success('已生成运营周报统计快照（数据来源：工作周报 + 商机管理 + 认证跟踪 + 合同管理）')
+      ElMessage.success('\u5df2\u751f\u6210\u8fd0\u8425\u5468\u62a5\u7edf\u8ba1\u5feb\u7167')
     }
 
     async function generateMonthlyReport() {
       if (!canManageOperationReports.value) {
-        ElMessage.warning('仅运营主管和系统管理员可以生成运营月报')
+        ElMessage.warning('\u4ec5\u8fd0\u8425\u4e3b\u7ba1\u548c\u7cfb\u7edf\u7ba1\u7406\u5458\u53ef\u4ee5\u751f\u6210\u8fd0\u8425\u6708\u62a5')
         return
       }
       const stats = await loadMonthlyOperationStats()
@@ -1506,22 +1392,20 @@ const App = {
       aiReportDraftVisible.value = true
       reportCenterTab.value = 'monthly'
       Object.keys(draftEdits).forEach(k => delete draftEdits[k])
-      ElMessage.success('已生成运营月报统计快照（数据来源：工作周报 + 商机管理 + 认证跟踪 + 合同管理 + 环比趋势）')
+      ElMessage.success('\u5df2\u751f\u6210\u8fd0\u8425\u6708\u62a5\u7edf\u8ba1\u5feb\u7167')
     }
 
     async function generateWorkReport() {
       const rows = weekDays.flatMap(day => workDailyRows[day] || []).filter(row => row.target || row.actual || row.connected || row.content || row.remark)
       if (!rows.length) {
-        ElMessage.warning('请先填写每天的工作日报')
+        ElMessage.warning('\u8bf7\u5148\u586b\u5199\u6bcf\u5929\u7684\u5de5\u4f5c\u65e5\u62a5')
         return
       }
       workReportVisible.value = true
       reportCenterTab.value = 'work'
       Object.keys(draftEdits).forEach(k => delete draftEdits[k])
-      ElMessage.success('已根据本周周一至周日日报生成工作周报')
-    }
-
-    function resetWorkDailyDay(day) {
+      ElMessage.success('\u5df2\u6839\u636e\u672c\u5468\u65e5\u62a5\u751f\u6210\u5de5\u4f5c\u5468\u62a5')
+    }    function resetWorkDailyDay(day) {
       workDailyRows[day].splice(0, workDailyRows[day].length, ...createWorkDailyRows())
     }
 
@@ -1553,53 +1437,34 @@ const App = {
       }
       const now = new Date().toLocaleString('zh-CN', { hour12: false })
       const typeMap = { weekly: '运营周报', monthly: '运营月报', work: '工作周报' }
-      const type = typeMap[tab] || '运营周报'
-      const sourceSnapshot = JSON.stringify({
-        tab: tab,
-        generatedAt: now,
-        weeklyStats: tab === 'weekly' ? weeklyStats.value : null,
-        monthlyStats: tab === 'monthly' ? monthlyStats.value : null,
-        weeklyOperationStatsData: weeklyOperationStatsData.value,
-        monthlyOperationStatsData: monthlyOperationStatsData.value,
-        staffWorkWeeklies: staffWorkWeeklies.value,
-        workDailyRows,
-        workWeek: currentWorkWeek.value,
-        workDayMetas: workDayMetas.value,
-        workWeekWeather: workWeekWeather.value
-      })
-      const payload = {
-        title: activeGeneratedTitle(),
-        type,
-        period: tab === 'work' ? workWeekLabel.value : dashboardPeriodText.value,
-        scope: tab === 'work' ? '人工填报表格' : '公司运营数据',
-        status,
-        content: generatedReportContent(),
-        sourceSnapshot,
-        ownerId: tab === 'work' && canManageOperationReports.value ? selectedWorkReportOwnerId.value : undefined
-      }
-      if (!isDemoToken(token.value)) {
-        const res = await api.post('/operation-tracking', payload)
-        if (res.data.code !== 200) {
-          ElMessage.warning(res.data.message || '报告保存失败')
-          return
-        }
-        await loadReports()
-      } else {
-        reports.value.unshift({ ...payload, owner: user.value?.real_name || '系统管理员', updated: now })
-      }
-      ElMessage.success(status === '已提交' ? '报告已提交' : '报告草稿已保存')
+      selectedReport.value = { title: activeGeneratedTitle(), type: typeMap[reportCenterTab.value] || '运营周报', period: reportCenterTab.value === 'work' ? workWeekLabel.value : dashboardPeriodText.value, owner: user.value?.real_name || '系统管理员', status: '预览', updated: new Date().toLocaleString('zh-CN', { hour12: false }), content: generatedReportContent() }
+      reportViewDialog.value = true
     }
 
     function previewGeneratedReport() {
       const typeMap = { weekly: '运营周报', monthly: '运营月报', work: '工作周报' }
-      selectedReport.value = { title: activeGeneratedTitle(), type: typeMap[reportCenterTab.value] || '运营周报', period: reportCenterTab.value === 'work' ? workWeekLabel.value : dashboardPeriodText.value, owner: user.value?.real_name || '系统管理员', status: '预览', updated: new Date().toLocaleString('zh-CN', { hour12: false }), content: generatedReportContent() }
+      selectedReport.value = {
+        title: activeGeneratedTitle(),
+        type: typeMap[reportCenterTab.value] || '运营周报',
+        period: reportCenterTab.value === 'work' ? workWeekLabel.value : dashboardPeriodText.value,
+        owner: user.value?.real_name || '系统管理员',
+        status: '预览',
+        updated: new Date().toLocaleString('zh-CN', { hour12: false }),
+        content: generatedReportContent()
+      }
       reportViewDialog.value = true
     }
 
     function exportGeneratedReport(format) {
       const escapeHtml = value => String(value).replace(/[<>&]/g, char => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[char]))
       const title = activeGeneratedTitle()
-      const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Microsoft YaHei,Arial,sans-serif;line-height:1.75;color:#1f2937;padding:32px}h1{font-size:24px}h2{font-size:18px;margin-top:24px}pre{white-space:pre-wrap;font-family:inherit}</style></head><body><h1>${escapeHtml(title)}</h1><p>统计周期：${escapeHtml(dashboardPeriodText.value)}　生成时间：${new Date().toLocaleString('zh-CN', { hour12: false })}</p>${activeGeneratedSections().map(item => { const editContent = draftEdits[item.title]; return `<h2>${escapeHtml(item.title)}</h2><pre>${escapeHtml(editContent !== undefined ? editContent : item.content)}</pre>` }).join('')}</body></html>`
+      const period = escapeHtml(dashboardPeriodText.value)
+      const generatedAt = new Date().toLocaleString('zh-CN', { hour12: false })
+      const body = activeGeneratedSections().map(item => {
+        const editContent = draftEdits[item.title]
+        return `<h2>${escapeHtml(item.title)}</h2><pre>${escapeHtml(editContent !== undefined ? editContent : item.content)}</pre>`
+      }).join('')
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Microsoft YaHei,Arial,sans-serif;line-height:1.75;color:#1f2937;padding:32px}h1{font-size:24px}h2{font-size:18px;margin-top:24px}pre{white-space:pre-wrap;font-family:inherit}</style></head><body><h1>${escapeHtml(title)}</h1><p>统计周期：${period}　生成时间：${generatedAt}</p>${body}</body></html>`
       if (format === 'pdf') {
         const win = window.open('', '_blank')
         if (!win) {
@@ -1620,649 +1485,13 @@ const App = {
       link.click()
       URL.revokeObjectURL(url)
     }
-
-    function saveBlob(blob, filename) {
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = filename
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-      URL.revokeObjectURL(url)
-    }
-
-    function filenameFromDisposition(disposition, fallback) {
-      const value = String(disposition || '')
-      const utf8Match = value.match(/filename\*=UTF-8''([^;]+)/i)
-      if (utf8Match) {
-        try {
-          return decodeURIComponent(utf8Match[1])
-        } catch {
-          return utf8Match[1]
-        }
-      }
-      const plainMatch = value.match(/filename="?([^";]+)"?/i)
-      return plainMatch ? plainMatch[1] : fallback
-    }
-
-    async function errorMessageFromBlob(error, fallback = '下载失败') {
-      const data = error?.response?.data
-      if (data instanceof Blob) {
-        try {
-          const text = await data.text()
-          const json = JSON.parse(text)
-          return json.message || fallback
-        } catch {
-          return fallback
-        }
-      }
-      return error?.response?.data?.message || error?.message || fallback
-    }
-
-    async function downloadBlob(url, fallbackFilename) {
-      try {
-        const res = await api.get(url, { responseType: 'blob' })
-        const filename = filenameFromDisposition(res.headers?.['content-disposition'], fallbackFilename)
-        saveBlob(res.data, filename)
-      } catch (error) {
-        ElMessage.error(await errorMessageFromBlob(error))
-      }
-    }
-
-    function apiDownloadPath(url) {
-      if (!url) return ''
-      if (/^https?:\/\//.test(url)) {
-        const parsed = new URL(url)
-        const apiUrl = new URL(apiBase, window.location.origin)
-        if (parsed.origin === apiUrl.origin && parsed.pathname.startsWith(apiUrl.pathname)) {
-          return parsed.pathname.slice(apiUrl.pathname.length) + parsed.search
-        }
-        return ''
-      }
-      const apiPath = new URL(apiBase, window.location.origin).pathname
-      if (url.startsWith(apiPath)) return url.slice(apiPath.length)
-      if (url.startsWith('/api')) return url.slice(4)
-      return url
-    }
-
-    async function exportSavedReport(row) {
-      if (!row?.id || isDemoToken(token.value)) {
-        selectedReport.value = row
-        exportGeneratedReport('word')
-        return
-      }
-      await downloadBlob(`/operation-tracking/${row.id}/export/word`, `${row.title || '报告'}.docx`)
-    }
-
-    async function saveReportDraft() {
-      const now = new Date().toLocaleString('zh-CN', { hour12: false })
-      if (!isDemoToken(token.value)) {
-        const res = await api.post('/operation-tracking', { title: currentReportTitle(), type: reportMode.value, period: dashboardPeriodText.value, scope: reportScope.value, status: '草稿', content: reportDraftContent() })
-        if (res.data.code !== 200) {
-          ElMessage.warning(res.data.message || '报告保存失败')
-          return
-        }
-        await loadReports()
-      } else {
-        reports.value.unshift({ title: currentReportTitle(), type: reportMode.value, period: dashboardPeriodText.value, owner: user.value?.real_name || '系统管理员', status: '草稿', updated: now, content: reportDraftContent() })
-      }
-      ElMessage.success(`${reportMode.value}草稿已保存，可在列表中查看和编辑`)
-    }
-
-    async function submitReport() {
-      const now = new Date().toLocaleString('zh-CN', { hour12: false })
-      if (!isDemoToken(token.value)) {
-        const res = await api.post('/operation-tracking', { title: currentReportTitle(), type: reportMode.value, period: dashboardPeriodText.value, scope: reportScope.value, status: '已提交', content: reportDraftContent() })
-        if (res.data.code !== 200) {
-          ElMessage.warning(res.data.message || '报告提交失败')
-          return
-        }
-        await loadReports()
-      } else {
-        const exists = reports.value.some(item => item.title === currentReportTitle())
-        if (exists) {
-          ElMessage.warning('本周期报告已存在，请在列表中编辑，避免重复提交')
-          return
-        }
-        reports.value.unshift({ title: currentReportTitle(), type: reportMode.value, period: dashboardPeriodText.value, owner: user.value?.real_name || '系统管理员', status: '已提交', updated: now, content: reportDraftContent() })
-      }
-      ElMessage.success(`${reportMode.value}已提交，无需审批，后续仍可查看和编辑`)
-    }
-
-    function viewReport(row) {
-      selectedReport.value = row
-      reportViewDialog.value = true
-    }
-
-    function editReport(row) {
-      selectedReport.value = row
-      Object.assign(reportEditForm, row)
-      reportEditDialog.value = true
-    }
-
-    async function saveReportEdit() {
-      if (selectedReport.value) {
-        if (!isDemoToken(token.value) && selectedReport.value.id) {
-          const res = await api.put(`/operation-tracking/${selectedReport.value.id}`, reportEditForm)
-          if (res.data.code !== 200) {
-            ElMessage.warning(res.data.message || '报告更新失败')
-            return
-          }
-          await loadReports()
-        } else {
-          Object.assign(selectedReport.value, reportEditForm, { updated: new Date().toLocaleString('zh-CN', { hour12: false }) })
-        }
-      }
-      reportEditDialog.value = false
-      ElMessage.success('报告已更新，可继续查看或再次编辑')
-    }
-
-    async function deleteReport(row) {
-      if (!isSystemAdmin.value) {
-        ElMessage.warning('仅系统管理员可以删除报告')
-        return
-      }
-      if (!isDemoToken(token.value) && row.id) {
-        const res = await api.delete(`/operation-tracking/${row.id}`)
-        if (res.data.code !== 200) {
-          ElMessage.warning(res.data.message || '报告删除失败')
-          return
-        }
-        await loadReports()
-      } else {
-        reports.value = reports.value.filter(item => item !== row)
-      }
-      ElMessage.success('报告已删除')
-    }
-
-    // ======================== 批量操作 + 管理员验证 ========================
-
-    function prepareBatchSelection() {
-      const allRows = reportArchiveRows.value || []
-      const selected = allRows.filter(r => batchSelectedIds.value.includes(r.id))
-      batchSelectedReports.value = selected.map(r => ({ id: r.id, name: r.title }))
-      return selected.length
-    }
-
-    function openAuthModal(op) {
-      authForm.username = ''
-      authForm.password = ''
-      authErrorMsg.value = ''
-      authSubmitting.value = false
-      authPendingOp.value = op
-      const count = prepareBatchSelection()
-      if (count === 0) {
-        ElMessage.warning('请先选择报表')
-        return
-      }
-      const verb = op === 'delete' ? '删除' : '修改'
-      authOperationDesc.value = `批量${verb} ${count} 条报表`
-      authModalVisible.value = true
-    }
-
-    function handleBatchDelete() { openAuthModal('delete') }
-    function handleBatchUpdate() { openAuthModal('update') }
-
-    async function submitAuth() {
-      if (!authForm.username || !authForm.password) {
-        authErrorMsg.value = '请输入管理员账号和密码'
-        return
-      }
-      authSubmitting.value = true
-      authErrorMsg.value = ''
-      try {
-        const res = await api.post('/operation-tracking/verify-admin', {
-          username: authForm.username,
-          password: authForm.password
-        })
-        if (res.data.code === 200) {
-          authConfirmToken.value = res.data.data.confirmToken
-          authModalVisible.value = false
-          if (authPendingOp.value === 'delete') {
-            deleteConfirmVisible.value = true
-            deleteConfirmChecked.value = false
-          } else {
-            openBatchUpdateForm()
-          }
-        } else {
-          authErrorMsg.value = res.data.message || '验证失败'
-        }
-      } catch (err) {
-        authErrorMsg.value = err?.response?.data?.message || '验证失败，请重试'
-      } finally {
-        authSubmitting.value = false
-      }
-    }
-
-    async function executeBatchDelete() {
-      if (!deleteConfirmChecked.value) return
-      try {
-        const res = await api.post('/operation-tracking/batch-delete', {
-          reportIds: batchSelectedIds.value,
-          confirmToken: authConfirmToken.value
-        })
-        if (res.data.code === 200) {
-          ElMessage.success(`成功删除 ${res.data.data.deletedCount} 条报表，备份批次: ${res.data.data.backupBatchId}`)
-        } else {
-          ElMessage.error(res.data.message || '批量删除失败')
-        }
-        deleteConfirmVisible.value = false
-        authConfirmToken.value = ''
-        batchSelectedIds.value = []
-        batchSelectedReports.value = []
-        await loadReports()
-      } catch (err) {
-        ElMessage.error(err?.response?.data?.message || '批量删除失败')
-      }
-    }
-
-    function openBatchUpdateForm() {
-      // 简化版：弹窗让用户输入 status 或 type 更新
-      ElMessageBox.prompt('请输入批量修改的状态（如：已提交、草稿）', '批量修改', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        inputValue: '已提交',
-        inputPattern: /.+/,
-        inputErrorMessage: '状态不能为空'
-      }).then(async ({ value }) => {
-        try {
-          const res = await api.post('/operation-tracking/batch-update', {
-            reportIds: batchSelectedIds.value,
-            updateFields: { status: value },
-            confirmToken: authConfirmToken.value
-          })
-          if (res.data.code === 200) {
-            ElMessage.success(`成功修改 ${res.data.data.updatedCount} 条报表`)
-          } else {
-            ElMessage.error(res.data.message || '批量修改失败')
-          }
-          authConfirmToken.value = ''
-          batchSelectedIds.value = []
-          await loadReports()
-        } catch (err) {
-          ElMessage.error(err?.response?.data?.message || '批量修改失败')
-        }
-      }).catch(() => {})
-    }
-
-    function cancelAuth() {
-      authModalVisible.value = false
-      authConfirmToken.value = ''
-    }
-
-    function cancelDeleteConfirm() {
-      deleteConfirmVisible.value = false
-      authConfirmToken.value = ''
-    }
-
-    function onBatchSelect(selection) {
-      batchSelectedIds.value = selection.map(r => r.id)
-    }
-
-    // ======================== 数据备份专区 ========================
-
-    async function loadDataBackup() {
-      dataBackupLoading.value = true
-      try {
-        const params = {}
-        if (dataBackupKeyword.value) params.keyword = dataBackupKeyword.value
-        if (dataBackupDateRange.value) {
-          params.startDate = dataBackupDateRange.value[0]
-          params.endDate = dataBackupDateRange.value[1]
-        }
-        if (dataBackupReason.value) params.reason = dataBackupReason.value
-        const res = await api.get('/system/backups', { params })
-        if (res.data.code === 200) dataBackupList.value = res.data.data || []
-      } catch (err) {
-        dataBackupList.value = []
-        ElMessage.error('加载备份列表失败')
-      } finally {
-        dataBackupLoading.value = false
-      }
-    }
-
-    async function loadBackupDetail(row) {
-      if (dataBackupExpandedRows[row.backup_batch_id]) return
-      try {
-        const res = await api.get(`/system/backups/${row.backup_batch_id}`)
-        if (res.data.code === 200) dataBackupExpandedRows[row.backup_batch_id] = res.data.data || []
-      } catch {
-        dataBackupExpandedRows[row.backup_batch_id] = []
-      }
-    }
-
-    function viewBackupData(backup) {
-      try {
-        viewingBackupData.value = JSON.stringify(JSON.parse(backup.report_data), null, 2)
-      } catch {
-        viewingBackupData.value = backup.report_data || ''
-      }
-      dataViewVisible.value = true
-    }
-
-    function openRestoreAuth(row) {
-      restoreAuthForm.username = ''
-      restoreAuthForm.password = ''
-      purgeTargetBatchId.value = row.backup_batch_id
-      restoreAuthVisible.value = true
-    }
-
-    async function submitRestore() {
-      if (!restoreAuthForm.username || !restoreAuthForm.password) {
-        ElMessage.warning('请输入管理员账号和密码')
-        return
-      }
-      try {
-        const res = await api.post(`/system/backups/${purgeTargetBatchId.value}/restore`, {
-          username: restoreAuthForm.username,
-          password: restoreAuthForm.password
-        })
-        if (res.data.code === 200) {
-          ElMessage.success(`成功恢复 ${res.data.data.restored} 条报表`)
-          restoreAuthVisible.value = false
-          await loadReports()
-          await loadDataBackup()
-        } else {
-          ElMessage.error(res.data.message || '恢复失败')
-        }
-      } catch (err) {
-        ElMessage.error(err?.response?.data?.message || '恢复失败')
-      }
-    }
-
-    function openPurgeAuth(row) {
-      purgeTargetBatchId.value = row.backup_batch_id
-      authForm.username = ''
-      authForm.password = ''
-      authErrorMsg.value = ''
-      authSubmitting.value = false
-      purgeAuthVisible.value = true
-    }
-
-    async function submitPurgeAuth() {
-      if (!authForm.username || !authForm.password) {
-        authErrorMsg.value = '请输入管理员账号和密码'
-        return
-      }
-      authSubmitting.value = true
-      authErrorMsg.value = ''
-      try {
-        const res = await api.post('/operation-tracking/verify-admin', {
-          username: authForm.username,
-          password: authForm.password
-        })
-        if (res.data.code === 200) {
-          purgeConfirmToken.value = res.data.data.confirmToken
-          purgeAuthVisible.value = false
-          purgeConfirmVisible.value = true
-          purgeConfirmChecked.value = false
-        } else {
-          authErrorMsg.value = res.data.message || '验证失败'
-        }
-      } catch (err) {
-        authErrorMsg.value = err?.response?.data?.message || '验证失败'
-      } finally {
-        authSubmitting.value = false
-      }
-    }
-
-    async function executePurge() {
-      if (!purgeConfirmChecked.value) return
-      try {
-        const res = await api.delete(`/system/backups/${purgeTargetBatchId.value}`, {
-          params: { confirmToken: purgeConfirmToken.value }
-        })
-        if (res.data.code === 200) {
-          ElMessage.success(`备份批次 ${purgeTargetBatchId.value} 已彻底删除`)
-          purgeConfirmVisible.value = false
-          purgeConfirmToken.value = ''
-          const key = purgeTargetBatchId.value
-          delete dataBackupExpandedRows[key]
-          await loadDataBackup()
-        } else {
-          ElMessage.error(res.data.message || '删除失败')
-        }
-      } catch (err) {
-        ElMessage.error(err?.response?.data?.message || '删除失败')
-      }
-    }
-
-    function formatBackupSize(bytes) {
-      if (!bytes || bytes === 0) return '0 B'
-      const k = 1024
-      const sizes = ['B', 'KB', 'MB', 'GB']
-      const i = Math.floor(Math.log(bytes) / Math.log(k))
-      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
-    }
-
     function previewCurrentReport() {
-      selectedReport.value = { title: `${reportMode.value}预览`, type: reportMode.value, period: dashboardPeriodText.value, owner: user.value?.real_name || '系统管理员', status: '预览', updated: new Date().toLocaleString('zh-CN', { hour12: false }), content: reportDraftContent() }
+      selectedReport.value = { title: `${reportMode.value}\u9884\u89c8`, type: reportMode.value, period: dashboardPeriodText.value, owner: user.value?.real_name || '\u7cfb\u7edf\u7ba1\u7406\u5458', status: '\u9884\u89c8', updated: new Date().toLocaleString('zh-CN', { hour12: false }), content: reportDraftContent() }
       reportViewDialog.value = true
-    }
-
-    function openKnowledgeUpload() {
-      Object.assign(knowledgeUploadForm, { title: '', category: knowledgeCategory.value === '全部' ? '制度模板库' : knowledgeCategory.value, owner: user.value?.real_name || '运营部', summary: '' })
-      knowledgeUploadFile.value = null
-      knowledgeUploadDialog.value = true
-    }
-
-    function handleKnowledgeFileChange(file) {
-      knowledgeUploadFile.value = file.raw
-      if (!knowledgeUploadForm.title) {
-        knowledgeUploadForm.title = file.name.replace(/\.[^.]+$/, '')
-      }
-    }
-
-    async function saveKnowledgeUpload() {
-      if (!knowledgeUploadFile.value) {
-        ElMessage.warning('请先选择需要上传的知识文件')
-        return
-      }
-      const file = knowledgeUploadFile.value
-      if (!isDemoToken(token.value)) {
-        const form = new FormData()
-        form.append('file', file)
-        form.append('title', knowledgeUploadForm.title || file.name)
-        form.append('category', knowledgeUploadForm.category)
-        form.append('owner', knowledgeUploadForm.owner || '运营部')
-        form.append('summary', knowledgeUploadForm.summary || '')
-        const res = await api.post('/knowledge/upload', form)
-        if (res.data.code !== 200) {
-          ElMessage.warning(res.data.message || '知识文件上传失败')
-          return
-        }
-        await loadKnowledgeFiles()
-      } else {
-        const type = (file.name.split('.').pop() || 'FILE').toUpperCase()
-        const url = URL.createObjectURL(file)
-        knowledgeFiles.value.unshift({ title: knowledgeUploadForm.title || file.name, category: knowledgeUploadForm.category, type, updated: new Date().toISOString().slice(0, 10), owner: knowledgeUploadForm.owner || '运营部', uploader: user.value?.real_name || user.value?.username || '系统管理员', summary: knowledgeUploadForm.summary, url })
-      }
-      knowledgeUploadDialog.value = false
-      ElMessage.success('知识文件已上传到知识库原型列表，可预览和下载')
-    }
-
-    function previewKnowledge(row) {
-      selectedKnowledgeFile.value = row
-      knowledgePreviewDialog.value = true
-    }
-
-    function downloadKnowledge(row) {
-      if (row.url) {
-        const link = document.createElement('a')
-        link.href = row.url
-        link.download = `${row.title}.${String(row.type || 'file').toLowerCase()}`
-        link.click()
-        return
-      }
-      ElMessage.success('示例知识文件已触发下载，正式版将对接文件存储')
-    }
-
-    function canDeleteKnowledge(row) {
-      return isSystemAdmin.value || row.uploader === (user.value?.real_name || user.value?.username)
-    }
-
-    async function deleteKnowledge(row) {
-      if (!canDeleteKnowledge(row)) {
-        ElMessage.warning('仅系统管理员或上传者可以删除知识库文件')
-        return
-      }
-      if (!isDemoToken(token.value) && row.id) {
-        const res = await api.delete(`/knowledge/${row.id}`)
-        if (res.data.code !== 200) {
-          ElMessage.warning(res.data.message || '知识文件删除失败')
-          return
-        }
-        await loadKnowledgeFiles()
-      } else {
-        const index = knowledgeFiles.value.indexOf(row)
-        if (index >= 0) knowledgeFiles.value.splice(index, 1)
-      }
-      ElMessage.success('知识文件已删除')
     }
 
     function persistLocalRows(key, rows) {
       localStorage.setItem(key, JSON.stringify(rows))
-    }
-
-    function openAnnouncement(row) {
-      selectedAnnouncement.value = row || null
-      Object.assign(announcementForm, row ? { ...row } : defaultAnnouncement())
-      announcementDialog.value = true
-    }
-
-    async function saveAnnouncement() {
-      if (!canManageAnnouncements.value) {
-        announcementDialog.value = false
-        return
-      }
-      const row = { ...announcementForm }
-      if (!row.title) {
-        ElMessage.warning('请填写通知标题')
-        return
-      }
-      if (isDemoToken(token.value)) {
-        ElMessage.warning('演示模式不保存业务数据，请登录后操作')
-        return
-      } else if (selectedAnnouncement.value?.id) {
-        await api.put(`/announcements/${selectedAnnouncement.value.id}`, row)
-        await loadAnnouncements()
-      } else {
-        await api.post('/announcements', row)
-        await loadAnnouncements()
-      }
-      announcementDialog.value = false
-      ElMessage.success(row.status === '已发布' ? '运营事务通知已发布' : '运营事务通知草稿已保存')
-    }
-
-    async function deleteAnnouncement(row) {
-      if (isDemoToken(token.value)) {
-        ElMessage.warning('演示模式不保存业务数据，请登录后操作')
-        return
-      } else if (row?.id) {
-        await api.delete(`/announcements/${row.id}`)
-        await loadAnnouncements()
-      }
-      ElMessage.success('运营事务通知已删除')
-    }
-
-    function viewAnnouncement(row) {
-      selectedAnnouncement.value = row
-      announcementDetailDialog.value = true
-    }
-
-    function openGlobalPopup(row = null) {
-      selectedGlobalPopup.value = row || null
-      Object.assign(globalPopupForm, row ? normalizeGlobalPopup(row) : defaultGlobalPopup())
-      loadGlobalPopupTargets()
-      globalPopupDialog.value = true
-    }
-
-    async function loadGlobalPopups() {
-      if (isDemoToken(token.value) || !canManageGlobalPopups.value) return
-      const res = await api.get('/global-popups')
-      if (res.data.code === 200) globalPopups.value = res.data.data || []
-    }
-
-    async function loadGlobalPopupTargets() {
-      if (isDemoToken(token.value) || !canManageGlobalPopups.value) return
-      const res = await api.get('/global-popups/targets')
-      if (res.data.code === 200) Object.assign(globalPopupTargets, res.data.data || {})
-    }
-
-    function normalizeGlobalPopup(row) {
-      return {
-        ...defaultGlobalPopup(),
-        ...row,
-        targetRoleCodes: splitCsv(row.targetRoleCodes),
-        targetDepartmentNames: splitCsv(row.targetDepartmentNames),
-        targetUserIds: splitCsv(row.targetUserIds).map(value => Number(value)).filter(Boolean)
-      }
-    }
-
-    function splitCsv(value) {
-      if (Array.isArray(value)) return value
-      return String(value || '').split(',').map(item => item.trim()).filter(Boolean)
-    }
-
-    async function saveGlobalPopup(publishNow = false, scheduled = false) {
-      if (!canManageGlobalPopups.value) return
-      if (!String(globalPopupForm.title || '').trim()) {
-        ElMessage.warning('请填写弹窗标题')
-        return
-      }
-      if (!String(globalPopupForm.content || '').trim()) {
-        ElMessage.warning('请填写弹窗内容')
-        return
-      }
-      if (globalPopupForm.targetType === 'role' && !globalPopupForm.targetRoleCodes.length) {
-        ElMessage.warning('请选择目标角色')
-        return
-      }
-      if (globalPopupForm.targetType === 'department' && !globalPopupForm.targetDepartmentNames.length) {
-        ElMessage.warning('请选择或输入目标部门')
-        return
-      }
-      if (globalPopupForm.targetType === 'user' && !globalPopupForm.targetUserIds.length) {
-        ElMessage.warning('请选择目标人员')
-        return
-      }
-      const payload = { ...globalPopupForm, status: scheduled ? '待发布' : publishNow ? '已发布' : globalPopupForm.status }
-      if (selectedGlobalPopup.value?.id) {
-        await api.put(`/global-popups/${selectedGlobalPopup.value.id}`, payload)
-        if (publishNow || scheduled) await api.post(`/global-popups/${selectedGlobalPopup.value.id}/publish`)
-      } else {
-        const res = await api.post('/global-popups', payload)
-        if (publishNow && res.data?.data?.id && payload.status !== '已发布') await api.post(`/global-popups/${res.data.data.id}/publish`)
-      }
-      globalPopupDialog.value = false
-      await loadGlobalPopups()
-      ElMessage.success(scheduled ? '全员弹窗已设置定时发布' : publishNow ? '全员弹窗已发布' : '全员弹窗草稿已保存')
-    }
-
-    async function publishGlobalPopup(row) {
-      await api.post(`/global-popups/${row.id}/publish`)
-      await loadGlobalPopups()
-      ElMessage.success('全员弹窗已发布')
-    }
-
-    async function stopGlobalPopup(row) {
-      await api.post(`/global-popups/${row.id}/stop`)
-      await loadGlobalPopups()
-      ElMessage.success('全员弹窗已停用')
-    }
-
-    async function deleteGlobalPopup(row) {
-      await api.delete(`/global-popups/${row.id}`)
-      await loadGlobalPopups()
-      ElMessage.success('全员弹窗已删除')
-    }
-
-    async function viewGlobalPopupReceipts(row) {
-      selectedGlobalPopup.value = row
-      const res = await api.get(`/global-popups/${row.id}/receipts`)
-      if (res.data.code === 200) globalPopupReceipts.value = res.data.data || []
-      globalPopupReceiptDialog.value = true
     }
 
     async function loadCrmCustomers(pool = 'private') {
@@ -2294,9 +1523,23 @@ const App = {
       }
     }
 
+    function loadPrivateCustomersFromFirstPage() {
+      crmPrivatePage.value = 1
+      loadCrmCustomers('private')
+    }
+
+    function handleCrmPrivatePageChange(page) {
+      crmPrivatePage.value = page
+    }
+
+    function handleCrmPrivatePageSizeChange(size) {
+      crmPrivatePageSize.value = size
+      crmPrivatePage.value = 1
+    }
+
     function setCrmPrivateReleaseDue(value) {
       crmPrivateReleaseDue.value = crmPrivateReleaseDue.value === value ? '' : value
-      loadCrmCustomers('private')
+      loadPrivateCustomersFromFirstPage()
     }
 
     function resetCrmPrivateFilters() {
@@ -2306,7 +1549,7 @@ const App = {
       crmPrivateCommunicationStatus.value = ''
       crmPrivateReleaseRange.value = []
       crmPrivateReleaseDue.value = ''
-      loadCrmCustomers('private')
+      loadPrivateCustomersFromFirstPage()
     }
 
     async function loadCrmCommunicationRecords(customerId, appendBlankForSales = false) {
@@ -2319,7 +1562,7 @@ const App = {
         const records = (res.data.data || []).map(r => ({
           id: r.id,
           communicationTime: r.communicationTime || '',
-          communicationMethod: r.communicationMethod || '电话',
+          communicationMethod: r.communicationMethod || '电话沟通',
           content: r.content || '',
           supplements: r.supplements || [],
           operatorId: r.operatorId,
@@ -2332,7 +1575,7 @@ const App = {
       }
     }
 
-    // === 天衣云公海池 ===
+    // === 澶╄。浜戝叕娴锋睜 ===
     function buildTyyParams() {
       const params = {
         pool: 'public',
@@ -2434,8 +1677,11 @@ const App = {
         crmTyyClaimTarget.value = null
         crmTyyTodayClaimCount.value = (res.data?.data?.todayClaimed) || crmTyyTodayClaimCount.value + 1
         closeTyyCustomerDetail()
-        await loadTyyCustomers()
-        ElMessage.success(`已认领到私域客户 (今日已领${crmTyyTodayClaimCount.value}/${crmTyyDailyClaimMax})`)
+        await Promise.all([
+          loadTyyCustomers(),
+          loadCrmCustomers('private')
+        ])
+        ElMessage.success(`已认领到私域客户（今日已领 ${crmTyyTodayClaimCount.value}/${crmTyyDailyClaimMax}）`)
       } catch (e) {
         ElMessage.warning(e?.response?.data?.message || e?.message || '认领失败')
       }
@@ -2449,7 +1695,7 @@ const App = {
         const res = await api.get(`/crm/customers/${row.id}/communication-records`)
         crmTyyCommunicationRecords.value = (res.data.data || []).map(r => ({
           id: r.id, communicationTime: r.communicationTime || '',
-          communicationMethod: r.communicationMethod || '电话',
+          communicationMethod: r.communicationMethod || '电话沟通',
           content: r.content || '', operatorName: r.operatorName
         }))
       } catch { crmTyyCommunicationRecords.value = [] }
@@ -2464,13 +1710,13 @@ const App = {
     async function submitTyyCommunicationRecord() {
       const customer = crmTyyPublicCustomerDetail.value
       const content = crmTyyCommunicationContent.value.trim()
-      if (!customer?.id || !content) { ElMessage.warning('请输入沟通内容'); return }
+      if (!customer?.id || !content) { ElMessage.warning('请先填写沟通内容'); return }
       try {
         assertApiOk(await api.post(`/crm/customers/${customer.id}/communication-records`, [{ communicationMethod: '电话', content }]))
         crmTyyCommunicationContent.value = ''
         await openTyyCustomerDetail(customer)
-        ElMessage.success('沟通记录已提交')
-      } catch (e) { ElMessage.warning(e?.response?.data?.message || e?.message || '提交失败') }
+        ElMessage.success('沟通记录已保存')
+      } catch (e) { ElMessage.warning(e?.response?.data?.message || e?.message || '保存失败') }
     }
 
     async function uploadTyyExcel(file) {
@@ -2497,9 +1743,12 @@ const App = {
     async function openCrmCustomer(pool = 'private', row = null) {
       crmCustomerPool.value = pool
       if (row) {
-        // 已有的客户档案：仅运营主管/管理员可编辑，其他人只读
+        // 宸叉湁瀹㈡埛妗ｆ锛氫粎杩愯惀涓荤/绠＄悊鍛樺彲缂栬緫锛屽叾浠栦汉鍙
         crmCustomerReadOnly.value = !!row.id && !canManageCrmCustomer.value
-        Object.assign(crmCustomerForm, defaultCrmCustomer(), { ...row })
+        Object.assign(crmCustomerForm, defaultCrmCustomer(), { ...row }, {
+          customerMotive: Array.isArray(row.customerMotive) ? [...row.customerMotive] : [],
+          decisionRoles: Array.isArray(row.decisionRoles) ? [...row.decisionRoles] : []
+        })
         if (row.id) {
           await loadCrmCommunicationRecords(row.id, !canManageCrmCustomer.value && pool === 'private')
         }
@@ -2558,9 +1807,13 @@ const App = {
         ElMessage.warning('请填写联系电话')
         return
       }
-      // 将 serviceInterest 数组转为逗号分隔字符串（API 格式）
+      // 灏?serviceInterest 鏁扮粍杞负閫楀彿鍒嗛殧瀛楃涓诧紙API 鏍煎紡锛?
+      if (crmCustomerPool.value === 'private' && !String(crmCustomerForm.industry || '').trim()) {
+        ElMessage.warning('请填写行业')
+        return
+      }
       const serviceInterestStr = Array.isArray(crmCustomerForm.serviceInterest) ? crmCustomerForm.serviceInterest.join(',') : crmCustomerForm.serviceInterest
-      // 从 regionPath 提取 region 字符串
+      // 浠?regionPath 鎻愬彇 region 瀛楃涓?
       const regionStr = crmCustomerForm.regionPath && crmCustomerForm.regionPath.length ? crmCustomerForm.regionPath.join('/') : crmCustomerForm.region
       if (!regionStr) {
         ElMessage.warning('请选择地区')
@@ -2570,10 +1823,24 @@ const App = {
         ElMessage.warning('请选择意向业务')
         return
       }
+      const customerMotiveStr = Array.isArray(crmCustomerForm.customerMotive) ? crmCustomerForm.customerMotive.join(',') : String(crmCustomerForm.customerMotive || '')
+      const decisionRolesStr = Array.isArray(crmCustomerForm.decisionRoles) ? crmCustomerForm.decisionRoles.join(',') : String(crmCustomerForm.decisionRoles || '')
+      if (crmCustomerPool.value === 'private' && !customerMotiveStr) {
+        ElMessage.warning('请选择客户实际需求')
+        return
+      }
+      if (crmCustomerPool.value === 'private' && !decisionRolesStr) {
+        ElMessage.warning('请选择决策人角色')
+        return
+      }
       const communicationRecords = (crmCommunicationRecords.value || []).filter(r => r.content && r.content.trim())
       const payload = {
         ...crmCustomerForm,
         serviceInterest: serviceInterestStr,
+        customerMotive: customerMotiveStr,
+        decisionRoles: decisionRolesStr,
+        demandScore: crmDemandScore.value,
+        demandLevel: crmDemandLevel.value,
         region: regionStr,
         pinned: crmCustomerForm.pinned ? 1 : 0,
         poolType: crmCustomerPool.value,
@@ -2660,7 +1927,7 @@ const App = {
         assertApiOk(await api.post(`/crm/customers/${row.id}/release`, { ...crmReleaseForm }))
         crmReleaseDialog.value = false
         await loadCrmAll()
-        ElMessage.success('已释放回公海客户池（保护期3天）')
+        ElMessage.success('已释放回公海客户池')
       } catch (e) {
         ElMessage.warning(e?.response?.data?.message || e?.message || '释放失败')
       }
@@ -2689,7 +1956,7 @@ const App = {
       } catch { /* ignore */ }
     }
 
-    // === 管理员分配 ===
+    // === 绠＄悊鍛樺垎閰?===
     async function loadAssignUserOptions() {
       try {
         const res = await api.get('/system/users')
@@ -2726,7 +1993,7 @@ const App = {
       }
     }
 
-    // ======================== 客户删除（管理员验证 + 数据备份） ========================
+    // ======================== 瀹㈡埛鍒犻櫎锛堢鐞嗗憳楠岃瘉 + 鏁版嵁澶囦唤锛?========================
 
     function openCrmDelete(row) {
       if (!isSystemAdmin.value) {
@@ -2777,39 +2044,11 @@ const App = {
         ElMessage.success(`客户「${dRes.data.data?.customerName || crmDeleteTarget.value.customerName}」已删除，备份批次：${dRes.data.data?.backupBatchId || '-'}`)
         await loadCrmAll()
       } catch (err) {
-        crmDeleteError.value = err?.response?.data?.message || '操作失败，请重试'
+        crmDeleteError.value = err?.response?.data?.message || err?.message || '删除失败'
       } finally {
         crmDeleteSubmitting.value = false
       }
     }
-
-    // === 私域补充字段 ===
-    function openPrivateFieldEdit(row) {
-      crmPrivateFieldTarget.value = row
-      Object.assign(crmPrivateFieldForm, {
-        opportunityStage: row.opportunityStage || '',
-        estimatedAmount: row.estimatedAmount || '',
-        expectedCloseDate: row.expectedCloseDate || '',
-        tags: row.tags || '',
-        lossReason: row.lossReason || '',
-        nextFollowDate: row.nextFollowDate || ''
-      })
-      crmPrivateFieldDialog.value = true
-    }
-
-    async function savePrivateFields() {
-      const row = crmPrivateFieldTarget.value
-      if (!row?.id) return
-      try {
-        assertApiOk(await api.put(`/crm/customers/${row.id}/private-fields`, { ...crmPrivateFieldForm }))
-        crmPrivateFieldDialog.value = false
-        await loadCrmCustomers('private')
-        ElMessage.success('商机信息已更新')
-      } catch (e) {
-        ElMessage.warning(e?.response?.data?.message || e?.message || '保存失败')
-      }
-    }
-
     async function loadCrmImportBatches() {
       const res = await api.get('/crm/customer-imports')
       crmImportBatches.value = res.data?.data || []
@@ -2867,7 +2106,7 @@ const App = {
         })
         crmImportBatch.value = res.data?.data || crmImportBatch.value
         await Promise.all([loadCrmCustomers('public'), loadCrmImportBatches()])
-        ElMessage.success(`同步完成：成功 ${crmImportBatch.value.successCount || 0} 条，跳过 ${crmImportBatch.value.skippedCount || 0} 条`)
+        ElMessage.success(`导入完成：成功${confirmRes.data.data.successCount}条，跳过${confirmRes.data.data.skippedCount}条`)
       } finally {
         crmImportLoading.value = false
       }
@@ -2906,6 +2145,7 @@ const App = {
       opportunityForm.annualAuditQuote = 0
       opportunityForm.confirmedInitialAuditPrice = Number(opportunityForm.confirmedInitialAuditPrice ?? opportunityForm.finalQuote ?? 0)
       opportunityForm.confirmedAnnualAuditPrice = 0
+      opportunityForm.originExpanded = false
       opportunityPendingFiles.value = []
       opportunityDialog.value = true
     }
@@ -2996,7 +2236,7 @@ const App = {
         opportunityDialog.value = false
         ElMessage.success('商机已保存')
       } catch (error) {
-        ElMessage.error(error?.response?.data?.message || error?.message || '商机保存失败')
+        ElMessage.error(error?.response?.data?.message || error?.message || '账号或密码错误')
       }
     }
 
@@ -3032,7 +2272,7 @@ const App = {
         ownerName: row.owner,
         sourceOpportunityId: row.id,
         latestProgress: row.lastFollow,
-        remark: `由商机 ${row.code} 归档转入：${row.nextAction || ''}`
+        remark: `由商机${row.code} 归档转入：${row.nextAction || ''}`
       })
       projectFiles.value = []
       projectDialog.value = true
@@ -3055,7 +2295,6 @@ const App = {
       await loadOpportunities()
       ElMessage.success(resultStatus === '成交' ? '已成单归档' : '已丢单归档')
     }
-
     async function returnOpportunityToPublic(row) {
       await api.post(`/opportunities/${row.id}/return-to-public`)
       await loadCrmAll()
@@ -3096,7 +2335,7 @@ const App = {
         sourceOpportunityArchiveNote: row.archiveNote || '',
         sourceOpportunityAttachments: row.attachments || [],
         riskNote: latestRecord?.record || '',
-        remark: `由成单商机 ${row.code} 转入合同草稿${row.archiveNote ? `；成单说明：${row.archiveNote}` : ''}`
+        remark: `由成单商机${row.code} 转入合同草稿${row.archiveNote ? `；成单说明：${row.archiveNote}` : ''}`
       })
       contractFiles.value = []
       contractDialog.value = true
@@ -3167,7 +2406,7 @@ const App = {
         size: file.file_size,
         file_url: file.download_url || file.file_url,
         download_url: file.download_url,
-        uploaded_at: file.uploaded_at
+        uploaded_at: file.uploaded_a
       }))
     }
 
@@ -3214,14 +2453,19 @@ const App = {
       if (index === 'privateCustomers') { loadCrmCustomers('private'); loadTimeoutWarnings() }
       if (index === 'publicCustomers') loadCrmCustomers('public')
       if (index === 'publicCustomersTyy') loadTyyCustomers()
+      if (index === 'customerProfiles') customerProfilesModule.loadCustomerProfiles()
       if (index === 'opportunities') {
         loadOpportunities()
       }
+      if (index === 'quotations') quotationModule.loadQuotations()
       if (index === 'announcements') {
         if (!isDemoToken(token.value)) loadAnnouncements()
       }
       if (index === 'globalPopups') loadGlobalPopups()
       if (index === 'contracts') loadContracts()
+      if (index === 'companyInfo') companyInfo.loadCompanyProfiles()
+      if (index === 'productServices') loadProductServices()
+      if (index === 'administration') administrationModule.loadAdministration()
       if (index === 'operatorPatents') loadOperatorPatents()
       if (index === 'operationTracking') loadOperationTracking()
       if (index === 'paperTrack') loadPapers()
@@ -3241,9 +2485,10 @@ const App = {
       if (isDemoToken(token.value)) return []
       const loaders = [
         ['运营大屏', loadDashboard],
-        ['运营事务通知', loadAnnouncements],
-        ['全员弹窗提示', loadGlobalPopups],
+        ['信息发布', loadAnnouncements],
+        ['弹窗管理', loadGlobalPopups],
         ['商机管理', loadOpportunities],
+        ['报价单管理', quotationModule.loadQuotations],
         ['项目数据', loadProjects],
         ['认证数据', loadCertifications],
         ['运营商专利', loadOperatorPatents],
@@ -3268,79 +2513,12 @@ const App = {
       return failedModules
     }
 
-    async function loadReports() {
-      if (isDemoToken(token.value)) return
-      const res = await api.get('/operation-tracking')
-      if (res.data.code === 200) reports.value = res.data.data
-    }
+    operationDailyLoaders = useOperationDailyLoaders({ api, token, isDemoToken, user, reports, canManageOperationReports, selectedWorkReportOwnerId, workReportOwners, currentWorkWeek, weekDays, workDailyRows, workDailySaved, resetWorkDailyDay, salesDailyContext, salesDailyDate, salesDailyLoading, salesDailyData, selectedSalesDailyRow, canMaintainSalesDaily, workWeekWeather })
+    const { loadWorkReportOwners, loadWorkDailyRows, loadSalesDailyDashboard, loadWorkWeekWeather } = operationDailyLoaders
 
     async function loadOperationTracking() {
       if (isDemoToken(token.value)) return
       await Promise.allSettled([loadReports(), loadWorkReportOwners(), loadWorkDailyRows(), loadWorkWeekWeather(), loadSalesDailyDashboard()])
-    }
-
-    async function loadWorkReportOwners() {
-      if (!canManageOperationReports.value || isDemoToken(token.value)) return
-      const res = await api.get('/operation-tracking/work-report-owners')
-      if (res.data.code === 200) workReportOwners.value = res.data.data || []
-    }
-
-    async function loadWorkDailyRows() {
-      if (isDemoToken(token.value)) return
-      if (!selectedWorkReportOwnerId.value) selectedWorkReportOwnerId.value = Number(user.value?.id)
-      const res = await api.get('/operation-tracking/work-daily', {
-        params: {
-          period: workWeekLabel.value,
-          ownerId: canManageOperationReports.value ? selectedWorkReportOwnerId.value : undefined
-        }
-      })
-      if (res.data.code !== 200) return
-      weekDays.forEach(day => {
-        resetWorkDailyDay(day)
-        workDailySaved[day] = false
-      })
-      ;(res.data.data || []).forEach(row => {
-        const day = row.day || '周一'
-        if (!workDailyRows[day]) return
-        const project = workDailyFixedProjects.includes(row.project) ? row.project : '其他'
-        const target = workDailyRows[day].find(item => item.project === project)
-        if (!target) return
-        target.no = row.no || target.no
-        target.target = row.target ?? ''
-        target.actual = row.actual ?? ''
-        target.connected = row.connected ?? ''
-        target.content = row.content || target.content || ''
-        target.remark = row.remark || target.remark || ''
-        target.due = row.due || ''
-        workDailySaved[day] = workDailySaved[day] || Boolean(row.saved)
-        if (project === '其他' && !workDailyFixedProjects.includes(row.project) && row.project) {
-          target.content = [target.content, row.project, row.content].filter(Boolean).join('；')
-        }
-      })
-    }
-
-    async function loadSalesDailyDashboard() {
-      if (!canManageOperationReports.value || isDemoToken(token.value)) return
-      salesDailyLoading.value = true
-      try {
-        const ctx = salesDailyContext.value
-        const res = await api.get('/operation-tracking/sales-daily', {
-          params: { period: ctx.period, day: ctx.day, date: salesDailyDate.value }
-        })
-        if (res.data.code === 200) {
-          salesDailyData.value = res.data.data
-          const rows = res.data.data?.rows || []
-          if (!selectedSalesDailyRow.value || !rows.some(row => row.ownerId === selectedSalesDailyRow.value?.ownerId)) {
-            selectedSalesDailyRow.value = rows[0] || null
-          } else {
-            selectedSalesDailyRow.value = rows.find(row => row.ownerId === selectedSalesDailyRow.value.ownerId) || rows[0] || null
-          }
-        } else {
-          ElMessage.warning(res.data.message || '销售顾问日报加载失败')
-        }
-      } finally {
-        salesDailyLoading.value = false
-      }
     }
 
     function selectSalesDailyRow(row) {
@@ -3376,7 +2554,7 @@ const App = {
         params: { period: ctx.period, day: ctx.day, ownerId: row.ownerId }
       })
       if (res.data.code !== 200) {
-        ElMessage.warning(res.data.message || '删除失败')
+        ElMessage.warning(res.data.message || '提醒发送失败')
         return
       }
       ElMessage.success('销售顾问日报已删除')
@@ -3419,9 +2597,9 @@ const App = {
         }
         const data = res.data.data || {}
         const tips = [`已发送 ${data.sent || 0} 条提醒`]
-        if (data.skippedRecent) tips.push(`${data.skippedRecent} 人 30 分钟内已提醒`)
+        if (data.skippedRecent) tips.push(`${data.skippedRecent} 人30分钟内已提醒`)
         if (data.skippedSubmitted) tips.push(`${data.skippedSubmitted} 人已提交`)
-        ElMessage.success(tips.join('，'))
+        ElMessage.success(tips.join('；'))
         salesDailyReminderDialog.value = false
         await loadSalesDailyDashboard()
       } finally {
@@ -3440,31 +2618,18 @@ const App = {
       await downloadBlob(`/operation-tracking/sales-daily/export/${format}?${params.toString()}`, `销售顾问日报汇总_${salesDailyDate.value}.${format === 'word' ? 'docx' : 'pdf'}`)
     }
 
-    async function loadWorkWeekWeather() {
-      if (isDemoToken(token.value)) return
-      try {
-        const res = await api.get('/operation-tracking/work-week-weather', {
-          params: { startDate: currentWorkWeek.value.startDate, endDate: currentWorkWeek.value.endDate }
-        })
-        if (res.data.code === 200 && res.data.data) workWeekWeather.value = res.data.data
-      } catch {
-        workWeekWeather.value = { city: defaultLocationText, days: {} }
-      }
-    }
-
     function weatherEmoji(text) {
       const value = String(text || '')
       if (value.includes('雷')) return '⛈️'
       if (value.includes('雪')) return '🌨️'
       if (value.includes('雨') || value.includes('Rain') || value.includes('Drizzle')) return '🌧️'
       if (value.includes('雾') || value.includes('Fog')) return '🌫️'
-      if (value.includes('云')) return '☁️'
+      if (value.includes('阴')) return '☁️'
       if (value.includes('晴') || value.includes('Clear')) return '☀️'
       return '☁️'
     }
-
     function normalizeWeatherTemp(value) {
-      const text = String(value || '').replace(/°?C/gi, '').trim()
+      const text = String(value || '').replace(/°C/gi, '').trim()
       return text || '--'
     }
 
@@ -3511,7 +2676,6 @@ const App = {
       if (code >= 95) return '雷雨'
       return '多云'
     }
-
     async function loadDashboardWeather() {
       if (isDemoToken(token.value)) return
       const today = formatIsoDate(new Date())
@@ -3583,11 +2747,11 @@ const App = {
         rows
       })
       if (res.data.code !== 200) {
-        ElMessage.warning(res.data.message || '工作日报保存失败')
+        ElMessage.warning(res.data.message || '提醒发送失败')
         return false
       }
       if (day) workDailySaved[day] = true
-      ElMessage.success(day ? `${day}日报已保存` : '工作日报已保存')
+      ElMessage.success(day ? (day + '日报已保存') : '工作日报已保存')
       return true
     }
 
@@ -3596,34 +2760,6 @@ const App = {
       await loadWorkDailyRows()
     }
 
-
-    async function loadKnowledgeFiles() {
-      if (isDemoToken(token.value)) return
-      const res = await api.get('/knowledge')
-      if (res.data.code === 200) knowledgeFiles.value = res.data.data
-    }
-
-    async function loadAnnouncements() {
-      if (isDemoToken(token.value)) return
-      await migrateLocalAnnouncements()
-      const res = await api.get('/announcements')
-      if (res.data.code === 200) announcements.value = res.data.data
-    }
-
-    async function migrateLocalAnnouncements() {
-      const raw = localStorage.getItem('icoa_announcements')
-      if (!raw) return
-      try {
-        const rows = JSON.parse(raw)
-        if (Array.isArray(rows) && rows.length) {
-          for (const row of rows) await api.post('/announcements', row)
-        }
-        localStorage.removeItem('icoa_announcements')
-        localStorage.removeItem('icoa_announcements_migrated')
-      } catch {
-        ElMessage.warning('本地运营事务通知迁移失败，请稍后重新进入通知管理')
-      }
-    }
 
     async function loadDashboard() {
       if (isDemoToken(token.value)) return
@@ -3671,214 +2807,6 @@ const App = {
       if (isDemoToken(token.value)) return
       const listRes = await api.get('/certifications', { params: { keyword: keyword.value } })
       certifications.value = listRes.data.data
-    }
-
-    async function loadAnnualReviewData() {
-      if (isDemoToken(token.value)) return
-      try {
-        const [rowsRes, summaryRes] = await Promise.all([
-          api.get('/annual-review/rows', { params: { page: annualReviewPage.value, pageSize: annualReviewPageSize.value, filter: annualReviewFilter.value, keyword: annualReviewKeyword.value, body: annualReviewBodyFilter.value } }),
-          api.get('/annual-review/summary')
-        ])
-        const data = rowsRes.data.data || {}
-        annualReviewRows.value = data.rows || []
-        annualReviewTotal.value = data.total || 0
-        annualReviewSummary.value = summaryRes.data.data || {}
-        annualReviewBodyList.value = summaryRes.data.data?.bodyList || []
-      } catch (error) {
-        ElMessage.error(error?.response?.data?.message || '加载年审数据失败')
-      }
-    }
-
-    function applyAnnualReviewFilter(filter) {
-      annualReviewFilter.value = filter
-      annualReviewPage.value = 1
-      annualReviewKeyword.value = ''
-      annualReviewBodyFilter.value = ''
-      loadAnnualReviewData()
-    }
-    function applyBodyFilter() {
-      annualReviewPage.value = 1
-      loadAnnualReviewData()
-    }
-
-    function onAnnualReviewSelect(selection) {
-      annualReviewSelected.value = selection
-    }
-
-    function cellBg(row, col) {
-      try {
-        const colors = typeof row.cell_colors === 'string' ? JSON.parse(row.cell_colors) : (row.cell_colors || {})
-        const c = colors[col]
-        if (c === 'green') return { background: '#e8ffea', padding: '2px 6px', borderRadius: '3px' }
-        if (c === 'yellow') return { background: '#fff7e8', padding: '2px 6px', borderRadius: '3px' }
-        if (c === 'red') return { background: '#ffece8', padding: '2px 6px', borderRadius: '3px' }
-      } catch (e) {}
-      return {}
-    }
-
-    function batchDeleteAnnualReviewRows() {
-      if (annualReviewSelected.value.length === 0) return
-      openAnnualReviewAuth('delete')
-    }
-
-    function openBatchModify() {
-      if (annualReviewSelected.value.length === 0) return
-      annualReviewBatchStatus.value = ''
-      annualReviewBatchAction.value = ''
-      annualReviewBatchRemark.value = ''
-      annualReviewBatchModifyVisible.value = true
-    }
-
-    async function saveBatchModify() {
-      if (!annualReviewBatchStatus.value && !annualReviewBatchAction.value && !annualReviewBatchRemark.value) {
-        annualReviewBatchModifyVisible.value = false
-        return
-      }
-      openAnnualReviewAuth('update')
-    }
-
-    function openAnnualReviewAuth(op) {
-      annualReviewPendingOp.value = op
-      annualReviewAuthForm.username = ''
-      annualReviewAuthForm.password = ''
-      annualReviewAuthError.value = ''
-      annualReviewAuthSubmitting.value = false
-      annualReviewConfirmToken.value = ''
-      annualReviewAuthVisible.value = true
-    }
-
-    async function submitAnnualReviewAuth() {
-      if (!annualReviewAuthForm.username || !annualReviewAuthForm.password) {
-        annualReviewAuthError.value = '请输入系统管理员账号和密码'
-        return
-      }
-      try {
-        const ids = annualReviewSelected.value.map(r => r.id)
-        annualReviewAuthSubmitting.value = true
-        annualReviewAuthError.value = ''
-        const op = annualReviewPendingOp.value === 'delete' ? 'annual-review-batch-delete' : 'annual-review-batch-update'
-        const res = await api.post('/operation-tracking/verify-admin', {
-          username: annualReviewAuthForm.username,
-          password: annualReviewAuthForm.password,
-          operationType: op,
-          targetType: 'ANNUAL_REVIEW',
-          targetIds: ids
-        })
-        if (res.data.code !== 200) {
-          annualReviewAuthError.value = res.data.message || '管理员验证失败'
-          return
-        }
-        annualReviewConfirmToken.value = res.data.data.confirmToken
-        annualReviewAuthVisible.value = false
-        if (annualReviewPendingOp.value === 'delete') {
-          annualReviewDeleteConfirmChecked.value = false
-          annualReviewDeleteConfirmVisible.value = true
-        } else {
-          await executeAnnualReviewBatchUpdate()
-        }
-      } catch (error) {
-        annualReviewAuthError.value = error?.response?.data?.message || '管理员验证失败'
-      } finally {
-        annualReviewAuthSubmitting.value = false
-      }
-    }
-
-    async function executeAnnualReviewBatchDelete() {
-      if (!annualReviewDeleteConfirmChecked.value) return
-      try {
-        const ids = annualReviewSelected.value.map(r => r.id)
-        const res = await api.delete('/annual-review/rows', { data: { ids, confirmToken: annualReviewConfirmToken.value } })
-        const data = res.data.data || {}
-        ElMessage.success(`已删除 ${data.deleted || ids.length} 条记录，备份批次：${data.backupBatchId || '-'}`)
-        annualReviewDeleteConfirmVisible.value = false
-        annualReviewConfirmToken.value = ''
-        annualReviewTable.value?.clearSelection()
-        await loadAnnualReviewData()
-      } catch (error) {
-        ElMessage.error(error?.response?.data?.message || '删除失败')
-      }
-    }
-
-    async function executeAnnualReviewBatchUpdate() {
-      try {
-        const ids = annualReviewSelected.value.map(r => r.id)
-        const body = { ids, confirmToken: annualReviewConfirmToken.value }
-        if (annualReviewBatchStatus.value) body.reviewStatus = annualReviewBatchStatus.value
-        if (annualReviewBatchAction.value) body.reviewAction = annualReviewBatchAction.value
-        if (annualReviewBatchRemark.value) body.remark = annualReviewBatchRemark.value
-        const res = await api.put('/annual-review/rows', body)
-        const data = res.data.data || {}
-        ElMessage.success(`已修改 ${data.updated || ids.length} 条记录，备份批次：${data.backupBatchId || '-'}`)
-        annualReviewBatchModifyVisible.value = false
-        annualReviewConfirmToken.value = ''
-        annualReviewTable.value?.clearSelection()
-        await loadAnnualReviewData()
-      } catch (error) {
-        ElMessage.error(error?.response?.data?.message || '修改失败')
-      }
-    }
-
-    function openAnnualReviewRemark(row) {
-      annualReviewRemarkRow.value = row
-      annualReviewRemarkText.value = row.remark || ''
-      annualReviewRemarkVisible.value = true
-    }
-
-    async function saveAnnualReviewRemark() {
-      try {
-        const remark = annualReviewRemarkText.value.trim()
-        if (!remark) { annualReviewRemarkVisible.value = false; return }
-        await api.put('/annual-review/rows/' + annualReviewRemarkRow.value.id + '/remark', { remark })
-        ElMessage.success('备注已保存')
-        annualReviewRemarkVisible.value = false
-        await loadAnnualReviewData()
-      } catch (error) {
-        ElMessage.error(error?.response?.data?.message || '保存失败')
-      }
-    }
-
-    async function uploadAnnualReviewExcel(option) {
-      try {
-        annualReviewImporting.value = true
-        const form = new FormData()
-        form.append('file', option.file)
-        const res = await api.post('/annual-review/import', form)
-        const data = res.data.data || {}
-        annualReviewSummary.value = {
-          ...annualReviewSummary.value,
-          total: data.total || 0,
-          lastInserted: data.inserted || 0,
-          lastUpdated: data.updated || 0,
-          lastSkipped: data.skipped || 0
-        }
-        ElMessage.success(data.message || '年审台账导入完成')
-        annualReviewPage.value = 1
-        annualReviewFilter.value = 'all'
-        await loadAnnualReviewData()
-      } catch (error) {
-        ElMessage.error(error?.response?.data?.message || error?.message || '年审台账导入失败')
-      } finally {
-        annualReviewImporting.value = false
-      }
-    }
-
-    async function dedupAnnualReview() {
-      try {
-        await ElMessageBox.confirm('将删除年审数据报表中完全一致的重复记录，每种组合仅保留第一条。确认继续？', '重复信息删除', { confirmButtonText: '确认删除', cancelButtonText: '取消', type: 'warning' })
-        annualReviewDedupLoading.value = true
-        const res = await api.post('/annual-review/dedup')
-        ElMessage.success(res.data.data?.message || '重复信息删除完成')
-        await loadAnnualReviewData()
-      } catch (error) {
-        if (error !== 'cancel') ElMessage.error(error?.response?.data?.message || '重复信息删除失败')
-      } finally {
-        annualReviewDedupLoading.value = false
-      }
-    }
-
-    function downloadAnnualReview() {
-      downloadBlob('/annual-review/export', '年审数据报表.xlsx')
     }
 
     async function loadOperatorPatents() {
@@ -3939,7 +2867,7 @@ const App = {
         dashboardPeriod.value = { ...dashboardPeriod.value, mode: 'all' }
         await refreshAll()
       } catch (error) {
-        showExcelSyncError(error, '同步失败')
+        showExcelSyncError(error, '上传或同步失败')
       }
     }
 
@@ -3960,7 +2888,7 @@ const App = {
         dashboardPeriod.value = { ...dashboardPeriod.value, mode: 'all' }
         await refreshAll()
       } catch (error) {
-        showExcelSyncError(error, '同步失败')
+        showExcelSyncError(error, '上传或同步失败')
       }
     }
 
@@ -3977,7 +2905,7 @@ const App = {
         ElMessage.success(`已上传到中转站：${res.data.data.fileName}`)
         await loadExcelStaging()
       } catch (error) {
-        showExcelSyncError(error, '上传失败')
+        showExcelSyncError(error, '上传或同步失败')
       }
     }
 
@@ -4045,28 +2973,6 @@ const App = {
         return
       }
       ElMessage.warning('已取消浏览器缓存文件句柄，请重新选择本地 Excel 并上传同步')
-    }
-
-    function money(value) {
-      return Number(value || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    }
-
-    function amountOf(value) {
-      return Number(value || 0)
-    }
-
-    function amountPercent(done, total) {
-      const base = amountOf(total)
-      if (!base) return 0
-      return Math.max(0, Math.min(100, Math.round((amountOf(done) / base) * 100)))
-    }
-
-    function progressTagType(value) {
-      const text = String(value || '')
-      if (text.includes('完成') || text.includes('已')) return 'success'
-      if (text.includes('暂停') || text.includes('终止')) return 'info'
-      if (text.includes('补') || text.includes('逾期') || text.includes('异常')) return 'warning'
-      return 'primary'
     }
 
     async function selectSummaryType(type) {
@@ -4139,32 +3045,6 @@ const App = {
       }
     }
 
-    function barWidth(value, rows, field = 'value') {
-      const max = Math.max(1, ...(rows || []).map(row => Number(row[field] || 0)))
-      return `${Math.max(4, Number(value || 0) / max * 100)}%`
-    }
-
-    function reviewTagType(value) {
-      if (value === '逾期暂停') return 'danger'
-      if (value === '15天预警') return 'danger'
-      if (value === '30天预警') return 'warning'
-      return 'primary'
-    }
-
-    function reviewClass(value) {
-      if (value === '逾期暂停') return 'danger'
-      if (value === '15天预警') return 'urgent'
-      if (value === '30天预警') return 'warning'
-      return 'primary'
-    }
-
-    function daysLeftText(days) {
-      const value = Number(days || 0)
-      if (value < 0) return `已逾期 ${Math.abs(value)} 天`
-      if (value === 0) return '今天到期'
-      return `还有 ${value} 天`
-    }
-
     async function loadCosts() {
       try {
         costs.value = (await api.get('/costs')).data.data
@@ -4179,192 +3059,6 @@ const App = {
       } catch {
         files.value = []
       }
-    }
-
-    async function loadSystemUsers() {
-      try {
-        const [usersRes, rolesRes] = await Promise.all([
-          api.get('/system/users', { params: { keyword: keyword.value } }),
-          api.get('/system/roles')
-        ])
-        systemUsers.value = usersRes.data.data
-        systemRoles.value = rolesRes.data.data
-      } catch {
-        systemUsers.value = []
-        systemRoles.value = []
-      }
-    }
-
-    async function loadSystemRoles() {
-      const [rolesRes, permsRes] = await Promise.all([api.get('/system/roles'), api.get('/system/permissions')])
-      systemRoles.value = rolesRes.data.data
-      systemPermissions.value = permsRes.data.data
-    }
-
-    async function loadSystemPermissions() {
-      systemPermissions.value = (await api.get('/system/permissions')).data.data
-    }
-
-    async function loadSystemLoginLogs() {
-      if (isDemoToken(token.value)) return
-      const res = await api.get('/system/login-logs', { params: { keyword: keyword.value } })
-      if (res.data.code === 200) {
-        systemLoginLogs.value = Array.isArray(res.data.data) ? res.data.data : (res.data.data.records || [])
-        selectedLoginLogIds.value = []
-      }
-    }
-
-    function onLoginLogSelectionChange(rows) {
-      selectedLoginLogIds.value = rows.map(row => row.id).filter(Boolean)
-    }
-
-    async function deleteLoginLog(row) {
-      if (!isSystemAdmin.value) {
-        ElMessage.warning('仅系统管理员可以删除登录日志')
-        return
-      }
-      try {
-        await ElMessageBox.confirm(
-          `确认删除账号“${row.username || '-'}”在 ${row.login_time || '-'} 的登录日志吗？删除后无法恢复。`,
-          '删除登录日志',
-          { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' }
-        )
-        const res = await api.delete(`/system/login-logs/${row.id}`)
-        if (res.data.code !== 200) {
-          ElMessage.error(res.data.message || '删除失败')
-          return
-        }
-        ElMessage.success('登录日志已删除')
-        await loadSystemLoginLogs()
-      } catch (error) {
-        if (error !== 'cancel' && error !== 'close') {
-          ElMessage.error(error?.response?.data?.message || '删除失败')
-        }
-      }
-    }
-
-    async function batchDeleteLoginLogs() {
-      if (!isSystemAdmin.value) {
-        ElMessage.warning('仅系统管理员可以删除登录日志')
-        return
-      }
-      const ids = selectedLoginLogIds.value
-      if (!ids.length) {
-        ElMessage.warning('请先选择需要删除的登录日志')
-        return
-      }
-      try {
-        await ElMessageBox.confirm(
-          `确认永久删除选中的 ${ids.length} 条登录日志吗？此操作无法恢复。`,
-          '批量删除登录日志',
-          { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' }
-        )
-        const res = await api.post('/system/login-logs/batch-delete', { ids })
-        if (res.data.code !== 200) {
-          ElMessage.error(res.data.message || '批量删除失败')
-          return
-        }
-        ElMessage.success(`已删除 ${res.data.data?.deleted || 0} 条登录日志`)
-        await loadSystemLoginLogs()
-      } catch (error) {
-        if (error !== 'cancel' && error !== 'close') {
-          ElMessage.error(error?.response?.data?.message || '批量删除失败')
-        }
-      }
-    }
-
-    function openUser(row) {
-      const roleCodes = row
-        ? String(row.role_codes || '').split(',').map(code => code.trim()).filter(Boolean)
-        : ['sales_consultant']
-      Object.assign(userForm, row
-        ? { id: row.id, username: row.username, password: '', realName: row.real_name, phone: row.phone, email: row.email, roleCodes, status: row.status }
-        : { id: '', username: '', password: '', realName: '', phone: '', email: '', roleCodes, status: 'enabled' })
-      userDialog.value = true
-    }
-
-    async function saveUser() {
-      if (userForm.id) await api.put(`/system/users/${userForm.id}`, userForm)
-      else await api.post('/system/users', userForm)
-      userDialog.value = false
-      await loadSystemUsers()
-    }
-
-    async function toggleUserStatus(row) {
-      try {
-        const res = await api.put(`/system/users/${row.id}/toggle-status`)
-        if (res.data.code === 200) {
-          row.status = res.data.data?.status || (row.status === 'disabled' ? 'enabled' : 'disabled')
-          ElMessage.success(row.status === 'disabled' ? '用户已禁用' : '用户已启用')
-        } else {
-          ElMessage.warning(res.data.message || '操作失败')
-        }
-      } catch (err) {
-        ElMessage.error(err?.response?.data?.message || '操作失败')
-      }
-    }
-
-    async function deleteUser(row) {
-      if (!isSystemAdmin.value) {
-        ElMessage.warning('仅系统管理员可以删除用户')
-        return
-      }
-      try {
-        await ElMessageBox.confirm(
-          `确定要永久删除用户「${row.real_name || row.username}」吗？此操作不可恢复。`,
-          '删除用户',
-          { confirmButtonText: '确认删除', cancelButtonText: '取消', type: 'warning' }
-        )
-        const res = await api.delete(`/system/users/${row.id}`)
-        if (res.data.code === 200) {
-          ElMessage.success('用户已删除')
-          await loadSystemUsers()
-        } else {
-          ElMessage.warning(res.data.message || '删除失败')
-        }
-      } catch (err) {
-        if (err !== 'cancel' && err?.response?.data?.message) {
-          ElMessage.error(err.response.data.message)
-        }
-      }
-    }
-
-    async function resetUserPassword(row) {
-      try {
-        const { value } = await ElMessageBox.prompt('请输入新密码', '重置密码', {
-          confirmButtonText: '确定',
-          cancelButtonText: '取消',
-          inputType: 'password',
-          inputValidator: (val) => val && val.length >= 6 ? true : '密码至少6位'
-        })
-        await api.put(`/system/users/${row.id}/password`, { password: value })
-        ElMessage.success('密码已重置')
-      } catch { /* user cancelled */ }
-    }
-
-    function openRole(row) {
-      Object.assign(roleForm, row ? { id: row.id, roleCode: row.role_code, roleName: row.role_name, roleDesc: row.role_desc, status: row.status } : { id: '', roleCode: '', roleName: '', roleDesc: '', status: 'enabled' })
-      roleDialog.value = true
-    }
-
-    async function saveRole() {
-      if (roleForm.id) await api.put(`/system/roles/${roleForm.id}`, roleForm)
-      else await api.post('/system/roles', roleForm)
-      roleDialog.value = false
-      await loadSystemRoles()
-    }
-
-    async function editRolePermissions(row) {
-      roleForm.roleCode = row.role_code
-      roleForm.roleName = row.role_name
-      selectedRolePermissions.value = (await api.get(`/system/roles/${row.role_code}/permissions`)).data.data
-      permissionDialog.value = true
-    }
-
-    async function saveRolePermissions() {
-      await api.put(`/system/roles/${roleForm.roleCode}/permissions`, { permissions: selectedRolePermissions.value })
-      permissionDialog.value = false
-      await loadSystemRoles()
     }
 
     async function openProject(row, type) {
@@ -4434,12 +3128,11 @@ const App = {
         ElMessage.success('认证记录已删除')
         await Promise.allSettled([loadCertifications(), loadDashboard()])
       } catch (error) {
-        ElMessage.error(error?.response?.data?.message || error?.message || '删除失败，请稍后重试')
+        ElMessage.error(error?.response?.data?.message || error?.message || '删除失败')
       } finally {
         certForm.deletingId = null
       }
     }
-
     async function openOperatorPatent(row) {
       Object.assign(operatorPatentForm, defaultOperatorPatent(), row ? fromOperatorPatent(row) : {})
       operatorPatentFiles.value = []
@@ -4501,7 +3194,7 @@ const App = {
       if (!url) return
       const path = apiDownloadPath(url)
       if (!path) {
-        // 安全校验：仅允许同源或相对路径 URL，防止开放重定向攻击
+        // 瀹夊叏鏍￠獙锛氫粎鍏佽鍚屾簮鎴栫浉瀵硅矾寰?URL锛岄槻姝㈠紑鏀鹃噸瀹氬悜鏀诲嚮
         const resolved = /^https?:\/\//.test(url) ? url : `${appOrigin}${url}`
         if (!resolved.startsWith(appOrigin) && !resolved.startsWith('/icoa/') && !resolved.startsWith('./')) {
           ElMessage.warning('不允许打开外部链接')
@@ -4519,27 +3212,98 @@ const App = {
       await refreshAll()
     }
 
+    function openContractByKind(kind) {
+      const isCert = kind === 'cert' || kind === 'certification'
+      openContract({
+        contract_type: isCert ? '\u4f53\u7cfb\u8ba4\u8bc1' : '\u5176\u4ed6\u9879\u76ee',
+        related_biz_type: isCert ? '\u8ba4\u8bc1' : ''
+      })
+    }
+
+    function openContractByCategory(category) {
+      openContractByKind(category === 'other' ? 'other' : 'certification')
+    }
+
+    function openContractPrototype(row) {
+      selectedContractPrototype.value = decorateContractLedgerRow(row)
+      contractArchiveAction.value = 'follow'
+      contractPrototypeDrawer.value = true
+    }
+
+    function updateContractPaymentPlan(row) {
+      selectedContractPrototype.value = decorateContractLedgerRow(row)
+      ElMessage.info('\u56de\u6b3e\u8282\u70b9\u5df2\u5728\u5f53\u524d\u89c6\u56fe\u66f4\u65b0\uff0c\u5982\u9700\u4fdd\u5b58\u8bf7\u70b9\u51fb\u201c\u7f16\u8f91\u201d\u6253\u5f00\u5408\u540c\u8868\u5355')
+    }
+
+    function addContractFollow(row) {
+      selectedContractPrototype.value = decorateContractLedgerRow(row)
+      ElMessage.success('\u8bf7\u5728\u5408\u540c\u7f16\u8f91\u8868\u5355\u7684\u98ce\u9669\u5907\u6ce8\u6216\u5907\u6ce8\u4e2d\u843d\u5b9e\u8ddf\u8fdb\u8bb0\u5f55')
+      openContract(row)
+    }
+
+    function markContractAlert(row) {
+      selectedContractPrototype.value = decorateContractLedgerRow(row)
+      ElMessage.info('\u5df2\u5b9a\u4f4d\u5230\u9884\u8b66\u5408\u540c\uff0c\u8bf7\u901a\u8fc7\u5408\u540c\u7f16\u8f91\u66f4\u65b0\u98ce\u9669\u5907\u6ce8')
+      openContract(row)
+    }
+
+    const markContractAlertHandled = markContractAlert
+
+    function completeContractArchive(row) {
+      selectedContractPrototype.value = decorateContractLedgerRow(row)
+      ElMessage.info('\u8bf7\u5728\u5408\u540c\u7f16\u8f91\u7a97\u53e3\u4e0a\u4f20\u6216\u8865\u9f50\u5408\u540c\u6863\u6848')
+      openContract(row)
+    }
+
     async function openContract(row) {
       Object.assign(contractForm, defaultContract(), row ? fromContract(row) : {})
+      await companyInfo.ensureCompanyInfo()
+      await companyInfo.loadContractTemplateOptions(contractForm.companyId)
       contractFiles.value = []
       contractDialog.value = true
       if (contractForm.id) await loadContractFiles(contractForm.id)
     }
 
-    async function saveContract() {
+    function contractTotalAmount() {
+      return Number(contractForm.initialCertificationFee || 0) + Number(contractForm.annualSupervisionFee || 0) + Number(contractForm.enterpriseMaterialFee || 0) + Number(contractForm.otherFeeAmount || 0)
+    }
+
+    function contractPaidAmount() {
+      return (contractForm.initialPaid ? Number(contractForm.initialPaymentAmount || 0) : 0)
+        + (contractForm.annualPaid ? Number(contractForm.annualPaymentAmount || 0) : 0)
+        + (contractForm.materialPaid ? Number(contractForm.materialPaymentAmount || 0) : 0)
+        + (contractForm.otherPaid ? Number(contractForm.otherPaymentAmount || 0) : 0)
+    }
+
+    function contractUnpaidAmount() {
+      return Math.max(contractTotalAmount() - contractPaidAmount(), 0)
+    }
+
+    function synchronizeContractLedgerAmounts() {
+      contractForm.initialAuditContractAmount = Number(contractForm.initialCertificationFee || 0)
+      contractForm.supervisionAuditContractAmount = Number(contractForm.annualSupervisionFee || 0)
+      contractForm.recertificationAuditContractAmount = Number(contractForm.enterpriseMaterialFee || 0) + Number(contractForm.otherFeeAmount || 0)
+      contractForm.initialAuditPaymentAmount = contractForm.initialPaid ? Number(contractForm.initialPaymentAmount || 0) : 0
+      contractForm.supervisionAuditPaymentAmount = contractForm.annualPaid ? Number(contractForm.annualPaymentAmount || 0) : 0
+      contractForm.recertificationAuditPaymentAmount = (contractForm.materialPaid ? Number(contractForm.materialPaymentAmount || 0) : 0) + (contractForm.otherPaid ? Number(contractForm.otherPaymentAmount || 0) : 0)
+    }
+
+    async function saveContract(closeAfterSave = true) {
+      synchronizeContractLedgerAmounts()
       if (contractForm.id) {
         await api.put(`/contracts/${contractForm.id}`, contractForm)
-        contractDialog.value = false
+        if (closeAfterSave) contractDialog.value = false
+        else ElMessage.success('合同草稿已保存')
       } else {
         const res = await api.post('/contracts', contractForm)
         contractForm.id = res.data?.data?.id || ''
         contractForm.contractNo = res.data?.data?.contractNo || contractForm.contractNo
-        ElMessage.success('已保存，可继续上传合同档案')
+        if (closeAfterSave) contractDialog.value = false
+        else ElMessage.success('已保存，可继续上传合同档案')
       }
       await loadContracts()
       await loadOpportunities()
     }
-
     async function deleteContract(row) {
       await api.delete(`/contracts/${row.id}`)
       await loadContracts()
@@ -4564,10 +3328,10 @@ const App = {
     }
 
     const uploadContractScan = option => uploadContractFile(option, '合同扫描件')
-    const uploadContractOrder = option => uploadContractFile(option, '订单报价单')
+    const uploadContractOrder = option => uploadContractFile(option, '下单材料')
     const uploadContractInvoice = option => uploadContractFile(option, '发票资料')
     const uploadContractPayment = option => uploadContractFile(option, '回款凭证')
-    const uploadContractAcceptance = option => uploadContractFile(option, '验收材料')
+    const uploadContractAcceptance = option => uploadContractFile(option, '验收资料')
     const uploadContractOther = option => uploadContractFile(option, '其他资料')
 
     async function deleteContractFile(file) {
@@ -4629,7 +3393,6 @@ const App = {
     const uploadTrademarkCertificate = option => uploadBusinessFile(option, 'TRADEMARK', trademarkForm.id, trademarkFiles, '证书/完成文件')
     const uploadTrademarkOther = option => uploadBusinessFile(option, 'TRADEMARK', trademarkForm.id, trademarkFiles, '其他资料')
     const deleteTrademarkFile = file => deleteBusinessFile(file, 'TRADEMARK', trademarkForm.id, trademarkFiles)
-
     async function openPaper(row) {
       Object.assign(paperForm, defaultPaper(), row ? fromPaper(row) : {})
       paperFiles.value = []
@@ -4797,7 +3560,7 @@ const App = {
         || unreadNotifications.value.find(item => item.type === 'sales_daily_missing')
         || unreadNotifications.value[0]
       if (!next) return
-      activeNotification.value = next
+      activeNotification.value = nex
       notificationDialog.value = true
     }
 
@@ -4873,7 +3636,7 @@ const App = {
         const { LocalNotifications } = await import('@capacitor/local-notifications')
         await LocalNotifications.cancel({ notifications: [{ id: 1 }, { id: 2 }, { id: 3 }] })
         const notifications = []
-        if (mobileReviewAlerts.value.length) notifications.push({ id: 1, title: '认证年审提醒', body: `${mobileReviewAlerts.value.length} 项认证需在 60 天内处理`, schedule: { at: new Date(Date.now() + 5000) } })
+        if (mobileReviewAlerts.value.length) notifications.push({ id: 1, title: '认证年审提醒', body: `${mobileReviewAlerts.value.length} 项认证需在60天内处理`, schedule: { at: new Date(Date.now() + 5000) } })
         if (Number(dashboard.value.unpaidAmount || 0) > 0) notifications.push({ id: 2, title: '未回款事项', body: `当前未回款 ${money(dashboard.value.unpaidAmount)} 元`, schedule: { at: new Date(Date.now() + 8000) } })
         if (notifications.length) {
           await LocalNotifications.schedule({ notifications })
@@ -4883,7 +3646,6 @@ const App = {
         // Native scheduling is optional; risk cards remain visible in the workspace.
       }
     }
-
     async function shareOverview() {
       const text = `运营管理平台 ${dashboardPeriodText.value}\n项目 ${dashboard.value.projectTotal || 0} 项\n已回款 ${money(dashboard.value.paymentAmount)} 元\n未回款 ${money(dashboard.value.unpaidAmount)} 元`
       try {
@@ -4897,7 +3659,6 @@ const App = {
         }
       }
     }
-
     function callPhone(phone) {
       if (phone) window.location.href = `tel:${phone}`
     }
@@ -4948,286 +3709,205 @@ const App = {
       }
     })
 
-    return { token, user, userRoleCodes, hasRole, permissions, can, isRetiredPage, canUseAi, active, appLogo, appBrand, appCompany, appWebsite, appPlatformTitle, appPlatformEn, loginSupportQr, aiAssistantIcon, appVersions, appDownloadUrl, showMobileGuide, guidePage, finishGuide, nextGuide, biometricEnabled, biometricAvailable, biometricLogin, enableBiometricLogin, disableBiometricLogin, mobilePageTitle, mobileCanBack, mobileSlideDirection, mobileTrendBars, mobileContractFilter, filteredMobileContracts, notificationsEnabled, unreadNotifications, activeNotification, notificationDialog, isGlobalPopupNotification, closeNotificationPopup, goNotificationTarget, mobileReviewAlerts, unpaidProjects, dashboardPeriod, dashboardPeriodDraft, dashboardYears, quarterOptions, monthOptions, dashboardPeriodText, periodDialog, summaryFilters, activeSummaryType, overviewDrilldownType, overviewDrilldownTitle, overviewSubjectRows, overviewDetailRows, categoryChartMax, categoryChartScale, filteredSummaryCards, desktopSummaryCards, useUnifiedProjectChart, unifiedProjectChartRows, projectOverviewTotal, projectOverviewActiveTypes, projectOverviewDonutStyle, activeSummaryChartRows, desktopPatentRows, filteredDrilldownRows, dashboardClockInfo, dashboardWeather, aiOpen, assistantVisible, aiQuestion, aiSending, aiMessages, aiSuggestions, reportMode, aiReportDraftVisible, reportScope, reportDraftSections, reportCenterTab, workReportVisible, reportDataSources, weekDays, workDailyRows, workDailySaved, workWeekLabel, workDayMetas, callRate, changeWorkWeek, resetWorkWeek, selectedWorkReportOwnerId, workReportOwnerOptions, changeWorkReportOwner, selectedReportOwner, currentSavedWorkReport, isSalesConsultant, canManageOperationReports, canMaintainSalesDaily, canSendSalesDailyReminder, canViewOperationReportTabs, salesDailyDate, salesDailyLoading, salesDailyData, salesDailyStatusFilter, salesDailyViewTab, selectedSalesDailyRow, salesDailyRows, salesDailySummaryCards, salesDailyContext, salesDailyAiVisible, salesDailyAiSummary, salesDailyReminderDialog, salesDailyReminderTarget, salesDailyReminderRemark, salesDailyReminderSending, openSalesDailyReminder, sendSalesDailyReminder, loadSalesDailyDashboard, selectSalesDailyRow, editSalesDailyRow, createSalesDailyForMissing, deleteSalesDailyRow, generateSalesDailyAiSummary, exportSalesDaily, operationReportTitle, weeklyStats, monthlyStats, weeklyOperationStatsData, monthlyOperationStatsData, staffWorkWeeklies, weeklyReportSections, monthlyReportSections, opportunityStageReportRows, opportunityReportRows, operatorPatentCarrierRows, workReportSections, activeGeneratedTitle, generateWeeklyReport, generateMonthlyReport, generateWorkReport, loadWeeklyOperationStats, loadMonthlyOperationStats, loadStaffWorkWeeklies, addWorkDailyRow, removeWorkDailyRow, saveWorkDailyRows, saveGeneratedReport, previewGeneratedReport, exportGeneratedReport, exportSavedReport, onDraftEdit, reports, filteredReports, reportArchiveRows, reportViewDialog, reportEditDialog, selectedReport, reportEditForm, knowledgeKeyword, knowledgeCategories, knowledgeCategory, knowledgeFiles, filteredKnowledgeFiles, knowledgeUploadDialog, knowledgePreviewDialog, selectedKnowledgeFile, knowledgeUploadFile, knowledgeUploadForm, isSystemAdmin, canManageAnnouncements, canManageGlobalPopups, isSalesConsultant, announcements, announcementDialog, announcementDetailDialog, announcementForm, selectedAnnouncement, publishedAnnouncements, dashboardAnnouncementRows, openAnnouncement, saveAnnouncement, deleteAnnouncement, viewAnnouncement, globalPopups, globalPopupDialog, globalPopupReceiptDialog, globalPopupForm, selectedGlobalPopup, globalPopupReceipts, globalPopupTargets, loadGlobalPopupTargets, openGlobalPopup, saveGlobalPopup, publishGlobalPopup, stopGlobalPopup, deleteGlobalPopup, viewGlobalPopupReceipts, crmCustomerKeyword, privateCustomers, publicCustomers, crmPrivateCreatedRange, crmPrivateMarkerColor, crmPrivateCommunicationStatus, crmPrivateReleaseRange, crmPrivateReleaseDue, crmPrivateFilterStats, crmPrivateFilterSummary, setCrmPrivateReleaseDue, resetCrmPrivateFilters, crmCustomerDialog, crmCustomerPool, crmCustomerForm, crmCustomerReadOnly, canManageCrmCustomer, crmCanAppendCommunication, crmCanSaveCustomer, crmCommunicationRecords, crmPublicCustomerDetail, crmPublicCommunicationContent, crmClaimDialog, crmClaimTarget, crmClaimReason, crmMarkerColorOptions, crmCommunicationStatusOptions, crmServiceInterestOptions, crmCommunicationMethodOptions, crmRegionOptions, crmRegionCascaderProps, crmReleaseDialog, crmReleaseTarget, crmReleaseForm, crmPublicFilterServiceInterest, crmPublicFilterCustomerLevel, crmPublicFilterPublicDaysMin, crmPublicFilterPublicDaysMax, crmPublicFilterPrevOwner, crmPublicViewMode, crmTodayClaimCount, crmDailyClaimMax, crmTimeoutWarnings, crmTimeoutWarningVisible, crmAssignDialog, crmAssignTarget, crmAssignForm, crmAssignUserOptions, crmPrivateFieldDialog, crmPrivateFieldTarget, crmPrivateFieldForm, crmOpportunityStageOptions, loadTimeoutWarnings, acknowledgeTimeoutWarning, openAssignCrmCustomer, confirmAssignCrmCustomer, openPrivateFieldEdit, savePrivateFields, crmDeleteDialog, crmDeleteTarget, crmDeleteAuthForm, crmDeleteError, crmDeleteSubmitting, openCrmDelete, executeCrmDelete, crmImportDialog, crmImportLoading, crmImportBatch, crmImportBatches, crmImportStrategy, crmTyyCustomers, crmTyyKeyword, crmTyyFilterServiceInterest, crmTyyFilterCustomerLevel, crmTyyFilterPrevOwner, crmTyyFilterPublicSourceStart, crmTyyFilterPublicSourceEnd, crmTyyFilterCreatedStart, crmTyyFilterCreatedEnd, crmTyyFilterPublicDays, crmTyyFilterPhoneState, crmTyyFilterSource, crmTyySortBy, crmTyyMoreFilters, crmTyyPage, crmTyyPageSize, crmTyyTotal, crmTyyLoading, crmTyyLevelTiles, crmTyyTodayClaimCount, crmTyyDailyClaimMax, crmTyyPublicCustomerDetail, crmTyyCommunicationContent, crmTyyCommunicationRecords, crmTyyClaimDialog, crmTyyClaimTarget, loadTyyCustomers, setTyyLevelFilter, resetTyyFilters, handleTyyPageChange, handleTyyPageSizeChange, claimTyyCustomer, confirmClaimTyyCustomer, openTyyCustomerDetail, closeTyyCustomerDetail, submitTyyCommunicationRecord, uploadTyyExcel, crmCustomerStats, crmTodayFollowRows, crmHighIntentRows, crmOverdueReleaseRows, loadCrmCustomers, loadCrmAll, openCrmCustomer, openPublicCrmCustomerDetail, closePublicCrmCustomerDetail, submitPublicCommunicationRecord, saveCrmCustomer, addCrmCommunicationRecord, removeCrmCommunicationRecord, claimCrmCustomer, confirmClaimCrmCustomer, openReleaseCrmCustomer, releaseCrmCustomer, autoReleaseOverdueCustomers, openCrmImport, downloadCrmImportTemplate, previewCrmImport, viewCrmImportBatch, confirmCrmImport, opportunityKeyword, opportunityStageFilter, opportunityView, opportunityDialog, opportunityStages, opportunities, opportunityForm, opportunityStats, opportunityFunnel, opportunityQuoteRows, opportunityNegotiationRows, filteredOpportunities, waitingOpportunities, dashboardOpportunityRows, latestOpportunityRecord, openOpportunity, saveOpportunity, addOpportunityRecord, removeOpportunityRecord, archiveOpportunity, returnOpportunityToPublic, convertOpportunity, convertOpportunityToContract, deleteOpportunity, handleOpportunityAttachmentChange, downloadOpportunityAttachments, removeOpportunityAttachment, persistLocalRows, projectType, projectTypes, certificationSubjectOptions, splitCertificationSubjects, loading, loginForm, loginTimeText, dashboard, projects, projectSummary, certifications, annualReviewSummary, annualReviewRows, annualReviewTotal, annualReviewPage, annualReviewPageSize, annualReviewFilter, annualReviewKeyword, annualReviewBodyFilter, annualReviewBodyList, annualReviewSelected, annualReviewTable, annualReviewRemarkVisible, annualReviewRemarkRow, annualReviewRemarkText, annualReviewBatchModifyVisible, annualReviewBatchStatus, annualReviewBatchAction, annualReviewBatchRemark, annualReviewAuthVisible, annualReviewAuthForm, annualReviewAuthSubmitting, annualReviewAuthError, annualReviewPendingOp, annualReviewDeleteConfirmVisible, annualReviewDeleteConfirmChecked, annualReviewDedupLoading, annualReviewStats, annualReviewImportSummary, annualReviewFilterLabel, annualReviewPages, annualReviewImporting, canDownloadAnnualReview, uploadAnnualReviewExcel, loadAnnualReviewData, dedupAnnualReview, downloadAnnualReview, applyAnnualReviewFilter, applyBodyFilter, onAnnualReviewSelect, cellBg, batchDeleteAnnualReviewRows, openBatchModify, saveBatchModify, submitAnnualReviewAuth, executeAnnualReviewBatchDelete, openAnnualReviewRemark, saveAnnualReviewRemark, operatorPatents, operatorPatentSummary, operatorPatentFiles, trademarks, trademarkSummary, trademarkFiles, contracts, contractSummary, contractFiles, papers, paperSummary, projectFiles, paperFiles, certFiles, stagingFiles, syncLogs, showSyncLogs, costs, files, systemUsers, systemRoles, systemPermissions, systemLoginLogs, selectedRolePermissions, keyword,
+    function cancelAuth() {
+          authModalVisible.value = false
+          authConfirmToken.value = ''
+        }
+
+    function cancelDeleteConfirm() {
+          deleteConfirmVisible.value = false
+          authConfirmToken.value = ''
+        }
+
+    async function deleteReport(row) {
+          if (!isSystemAdmin.value) {
+            ElMessage.warning('仅系统管理员可以删除报告')
+            return
+          }
+          if (!isDemoToken(token.value) && row.id) {
+            const res = await api.delete(`/operation-tracking/${row.id}`)
+            if (res.data.code !== 200) {
+              ElMessage.warning(res.data.message || '报告删除失败')
+              return
+            }
+            await loadReports()
+          } else {
+            reports.value = reports.value.filter(item => item !== row)
+          }
+          ElMessage.success('报告已删除')
+        }
+
+    function editReport(row) {
+          selectedReport.value = row
+          Object.assign(reportEditForm, row)
+          reportEditDialog.value = true
+        }
+
+    async function executeBatchDelete() {
+          if (!deleteConfirmChecked.value) return
+          try {
+            const res = await api.post('/operation-tracking/batch-delete', {
+              reportIds: batchSelectedIds.value,
+              confirmToken: authConfirmToken.value
+            })
+            if (res.data.code === 200) {
+              ElMessage.success(`成功删除 ${res.data.data.deletedCount} 条报表，备份批次: ${res.data.data.backupBatchId}`)
+            } else {
+              ElMessage.error(res.data.message || '批量删除失败')
+            }
+            deleteConfirmVisible.value = false
+            authConfirmToken.value = ''
+            batchSelectedIds.value = []
+            batchSelectedReports.value = []
+            await loadReports()
+          } catch (err) {
+            ElMessage.error(err?.response?.data?.message || '批量删除失败')
+          }
+        }
+
+    function handleBatchDelete() { openAuthModal('delete') }
+
+    function handleBatchUpdate() { openAuthModal('update') }
+
+    function onBatchSelect(selection) {
+          batchSelectedIds.value = selection.map(r => r.id)
+        }
+
+    function openPrivateFieldEdit(row) {
+          crmPrivateFieldTarget.value = row
+          Object.assign(crmPrivateFieldForm, {
+            opportunityStage: row.opportunityStage || '',
+            estimatedAmount: row.estimatedAmount || '',
+            expectedCloseDate: row.expectedCloseDate || '',
+            tags: row.tags || '',
+            lossReason: row.lossReason || '',
+            nextFollowDate: row.nextFollowDate || ''
+          })
+          crmPrivateFieldDialog.value = true
+        }
+
+    async function savePrivateFields() {
+          const row = crmPrivateFieldTarget.value
+          if (!row?.id) return
+          try {
+            assertApiOk(await api.put(`/crm/customers/${row.id}/private-fields`, { ...crmPrivateFieldForm }))
+            crmPrivateFieldDialog.value = false
+            await loadCrmCustomers('private')
+            ElMessage.success('商机信息已更新')
+          } catch (e) {
+            ElMessage.warning(e?.response?.data?.message || e?.message || '保存失败')
+          }
+        }
+
+    async function saveReportDraft() {
+          const now = new Date().toLocaleString('zh-CN', { hour12: false })
+          if (!isDemoToken(token.value)) {
+            const res = await api.post('/operation-tracking', { title: currentReportTitle(), type: reportMode.value, period: dashboardPeriodText.value, scope: reportScope.value, status: '草稿', content: reportDraftContent() })
+            if (res.data.code !== 200) {
+              ElMessage.warning(res.data.message || '报告保存失败')
+              return
+            }
+            await loadReports()
+          } else {
+            reports.value.unshift({ title: currentReportTitle(), type: reportMode.value, period: dashboardPeriodText.value, owner: user.value?.real_name || '系统管理员', status: '草稿', updated: now, content: reportDraftContent() })
+          }
+          ElMessage.success(`${reportMode.value}草稿已保存，可在列表中查看和编辑`)
+        }
+
+    async function saveReportEdit() {
+          if (selectedReport.value) {
+            if (!isDemoToken(token.value) && selectedReport.value.id) {
+              const res = await api.put(`/operation-tracking/${selectedReport.value.id}`, reportEditForm)
+              if (res.data.code !== 200) {
+                ElMessage.warning(res.data.message || '报告更新失败')
+                return
+              }
+              await loadReports()
+            } else {
+              Object.assign(selectedReport.value, reportEditForm, { updated: new Date().toLocaleString('zh-CN', { hour12: false }) })
+            }
+          }
+          reportEditDialog.value = false
+          ElMessage.success('报告已更新，可继续查看或再次编辑')
+        }
+
+    async function submitAuth() {
+          if (!authForm.username || !authForm.password) {
+            authErrorMsg.value = '请输入管理员账号和密码'
+            return
+          }
+          authSubmitting.value = true
+          authErrorMsg.value = ''
+          try {
+            const res = await api.post('/operation-tracking/verify-admin', {
+              username: authForm.username,
+              password: authForm.password
+            })
+            if (res.data.code === 200) {
+              authConfirmToken.value = res.data.data.confirmToken
+              authModalVisible.value = false
+              if (authPendingOp.value === 'delete') {
+                deleteConfirmVisible.value = true
+                deleteConfirmChecked.value = false
+              } else {
+                openBatchUpdateForm()
+              }
+            } else {
+              authErrorMsg.value = res.data.message || '验证失败'
+            }
+          } catch (err) {
+            authErrorMsg.value = err?.response?.data?.message || '验证失败，请重试'
+          } finally {
+            authSubmitting.value = false
+          }
+        }
+
+    async function submitReport() {
+          const now = new Date().toLocaleString('zh-CN', { hour12: false })
+          if (!isDemoToken(token.value)) {
+            const res = await api.post('/operation-tracking', { title: currentReportTitle(), type: reportMode.value, period: dashboardPeriodText.value, scope: reportScope.value, status: '已提交', content: reportDraftContent() })
+            if (res.data.code !== 200) {
+              ElMessage.warning(res.data.message || '报告提交失败')
+              return
+            }
+            await loadReports()
+          } else {
+            const exists = reports.value.some(item => item.title === currentReportTitle())
+            if (exists) {
+              ElMessage.warning('本周期报告已存在，请在列表中编辑，避免重复提交')
+              return
+            }
+            reports.value.unshift({ title: currentReportTitle(), type: reportMode.value, period: dashboardPeriodText.value, owner: user.value?.real_name || '系统管理员', status: '已提交', updated: now, content: reportDraftContent() })
+          }
+          ElMessage.success(`${reportMode.value}已提交，无需审批，后续仍可查看和编辑`)
+        }
+
+    function viewReport(row) {
+          selectedReport.value = row
+          reportViewDialog.value = true
+        }
+
+    return { ...companyInfo, ...quotationModule, ...customerProfilesModule, ...administrationModule, token, user, userRoleCodes, hasRole, permissions, can, isRetiredPage, canUseAi, active, appLogo, appBrand, appCompany, appWebsite, appPlatformTitle, appPlatformEn, loginSupportQr, aiAssistantIcon, appVersions, appDownloadUrl, showMobileGuide, guidePage, finishGuide, nextGuide, biometricEnabled, biometricAvailable, biometricLogin, enableBiometricLogin, disableBiometricLogin, mobilePageTitle, mobileCanBack, mobileSlideDirection, mobileTrendBars, mobileContractFilter, contractLedgerType, contractLedgerFilter, certContractRows, otherContractRows, filteredContractLedgerRows, contractLedgerRows, activeContractPrototype, selectedContractPrototype, contractPrototypeDrawer, contractArchiveAction, contractLedgerSummary, contractLedgerMoneySummary, contractLedgerNodeSummary, contractLedgerTypeTabs, contractLedgerFilterTabs, contractLedgerTodoRows, contractPrototypeActions, certStageSummary, contractPaymentPlans, contractPaymentPlanTone, contractPaymentPlanPercent, contractPaymentPlanStatus, contractPaymentPercent, contractDueDate, contractDueLabel, contractDueBadgeType, contractArchiveMissing, contractArchivePercent, tablePage, tableTotal, pagedRows, setTablePage, setTablePageSize, resetTablePage, openContractByKind, openContractByCategory, openContractPrototype, updateContractPaymentPlan, addContractFollow, markContractAlert, markContractAlertHandled, completeContractArchive, filteredMobileContracts, notificationsEnabled, unreadNotifications, activeNotification, notificationDialog, isGlobalPopupNotification, closeNotificationPopup, goNotificationTarget, mobileReviewAlerts, unpaidProjects, dashboardPeriod, dashboardPeriodDraft, dashboardYears, quarterOptions, monthOptions, dashboardPeriodText, periodDialog, summaryFilters, activeSummaryType, overviewDrilldownType, overviewDrilldownTitle, overviewSubjectRows, overviewDetailRows, categoryChartMax, categoryChartScale, filteredSummaryCards, desktopSummaryCards, useUnifiedProjectChart, unifiedProjectChartRows, projectOverviewTotal, projectOverviewActiveTypes, projectOverviewDonutStyle, activeSummaryChartRows, desktopPatentRows, filteredDrilldownRows, dashboardClockInfo, dashboardWeather, aiOpen, assistantVisible, aiQuestion, aiSending, aiMessages, aiSuggestions, reportMode, aiReportDraftVisible, reportScope, reportDraftSections, reportCenterTab, workReportVisible, reportDataSources, weekDays, workDailyRows, workDailySaved, workWeekLabel, workDayMetas, callRate, changeWorkWeek, resetWorkWeek, selectedWorkReportOwnerId, workReportOwnerOptions, changeWorkReportOwner, selectedReportOwner, currentSavedWorkReport, isSalesConsultant, canManageOperationReports, canMaintainSalesDaily, canSendSalesDailyReminder, canViewOperationReportTabs, salesDailyDate, salesDailyLoading, salesDailyData, salesDailyStatusFilter, salesDailyViewTab, selectedSalesDailyRow, salesDailyRows, salesDailySummaryCards, salesDailyContext, salesDailyAiVisible, salesDailyAiSummary, salesDailyReminderDialog, salesDailyReminderTarget, salesDailyReminderRemark, salesDailyReminderSending, openSalesDailyReminder, sendSalesDailyReminder, loadSalesDailyDashboard, selectSalesDailyRow, editSalesDailyRow, createSalesDailyForMissing, deleteSalesDailyRow, generateSalesDailyAiSummary, exportSalesDaily, operationReportTitle, weeklyStats, monthlyStats, weeklyOperationStatsData, monthlyStats, weeklyOperationStatsData, monthlyOperationStatsData, staffWorkWeeklies, weeklyReportSections, monthlyReportSections, opportunityStageReportRows, opportunityReportRows, operatorPatentCarrierRows, workReportSections, activeGeneratedTitle, generateWeeklyReport, generateMonthlyReport, generateWorkReport, loadWeeklyOperationStats, loadMonthlyOperationStats, loadStaffWorkWeeklies, addWorkDailyRow, removeWorkDailyRow, saveWorkDailyRows, saveGeneratedReport, previewGeneratedReport, exportGeneratedReport, exportSavedReport, onDraftEdit, reports, filteredReports, reportArchiveRows, reportViewDialog, reportEditDialog, selectedReport, reportEditForm, knowledgeKeyword, knowledgeCategories, knowledgeCategory, knowledgeFiles, filteredKnowledgeFiles, knowledgeUploadDialog, knowledgePreviewDialog, selectedKnowledgeFile, knowledgeUploadFile, knowledgeUploadForm, isSystemAdmin, canManageAnnouncements, canManageGlobalPopups, isSalesConsultant, announcements, announcementDialog, announcementDetailDialog, announcementForm, selectedAnnouncement, publishedAnnouncements, dashboardAnnouncementRows, openAnnouncement, saveAnnouncement, deleteAnnouncement, viewAnnouncement, globalPopups, globalPopupDialog, globalPopupReceiptDialog, globalPopupForm, selectedGlobalPopup, globalPopupReceipts, globalPopupTargets, loadGlobalPopupTargets, openGlobalPopup, saveGlobalPopup, publishGlobalPopup, stopGlobalPopup, deleteGlobalPopup, viewGlobalPopupReceipts, crmCustomerKeyword, privateCustomers, publicCustomers, crmPrivateCreatedRange, crmPrivateMarkerColor, crmPrivateCommunicationStatus, crmPrivateReleaseRange, crmPrivateReleaseDue, crmPrivateKpiFilter, crmPrivatePage, crmPrivatePageSize, crmPrivateFilterStats, crmPrivatePagedRows, crmPrivateDisplayTotal, crmPrivateFilterSummary, loadPrivateCustomersFromFirstPage, handleCrmPrivatePageChange, handleCrmPrivatePageSizeChange, setCrmPrivateReleaseDue, resetCrmPrivateFilters, crmCustomerDialog, crmCustomerPool, crmCustomerForm, crmCustomerReadOnly, canManageCrmCustomer, crmCanAppendCommunication, crmCanSaveCustomer, crmCommunicationRecords, crmPublicCustomerDetail, crmPublicCommunicationContent, crmClaimDialog, crmClaimTarget, crmClaimReason, crmMarkerColorOptions, crmCommunicationStatusOptions, crmServiceInterestOptions, crmCommunicationMethodOptions, crmRegionOptions, crmRegionCascaderProps, crmCustomerMotiveOptions, crmPriceSensitivityOptions, crmNeedClarityOptions, crmTimeUrgencyOptions, crmDecisionRoleOptions, crmDemandMotiveScores, crmDemandScoreParts, crmDemandScore, crmDemandLevel, crmDemandStrategy, crmDemandRadarRows, crmDemandRadarPoints, crmDemandRadarRingPoints, crmDemandRadarAxisPoint, crmDemandRadarScorePoint, crmReleaseDialog, crmReleaseTarget, crmReleaseForm, crmPublicFilterServiceInterest, crmPublicFilterCustomerLevel, crmPublicFilterPublicDaysMin, crmPublicFilterPublicDaysMax, crmPublicFilterPrevOwner, crmPublicViewMode, crmTodayClaimCount, crmDailyClaimMax, crmTimeoutWarnings, crmTimeoutWarningVisible, crmAssignDialog, crmAssignTarget, crmAssignForm, crmAssignUserOptions, crmPrivateFieldDialog, crmPrivateFieldTarget, crmPrivateFieldForm, crmOpportunityStageOptions, loadTimeoutWarnings, acknowledgeTimeoutWarning, openAssignCrmCustomer, confirmAssignCrmCustomer, openPrivateFieldEdit, savePrivateFields, crmDeleteDialog, crmDeleteTarget, crmDeleteAuthForm, crmDeleteError, crmDeleteSubmitting, openCrmDelete, executeCrmDelete, crmImportDialog, crmImportLoading, crmImportBatch, crmImportBatches, crmImportStrategy, crmTyyCustomers, crmTyyKeyword, crmTyyFilterServiceInterest, crmTyyFilterCustomerLevel, crmTyyFilterPrevOwner, crmTyyFilterPublicSourceStart, crmTyyFilterPublicSourceEnd, crmTyyFilterCreatedStart, crmTyyFilterCreatedEnd, crmTyyFilterPublicDays, crmTyyFilterPhoneState, crmTyyFilterSource, crmTyySortBy, crmTyyMoreFilters, crmTyyPage, crmTyyPageSize, crmTyyTotal, crmTyyLoading, crmTyyLevelTiles, crmTyyTodayClaimCount, crmTyyDailyClaimMax, crmTyyPublicCustomerDetail, crmTyyCommunicationContent, crmTyyCommunicationRecords, crmTyyClaimDialog, crmTyyClaimTarget, loadTyyCustomers, setTyyLevelFilter, resetTyyFilters, handleTyyPageChange, handleTyyPageSizeChange, claimTyyCustomer, confirmClaimTyyCustomer, openTyyCustomerDetail, closeTyyCustomerDetail, submitTyyCommunicationRecord, uploadTyyExcel, crmCustomerStats, crmTodayFollowRows, crmHighIntentRows, crmOverdueReleaseRows, loadCrmCustomers, loadCrmAll, openCrmCustomer, openPublicCrmCustomerDetail, closePublicCrmCustomerDetail, submitPublicCommunicationRecord, saveCrmCustomer, addCrmCommunicationRecord, removeCrmCommunicationRecord, claimCrmCustomer, confirmClaimCrmCustomer, openReleaseCrmCustomer, releaseCrmCustomer, autoReleaseOverdueCustomers, openCrmImport, downloadCrmImportTemplate, previewCrmImport, viewCrmImportBatch, confirmCrmImport, opportunityKeyword, opportunityStageFilter, opportunityView, opportunityDialog, opportunityStages, opportunities, opportunityForm, opportunityStats, opportunityFunnel, opportunityQuoteRows, opportunityNegotiationRows, filteredOpportunities, waitingOpportunities, dashboardOpportunityRows, latestOpportunityRecord, openOpportunity, saveOpportunity, addOpportunityRecord, removeOpportunityRecord, archiveOpportunity, returnOpportunityToPublic, convertOpportunity, convertOpportunityToContract, deleteOpportunity, handleOpportunityAttachmentChange, downloadOpportunityAttachments, removeOpportunityAttachment, persistLocalRows, projectType, projectTypes, certificationSubjectOptions, splitCertificationSubjects, loading, loginForm, loginTimeText, dashboard, projects, projectSummary, certifications, annualReviewSummary, annualReviewRows, annualReviewTotal, annualReviewPage, annualReviewPageSize, annualReviewFilter, annualReviewKeyword, annualReviewBodyFilter, annualReviewBodyList, annualReviewSelected, annualReviewTable, annualReviewRemarkVisible, annualReviewRemarkRow, annualReviewRemarkText, annualReviewBatchModifyVisible, annualReviewBatchStatus, annualReviewBatchAction, annualReviewBatchRemark, annualReviewAuthVisible, annualReviewAuthForm, annualReviewAuthSubmitting, annualReviewAuthError, annualReviewPendingOp, annualReviewDeleteConfirmVisible, annualReviewDeleteConfirmChecked, annualReviewDedupLoading, annualReviewStats, annualReviewImportSummary, annualReviewFilterLabel, annualReviewPages, annualReviewImporting, canDownloadAnnualReview, uploadAnnualReviewExcel, loadAnnualReviewData, dedupAnnualReview, downloadAnnualReview, applyAnnualReviewFilter, applyBodyFilter, onAnnualReviewSelect, cellBg, batchDeleteAnnualReviewRows, openBatchModify, saveBatchModify, submitAnnualReviewAuth, executeAnnualReviewBatchDelete, openAnnualReviewRemark, saveAnnualReviewRemark, operatorPatents, operatorPatentSummary, operatorPatentFiles, trademarks, trademarkSummary, trademarkFiles, contracts, contractSummary, contractFiles, papers, paperSummary, projectFiles, paperFiles, certFiles, stagingFiles, syncLogs, showSyncLogs, costs, files, systemUsers, systemRoles, systemPermissions, systemLoginLogs, selectedRolePermissions, keyword,
       selectedLoginLogIds, onLoginLogSelectionChange, deleteLoginLog, batchDeleteLoginLogs,
-      // 批量操作 + 管理员验证
+      productServiceKeyword, suppliers, productServiceItems, productServiceLoading, supplierDialog, productServiceDialog,
+      canViewOperationReport, canEditOperationReport, canExportOperationReport,
+      supplierForm, productServiceForm, supplierSummary, productServiceSummary, canMaintainProductServices,
+      loadProductServices, openSupplier, saveSupplier, deleteSupplier, openProductServiceItem, saveProductServiceItem, deleteProductServiceItem,
+      // 鎵归噺鎿嶄綔 + 绠＄悊鍛橀獙璇?
       authModalVisible, authForm, authSubmitting, authErrorMsg, authConfirmToken, authOperationDesc,
       deleteConfirmVisible, deleteConfirmChecked, batchSelectedIds, batchSelectedReports,
       handleBatchDelete, handleBatchUpdate, submitAuth, executeBatchDelete, cancelAuth, cancelDeleteConfirm, onBatchSelect,
-      // 数据备份专区
-      dataBackupList, dataBackupLoading, dataBackupKeyword, dataBackupDateRange, dataBackupReason, dataBackupExpandedRows, dataBackupStats,
+      // 鏁版嵁澶囦唤涓撳尯
+      dataBackupList, dataBackupLoading, dataBackupKeyword, dataBackupDateRange, dataBackupReason, dataBackupExpandedRows, fullBackupList, fullBackupExpandedRows, dataBackupStats,
       restoreAuthVisible, restoreAuthForm, purgeAuthVisible, purgeConfirmVisible, purgeConfirmChecked, purgeTargetBatchId,
       dataViewVisible, viewingBackupData,
-      loadDataBackup, loadBackupDetail, viewBackupData, openRestoreAuth, submitRestore, openPurgeAuth, submitPurgeAuth, executePurge, formatBackupSize, lastExcelName, projectDialog, certDialog, operatorPatentDialog, trademarkDialog, contractDialog, paperDialog, costDialog, userDialog, roleDialog, permissionDialog, projectForm, certForm, operatorPatentForm, trademarkForm, contractForm, paperForm, costForm, userForm, roleForm, projectOptions, login, logout, selectMenu, openMobilePage, goMobileBack, onMobileTouchStart, onMobileTouchMove, onMobileTouchEnd, enableNotifications, shareOverview, callPhone, refreshAll, loadOpportunities, loadProjects, loadCertifications, loadOperatorPatents, loadTrademarks, loadContracts, loadPapers, loadExcelStaging, loadSystemUsers, loadSystemRoles, loadSystemPermissions, loadSystemLoginLogs, openPeriodDialog, confirmDashboardPeriod, sendAiQuestion, generateAiReportDraft, saveReportDraft, submitReport, viewReport, editReport, saveReportEdit, deleteReport, previewCurrentReport, openKnowledgeUpload, handleKnowledgeFileChange, saveKnowledgeUpload, previewKnowledge, downloadKnowledge, canDeleteKnowledge, deleteKnowledge, changeDashboardPeriod, syncLatestExcel, syncExcelFile, downloadProjectReport, downloadStagingFile, uploadStagingExcel, uploadAndSyncStagingExcel, chooseLocalExcelAndSync, syncLastLocalExcel, money, amountOf, amountPercent, progressTagType, selectSummaryType, clearSummaryType, openOverviewDrilldown, toggleSummaryType, drilldownRows, barWidth, reviewTagType, reviewClass, daysLeftText, openProject, saveProject, deleteProject, openCert, saveCert, deleteCert, openOperatorPatent, saveOperatorPatent, deleteOperatorPatent, loadOperatorPatentFiles, uploadOperatorPatentFile, uploadDisclosureFile, uploadSearchReportFile, uploadOtherPatentFile, deleteOperatorPatentFile, openTrademark, saveTrademark, deleteTrademark, uploadTrademarkEntrust, uploadTrademarkLicense, uploadTrademarkPattern, uploadTrademarkReceipt, uploadTrademarkAcceptance, uploadTrademarkCertificate, uploadTrademarkOther, deleteTrademarkFile, openContract, saveContract, deleteContract, loadContractFiles, uploadContractScan, uploadContractOrder, uploadContractInvoice, uploadContractPayment, uploadContractAcceptance, uploadContractOther, deleteContractFile, loadBusinessFiles, uploadProjectApply, uploadProjectSource, uploadProjectManual, uploadProjectDisclosure, uploadProjectSearch, uploadProjectDelivery, uploadProjectAcceptance, uploadProjectOther, deleteProjectFile, uploadPaperDraft, uploadPaperPublication, uploadPaperIndex, uploadPaperOther, deletePaperFile, uploadCertOrder, uploadPaperAcceptance, uploadPaperPublication, uploadPaperIndex, uploadPaperOther, deletePaperFile, uploadCertOrder, uploadCertApply, uploadCertPlan, uploadCertCertificate, uploadCertReview, uploadCertRectification, uploadCertOther, deleteCertFile, openFileUrl, openPaper, savePaper, deletePaper, saveCost, uploadFile, importExcel, openUser, saveUser, toggleUserStatus, deleteUser, resetUserPassword, openRole, saveRole, editRolePermissions, saveRolePermissions }
+      loadFullBackups, createFullBackup, loadFullBackupLogs, downloadFullBackup,
+      loadDataBackup, loadBackupDetail, viewBackupData, openRestoreAuth, submitRestore, openPurgeAuth, submitPurgeAuth, executePurge, formatBackupSize, lastExcelName, projectDialog, certDialog, operatorPatentDialog, trademarkDialog, contractDialog, paperDialog, costDialog, userDialog, roleDialog, permissionDialog, projectForm, certForm, operatorPatentForm, trademarkForm, contractForm, paperForm, costForm, userForm, roleForm, projectOptions, login, logout, selectMenu, openMobilePage, goMobileBack, onMobileTouchStart, onMobileTouchMove, onMobileTouchEnd, enableNotifications, shareOverview, callPhone, refreshAll, loadOpportunities, loadProjects, loadCertifications, loadOperatorPatents, loadTrademarks, loadContracts, loadPapers, loadExcelStaging, loadSystemUsers, loadSystemRoles, loadSystemPermissions, loadSystemLoginLogs, openPeriodDialog, confirmDashboardPeriod, sendAiQuestion, generateAiReportDraft, saveReportDraft, submitReport, viewReport, editReport, saveReportEdit, deleteReport, previewCurrentReport, openKnowledgeUpload, handleKnowledgeFileChange, saveKnowledgeUpload, previewKnowledge, downloadKnowledge, canDeleteKnowledge, deleteKnowledge, changeDashboardPeriod, syncLatestExcel, syncExcelFile, downloadProjectReport, downloadStagingFile, uploadStagingExcel, uploadAndSyncStagingExcel, chooseLocalExcelAndSync, syncLastLocalExcel, money, amountOf, amountPercent, progressTagType, selectSummaryType, clearSummaryType, openOverviewDrilldown, toggleSummaryType, drilldownRows, barWidth, reviewTagType, reviewClass, daysLeftText, openProject, saveProject, deleteProject, openCert, saveCert, deleteCert, openOperatorPatent, saveOperatorPatent, deleteOperatorPatent, loadOperatorPatentFiles, uploadOperatorPatentFile, uploadDisclosureFile, uploadSearchReportFile, uploadOtherPatentFile, deleteOperatorPatentFile, openTrademark, saveTrademark, deleteTrademark, uploadTrademarkEntrust, uploadTrademarkLicense, uploadTrademarkPattern, uploadTrademarkReceipt, uploadTrademarkAcceptance, uploadTrademarkCertificate, uploadTrademarkOther, deleteTrademarkFile, openContract, contractTotalAmount, contractPaidAmount, contractUnpaidAmount, saveContract, deleteContract, loadContractFiles, uploadContractScan, uploadContractOrder, uploadContractInvoice, uploadContractPayment, uploadContractAcceptance, uploadContractOther, deleteContractFile, loadBusinessFiles, uploadProjectApply, uploadProjectSource, uploadProjectManual, uploadProjectDisclosure, uploadProjectSearch, uploadProjectDelivery, uploadProjectAcceptance, uploadProjectOther, deleteProjectFile, uploadPaperDraft, uploadPaperPublication, uploadPaperIndex, uploadPaperOther, deletePaperFile, uploadCertOrder, uploadPaperAcceptance, uploadPaperPublication, uploadPaperIndex, uploadPaperOther, deletePaperFile, uploadCertOrder, uploadCertApply, uploadCertPlan, uploadCertCertificate, uploadCertReview, uploadCertRectification, uploadCertOther, deleteCertFile, openFileUrl, openPaper, savePaper, deletePaper, saveCost, uploadFile, importExcel, openUser, saveUser, toggleUserStatus, deleteUser, resetUserPassword, openRole, saveRole, editRolePermissions, saveRolePermissions }
   },
   template: appTemplate
-}
-
-function defaultProject() {
-  return { id: '', excelSeq: '', sourceOpportunityId: '', projectName: '', projectType: '软著', customerName: '', businessTime: '', orderTime: '', projectAmount: 0, purchaseUnit: '', purchaseAmount: 0, netSalesAmount: 0, paymentTime: '', paymentAmount: 0, unpaidAmount: 0, companyName: '', departmentName: '', ownerName: '', status: '进行中', currentStage: '', priority: '中', startDate: '', plannedFinishDate: '', actualFinishDate: '', latestProgress: '', riskNote: '', remark: '' }
-}
-
-function loadLocalRows(key, fallback) {
-  try {
-    const rows = JSON.parse(localStorage.getItem(key) || '[]')
-    return Array.isArray(rows) && rows.length ? rows : fallback
-  } catch {
-    return fallback
-  }
-}
-
-function loadLocalObject(key, fallback = {}) {
-  try {
-    const value = JSON.parse(localStorage.getItem(key) || '{}')
-    return value && typeof value === 'object' && !Array.isArray(value) ? value : fallback
-  } catch {
-    return fallback
-  }
-}
-
-
-function defaultAnnouncement() {
-  return { title: '', scope: '全员', publisher: '运营部', publishDate: new Date().toISOString().slice(0, 10), expireDate: '', status: '草稿', pinned: false, summary: '' }
-}
-
-function defaultGlobalPopup() {
-  const now = new Date()
-  now.setSeconds(0, 0)
-  return {
-    id: '',
-    title: '',
-    content: '',
-    level: '普通',
-    receiveScope: '全员',
-    targetType: 'all',
-    targetRoleCodes: [],
-    targetDepartmentNames: [],
-    targetUserIds: [],
-    repeatMode: 'once',
-    contentFormat: 'text',
-    status: '草稿',
-    effectiveAt: now.toISOString().slice(0, 16).replace('T', ' '),
-    expireAt: '',
-    requireConfirm: true,
-    targetUrl: '',
-    attachmentName: '',
-    attachmentUrl: '',
-    attachmentType: ''
-  }
-}
-
-function defaultOpportunity() {
-  return { id: '', code: '', crmCustomerId: '', sourceCustomerPool: '', convertedProjectId: '', convertedContractId: '', customer: '', contact: '', phone: '', type: '认证', title: '', source: '官网咨询', resultStatus: '跟进中', amount: 0, certificationCompany: '', certificationScope: '', hasCnas: '带CNAS', initialAuditQuote: 0, annualAuditQuote: 0, confirmedInitialAuditPrice: 0, confirmedAnnualAuditPrice: 0, initialQuote: 0, finalQuote: 0, purchaseCompany: '', settlementPrice: 0, netSalesAmount: 0, owner: '', createdAt: new Date().toISOString().slice(0, 10), archiveDate: '', archiveNote: '', quoteRecords: [], contractRecords: [], implementationRecords: [], customerProfile: null, attachments: [] }
-}
-
-function defaultCrmCustomer() {
-  return { id: '', customerCode: '', customerName: '', creditCode: '', contactName: '', contactPhone: '', wechat: '', address: '', region: '', regionPath: [], industry: '', source: '电话营销', serviceInterest: [], tags: '', customerLevel: 'B', communicationStatus: '第一次沟通', status: '新客户', dealStatus: '未成交', poolType: 'private', markerColor: 'middle', pinned: false, protectedUntil: '', protectedReason: '', nextFollowDate: '', releaseAt: '', remark: '', createdByName: '', createdAt: '' }
-}
-
-function defaultCrmCommunicationRecord() {
-  return { communicationTime: new Date().toISOString().slice(0, 16).replace('T', ' '), communicationMethod: '电话', content: '' }
-}
-
-function fromCrmCustomer(row) {
-  // serviceInterest 在 API 中是逗号分隔字符串，UI 中是数组
-  let serviceInterestArray = []
-  if (row.serviceInterest) {
-    serviceInterestArray = Array.isArray(row.serviceInterest) ? row.serviceInterest : String(row.serviceInterest).split(/[,，、;；]/).map(s => s.trim()).filter(Boolean)
-  } else if (row.service_interest) {
-    serviceInterestArray = Array.isArray(row.service_interest) ? row.service_interest : String(row.service_interest).split(/[,，、;；]/).map(s => s.trim()).filter(Boolean)
-  }
-  const regionPath = findCrmRegionPath(row.region)
-  return {
-    id: row.id,
-    customerCode: row.customerCode || row.customer_code || '',
-    customerName: row.customerName || row.customer_name || '',
-    creditCode: row.creditCode || row.credit_code || '',
-    contactName: row.contactName || row.contact_name || '',
-    contactPhone: row.contactPhone || row.contact_phone || '',
-    wechat: row.wechat || '',
-    address: row.address || '',
-    region: row.region || '',
-    regionPath: regionPath,
-    industry: row.industry || '',
-    source: row.source || '电话营销',
-    serviceInterest: serviceInterestArray,
-    tags: row.tags || '',
-    customerLevel: row.customerLevel || row.customer_level || '中意向',
-    communicationStatus: row.communicationStatus || row.communication_status || '第一次沟通',
-    status: row.status || '新客户',
-    dealStatus: row.dealStatus || row.deal_status || '未成交',
-    poolType: row.poolType || row.pool_type || 'public',
-    ownerId: row.ownerId || row.owner_id || '',
-    ownerName: row.ownerName || row.owner_name || '',
-    markerColor: row.markerColor || row.marker_color || 'middle',
-    pinned: row.pinned === true || row.pinned === 1 || row.pinned === '1',
-    createdByName: row.createdByName || row.created_by_name || '',
-    createdAt: row.createdAt || row.created_at || '',
-    releaseAt: row.releaseAt || row.release_at || '',
-    privateStartedAt: row.privateStartedAt || row.private_started_at || '',
-    privateHeldDays: row.privateHeldDays ?? row.private_held_days ?? '',
-    lastPrivateOwnerName: row.lastPrivateOwnerName || row.last_private_owner_name || '',
-    publicSourceOwnerName: row.publicSourceOwnerName || row.public_source_owner_name || '',
-    publicSourceAt: row.publicSourceAt || row.public_source_at || '',
-    releaseReason: row.releaseReason || row.release_reason || '',
-    protectedUntil: row.protectedUntil || row.protected_until || '',
-    protectedReason: row.protectedReason || row.protected_reason || '',
-    nextFollowDate: row.nextFollowDate || row.next_follow_date || '',
-    lastFollowAt: row.lastFollowAt || row.last_follow_at || '',
-    latestCommunicationContent: row.latestCommunicationContent || '',
-    latestCommunicationTime: row.latestCommunicationTime || '',
-    latestCommunicationMethod: row.latestCommunicationMethod || '',
-    remark: row.remark || '',
-    updatedAt: row.updatedAt || row.updated_at || ''
-  }
-}
-
-function nextOpportunityCode() {
-  const now = new Date()
-  const month = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`
-  const suffix = String(Date.now()).slice(-3)
-  return `SJ-${month}-${suffix}`
-}
-
-function parseOpportunityAttachments(value) {
-  if (Array.isArray(value)) return value
-  try {
-    const rows = JSON.parse(value || '[]')
-    return Array.isArray(rows) ? rows : []
-  } catch {
-    return []
-  }
-}
-
-function parseOpportunityObject(value) {
-  if (value && typeof value === 'object') return value
-  try {
-    const row = JSON.parse(value || 'null')
-    return row && typeof row === 'object' && !Array.isArray(row) ? row : null
-  } catch {
-    return null
-  }
-}
-
-function fromOpportunity(row) {
-  const originCustomerSnapshot = parseOpportunityObject(row.originCustomerSnapshot || row.origin_customer_snapshot || row.originCustomerSnapshotJson || row.origin_customer_snapshot_json)
-  return {
-    id: row.id,
-    code: row.code,
-    customer: row.customer,
-    contact: row.contact,
-    phone: row.phone,
-    type: row.type || '其他',
-    title: row.title,
-    source: row.source || '',
-    stage: row.stage || row.result_status || '跟进中',
-    resultStatus: row.resultStatus || row.result_status || row.stage || '跟进中',
-    crmCustomerId: row.crmCustomerId || row.crm_customer_id || '',
-    sourceCustomerPool: row.sourceCustomerPool || row.source_customer_pool || '',
-    convertedProjectId: row.convertedProjectId || row.converted_project_id || '',
-    convertedContractId: row.convertedContractId || row.converted_contract_id || '',
-    amount: row.amount || 0,
-    certificationCompany: row.certificationCompany || row.certification_company || row.purchaseCompany || row.purchase_company || '',
-    certificationScope: row.certificationScope || row.certification_scope || row.type || '',
-    hasCnas: (row.hasCnas || row.has_cnas || '').toUpperCase() === 'CNAS' ? '带CNAS' : (row.hasCnas || row.has_cnas || '带CNAS'),
-    initialAuditQuote: row.initialAuditQuote ?? row.initial_audit_quote ?? row.initialQuote ?? row.initial_quote ?? 0,
-    annualAuditQuote: row.annualAuditQuote ?? row.annual_audit_quote ?? 0,
-    confirmedInitialAuditPrice: row.confirmedInitialAuditPrice ?? row.confirmed_initial_audit_price ?? row.finalQuote ?? row.final_quote ?? 0,
-    confirmedAnnualAuditPrice: row.confirmedAnnualAuditPrice ?? row.confirmed_annual_audit_price ?? 0,
-    initialQuote: row.initialQuote ?? row.initial_quote ?? row.initialAuditQuote ?? row.initial_audit_quote ?? 0,
-    finalQuote: row.finalQuote ?? row.final_quote ?? row.confirmedInitialAuditPrice ?? row.confirmed_initial_audit_price ?? 0,
-    purchaseCompany: row.purchaseCompany || row.purchase_company || row.certificationCompany || row.certification_company || '',
-    settlementPrice: row.settlementPrice ?? row.settlement_price ?? 0,
-    netSalesAmount: row.netSalesAmount ?? row.net_sales_amount ?? 0,
-    owner: row.owner || row.owner_name || '',
-    createdAt: row.createdAt || row.business_date || row.created_at || '',
-    archiveDate: row.archiveDate || row.archive_date || '',
-    archiveNote: row.archiveNote || row.archive_note || '',
-    archived: row.archived === true || row.archived === 1,
-    quoteRecords: parseOpportunityAttachments(row.quoteRecords || row.quote_records || row.quoteRecordsJson || row.quote_records_json),
-    contractRecords: parseOpportunityAttachments(row.contractRecords || row.contract_records || row.contractRecordsJson || row.contract_records_json),
-    implementationRecords: parseOpportunityAttachments(row.implementationRecords || row.implementation_records || row.implementationRecordsJson || row.implementation_records_json),
-    customerProfile: row.customerProfile || row.customer_profile || originCustomerSnapshot || null,
-    originCustomerSnapshot,
-    attachments: parseOpportunityAttachments(row.attachments || row.attachmentsJson || row.attachments_json)
-  }
-}
-
-function defaultCert() {
-  return { id: '', certifiedCompany: '', certificationBody: '', certificationSubject: '', certificationSubjects: [], otherCertificationSubject: '', certificationStandard: '', customerContact: '', customerPhone: '', certificateNo: '', certPrice: 0, purchasePrice: 0, netSalesAmount: 0, initialAuditDate: '', issueDate: '', expiryDate: '', annualReviewPlan: '', nextReviewDate: '', status: '审核安排中', ownerName: '', remark: '' }
-}
-
-function fromCert(row) {
-  const parsedSubjects = splitCertificationSubjects(row.certification_subject)
-  return { id: row.id, certifiedCompany: row.certified_company, certificationBody: row.certification_body, certificationSubject: row.certification_subject, certificationSubjects: parsedSubjects.selected, otherCertificationSubject: parsedSubjects.other, certificationStandard: row.certification_standard, customerContact: row.customer_contact, customerPhone: row.customer_phone, certificateNo: row.certificate_no, certPrice: row.cert_price, purchasePrice: row.purchase_price, netSalesAmount: row.net_sales_amount, initialAuditDate: row.initial_audit_date, issueDate: row.issue_date, expiryDate: row.expiry_date, annualReviewPlan: row.annual_review_plan, nextReviewDate: row.next_review_date, status: row.status, ownerName: row.owner_name, remark: row.remark }
-}
-
-function defaultOperatorPatent() {
-  return { id: '', patentNo: '', operatorCustomer: '', belongCompany: '', clientCompanyContact: '', patentName: '', patentType: '发明专利', patentSummary: '', customerContact: '', orderAmount: 0, purchaseAmount: 0, paymentAmount: 0, disclosureStatus: '未提供', searchReportStatus: '未检索', currentProgress: '待交底', archiveStatus: '待补齐', remark: '' }
-}
-
-function fromOperatorPatent(row) {
-  return { id: row.id, patentNo: row.patent_no, operatorCustomer: row.operator_customer, belongCompany: row.belong_company, clientCompanyContact: row.client_company_contact, patentName: row.patent_name, patentType: row.patent_type || '发明专利', patentSummary: row.patent_summary, customerContact: row.customer_contact, orderAmount: row.order_amount || row.quote_amount || 0, purchaseAmount: row.purchase_amount || row.purchase_cost || 0, paymentAmount: row.payment_amount || 0, disclosureStatus: row.disclosure_status || '未提供', searchReportStatus: row.search_report_status || '未检索', currentProgress: row.current_progress || '待交底', archiveStatus: row.archive_status || '待补齐', remark: row.remark }
-}
-
-function defaultContract() {
-  return { id: '', contractNo: '', sourceOpportunityId: '', contractName: '', contractType: '其他项目', customerName: '', clientCompany: '', contactName: '', contactPhone: '', relatedBizType: '', relatedBizNo: '', relatedBizName: '', contractAmount: 0, purchaseAmount: 0, paymentAmount: 0, invoiceAmount: 0, contractStatus: '草拟中', signDate: '', effectiveDate: '', expiryDate: '', nextPaymentDate: '', riskNote: '', remark: '' }
-}
-
-function fromContract(row) {
-  return { id: row.id, contractNo: row.contract_no, sourceOpportunityId: row.source_opportunity_id || '', contractName: row.contract_name, contractType: row.contract_type || '其他项目', customerName: row.customer_name, clientCompany: row.client_company, contactName: row.contact_name, contactPhone: row.contact_phone, relatedBizType: row.related_biz_type, relatedBizNo: row.related_biz_no, relatedBizName: row.related_biz_name, contractAmount: row.contract_amount || 0, purchaseAmount: row.purchase_amount || 0, paymentAmount: row.payment_amount || 0, invoiceAmount: row.invoice_amount || 0, contractStatus: row.contract_status || '草拟中', signDate: row.sign_date, effectiveDate: row.effective_date, expiryDate: row.expiry_date, nextPaymentDate: row.next_payment_date, riskNote: row.risk_note, remark: row.remark }
-}
-
-function defaultPaper() {
-  return { id: '', customerName: '', businessTime: '', orderTime: '', paperTitle: '', authorInfo: '', journalName: '', journalLevel: '知网', acceptanceStatus: '未收到', publishDate: '', indexedStatus: '未检索', currentProgress: '撰写中', ownerName: '', remark: '' }
-}
-
-function fromPaper(row) {
-  return { id: row.id, customerName: row.customer_name, businessTime: row.business_time, orderTime: row.order_time, paperTitle: row.paper_title, authorInfo: row.author_info, journalName: row.journal_name, journalLevel: row.journal_level, acceptanceStatus: row.acceptance_status, publishDate: row.publish_date, indexedStatus: row.indexed_status, currentProgress: row.current_progress, ownerName: row.owner_name, remark: row.remark }
-}
-
-function defaultTrademark() {
-  return { id: '', trademarkNo: '', projectId: '', customerName: '', belongCompany: '', applicantName: '', trademarkName: '', trademarkType: '文字', trademarkClass: '', agencyName: '', customerContact: '', customerPhone: '', applicationNo: '', registrationNo: '', orderAmount: 0, purchaseAmount: 0, paymentAmount: 0, currentProgress: '资料收集', status: '进行中', archiveStatus: '未上传', submitDate: '', acceptanceDate: '', finishDate: '', ownerName: '', remark: '' }
-}
-
-function fromTrademark(row) {
-  return { id: row.id, trademarkNo: row.trademark_no, projectId: row.project_id, customerName: row.customer_name, belongCompany: row.belong_company, applicantName: row.applicant_name, trademarkName: row.trademark_name, trademarkType: row.trademark_type || '文字', trademarkClass: row.trademark_class, agencyName: row.agency_name, customerContact: row.customer_contact, customerPhone: row.customer_phone, applicationNo: row.application_no, registrationNo: row.registration_no, orderAmount: row.order_amount || 0, purchaseAmount: row.purchase_amount || 0, paymentAmount: row.payment_amount || 0, currentProgress: row.current_progress || '资料收集', status: row.status || '进行中', archiveStatus: row.archive_status || '未上传', submitDate: row.submit_date, acceptanceDate: row.acceptance_date, finishDate: row.finish_date, ownerName: row.owner_name, remark: row.remark }
-}
-
-function fromProject(row) {
-  return {
-    id: row.id,
-    excelSeq: row.excel_seq,
-    sourceOpportunityId: row.source_opportunity_id || '',
-    projectName: row.project_name,
-    projectType: row.project_type,
-    customerName: row.customer_name,
-    businessTime: row.business_time,
-    orderTime: row.order_time,
-    projectAmount: row.project_amount,
-    purchaseUnit: row.purchase_unit,
-    purchaseAmount: row.purchase_amount,
-    netSalesAmount: row.net_sales_amount,
-    paymentTime: row.payment_time,
-    paymentAmount: row.payment_amount,
-    unpaidAmount: row.unpaid_amount,
-    companyName: row.company_name,
-    departmentName: row.department_name,
-    ownerName: row.owner_name,
-    status: row.status,
-    currentStage: row.current_stage,
-    priority: row.priority,
-    startDate: row.start_date,
-    plannedFinishDate: row.planned_finish_date,
-    actualFinishDate: row.actual_finish_date,
-    latestProgress: row.latest_progress,
-    riskNote: row.risk_note,
-    remark: row.remark
-  }
 }
 
 const app = createApp(App)
 for (const [key, component] of Object.entries(Icons)) app.component(key, component)
 app.use(ElementPlus, { locale: zhCn })
 app.mount('#app')
-

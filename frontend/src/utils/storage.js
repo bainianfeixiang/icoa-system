@@ -41,3 +41,22 @@ export function clearAuthSession() {
 export function isDemoToken(value = localStorage.getItem(AUTH_STORAGE_KEYS.token)) {
   return String(value || '').startsWith('demo-token')
 }
+
+export function loadLocalRows(key, fallback) {
+  try {
+    const rows = JSON.parse(localStorage.getItem(key) || '[]')
+    return Array.isArray(rows) && rows.length ? rows : fallback
+  } catch {
+    return fallback
+  }
+}
+
+export function loadLocalObject(key, fallback = {}) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || '{}')
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : fallback
+  } catch {
+    return fallback
+  }
+}
+

@@ -8,8 +8,7 @@ export const appOrigin = import.meta.env.VITE_API_BASE
   : ''
 
 export const api = axios.create({
-  baseURL: apiBase,
-  timeout: 30000
+  baseURL: apiBase
 })
 
 api.interceptors.request.use(config => {
@@ -31,3 +30,11 @@ api.interceptors.response.use(
     return Promise.reject(error)
   }
 )
+
+export function assertApiOk(response) {
+  if (response?.data && response.data.code !== undefined && response.data.code !== 200) {
+    throw new Error(response.data.message || '保存失败')
+  }
+  return response?.data
+}
+

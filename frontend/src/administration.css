@@ -1,0 +1,40 @@
+.administration-screen-title { align-items: flex-start; }
+.administration-nav { display: flex; gap: 5px; margin: 0 0 16px; padding: 5px; overflow-x: auto; border: 1px solid #e1e8f2; border-radius: 10px; background: #eaf0f7; }
+.administration-nav button { flex: 0 0 auto; min-height: 36px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: #667085; cursor: pointer; font-weight: 700; }
+.administration-nav button:hover { color: #2563eb; background: rgba(255,255,255,.6); }
+.administration-nav button.active { color: #1d4ed8; background: #fff; box-shadow: 0 3px 10px rgba(30,64,175,.08); }
+.administration-metrics { margin-bottom: 16px; }
+.administration-dashboard-grid { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(340px,.75fr); gap: 16px; }
+.administration-recent-panel, .administration-ledger-panel, .administration-side-stack .panel { border: 1px solid #e4eaf2; border-radius: 12px; background: #fff; }
+.administration-side-stack { display: grid; align-content: start; gap: 16px; }
+.administration-quick-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; padding: 0 16px 16px; }
+.administration-quick-grid button { min-height: 94px; padding: 14px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; text-align: left; cursor: pointer; transition: .2s ease; }
+.administration-quick-grid button:hover { transform: translateY(-1px); border-color: #9dbcf8; background: #f7faff; box-shadow: 0 9px 22px rgba(37,99,235,.08); }
+.administration-quick-grid b { float: left; width: 32px; height: 32px; margin-right: 9px; border-radius: 8px; background: #eaf2ff; color: #2563eb; display: grid; place-items: center; }
+.administration-quick-grid span { display: block; padding-top: 2px; color: #1f2937; font-weight: 800; }
+.administration-quick-grid small { display: block; clear: both; padding-top: 9px; color: #667085; line-height: 1.45; }
+.administration-reminder-panel { padding-bottom: 8px; }
+.administration-reminder { margin: 0 16px 10px; padding: 13px 14px; border-left: 3px solid #2563eb; border-radius: 0 8px 8px 0; background: #f5f8ff; }
+.administration-reminder strong { font-size: 13px; }
+.administration-reminder p { margin: 5px 0 0; color: #667085; font-size: 12px; line-height: 1.6; }
+.administration-ledger-panel { padding-bottom: 16px; }
+.administration-filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.administration-filters .el-input { width: 230px; }
+.administration-filters .el-select { width: 140px; }
+.administration-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.administration-form-grid .span-2 { grid-column: 1 / -1; }
+.administration-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; padding: 18px; border: 1px solid #dce6f3; border-radius: 10px; background: #f7faff; }
+.administration-detail-head span { color: #667085; font-size: 12px; }
+.administration-detail-head h2 { margin: 7px 0 0; font-size: 20px; }
+.administration-detail-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin: 14px 0; }
+.administration-detail-grid article { padding: 13px; border: 1px solid #e5eaf1; border-radius: 9px; }
+.administration-detail-grid label, .administration-detail-text label { display: block; margin-bottom: 6px; color: #667085; font-size: 12px; }
+.administration-detail-grid strong { font-size: 13px; }
+.administration-detail-text { margin-top: 10px; padding: 14px; border: 1px solid #e5eaf1; border-radius: 9px; }
+.administration-detail-text p { margin: 0; color: #344054; line-height: 1.7; white-space: pre-wrap; }
+.administration-transition { margin-top: 14px; padding: 15px; border-radius: 10px; background: #f1f5f9; }
+.administration-transition h3 { margin: 0 0 10px; font-size: 14px; }
+.administration-transition > div { display: grid; grid-template-columns: 150px 1fr auto; gap: 9px; }
+@media (max-width: 1100px) { .administration-dashboard-grid { grid-template-columns: 1fr; } .administration-quick-grid { grid-template-columns: repeat(3,1fr); } }
+@media (max-width: 760px) { .administration-dashboard-grid { grid-template-columns: 1fr; } .administration-quick-grid { grid-template-columns: repeat(2,1fr); } .administration-form-grid { grid-template-columns: 1fr; } .administration-form-grid .span-2 { grid-column: auto; } .administration-detail-grid { grid-template-columns: 1fr 1fr; } .administration-transition > div { grid-template-columns: 1fr; } .administration-filters { justify-content: flex-start; } .administration-filters .el-input, .administration-filters .el-select { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .administration-quick-grid button { transition: none; } }
