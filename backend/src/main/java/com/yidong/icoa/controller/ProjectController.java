@@ -124,24 +124,26 @@ public class ProjectController {
         Amounts amounts = amounts(p);
         jdbcTemplate.update("""
                 insert into biz_project(project_no, excel_seq, project_name, project_type, customer_name, business_time, order_time,
+                  contract_order_no, contract_order_name, contract_order_amount, contract_order_date,
                   project_amount, purchase_unit, purchase_amount, net_sales_amount, payment_time, payment_amount, unpaid_amount,
                   company_name, department_name, owner_name, status, current_stage, priority, start_date, planned_finish_date,
                   actual_finish_date, latest_progress, risk_note, remark, source_sheet, external_status, source_opportunity_id,
                   created_by, created_by_name)
-                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 val(p, "projectNo", nextProjectNo()), text(p, "excelSeq"), required(p, "projectName"), val(p, "projectType", "软著"),
-                text(p, "customerName"), date(p, "businessTime"), date(p, "orderTime"), amounts.projectAmount,
-                text(p, "purchaseUnit"), amounts.purchaseAmount, amounts.netSalesAmount, date(p, "paymentTime"), amounts.paymentAmount,
-                amounts.unpaidAmount, text(p, "companyName"), text(p, "departmentName"), val(p, "ownerName", dataScopeService.currentRealName(user)),
-                val(p, "status", "进行中"), text(p, "currentStage"), val(p, "priority", "中"), date(p, "startDate"),
-                date(p, "plannedFinishDate"), date(p, "actualFinishDate"), text(p, "latestProgress"), text(p, "riskNote"),
-                text(p, "remark"), text(p, "sourceSheet"), text(p, "externalStatus"), longOrNull(p.get("sourceOpportunityId")),
-                dataScopeService.currentUserId(user),
-                dataScopeService.currentRealName(user));
+                text(p, "customerName"), date(p, "businessTime"), date(p, "orderTime"),
+                text(p, "contractOrderNo"), text(p, "contractOrderName"), number(p.get("contractOrderAmount")), date(p, "contractOrderDate"),
+                amounts.projectAmount, text(p, "purchaseUnit"), amounts.purchaseAmount, amounts.netSalesAmount, date(p, "paymentTime"),
+                amounts.paymentAmount, amounts.unpaidAmount, text(p, "companyName"), text(p, "departmentName"),
+                val(p, "ownerName", dataScopeService.currentRealName(user)), val(p, "status", "进行中"),
+                text(p, "currentStage"), val(p, "priority", "中"), date(p, "startDate"), date(p, "plannedFinishDate"),
+                date(p, "actualFinishDate"), text(p, "latestProgress"), text(p, "riskNote"), text(p, "remark"),
+                text(p, "sourceSheet"), text(p, "externalStatus"), longOrNull(p.get("sourceOpportunityId")),
+                dataScopeService.currentUserId(user), dataScopeService.currentRealName(user));
         Long id = jdbcTemplate.queryForObject("select last_insert_id()", Long.class);
         markOpportunityProject(p.get("sourceOpportunityId"), id);
-        return ApiResponse.ok(Map.of("message", "项目已创建"));
+        return ApiResponse.ok(Map.of("id", id, "message", "项目已创建"));
     }
 
     @PutMapping("/{id}")
@@ -151,18 +153,21 @@ public class ProjectController {
         Amounts amounts = amounts(p);
         int updated = jdbcTemplate.update("""
                 update biz_project set project_no=?, excel_seq=?, project_name=?, project_type=?, customer_name=?, business_time=?, order_time=?,
+                  contract_order_no=?, contract_order_name=?, contract_order_amount=?, contract_order_date=?,
                   project_amount=?, purchase_unit=?, purchase_amount=?, net_sales_amount=?, payment_time=?, payment_amount=?, unpaid_amount=?,
                   company_name=?, department_name=?, owner_name=?, status=?, current_stage=?, priority=?, start_date=?, planned_finish_date=?,
                   actual_finish_date=?, latest_progress=?, risk_note=?, remark=?, source_sheet=?, external_status=?, source_opportunity_id=?
                 where id=? and deleted=0 and %s
                 """.formatted(scope),
                 val(p, "projectNo", nextProjectNo()), text(p, "excelSeq"), required(p, "projectName"), val(p, "projectType", "软著"),
-                text(p, "customerName"), date(p, "businessTime"), date(p, "orderTime"), amounts.projectAmount,
-                text(p, "purchaseUnit"), amounts.purchaseAmount, amounts.netSalesAmount, date(p, "paymentTime"), amounts.paymentAmount,
-                amounts.unpaidAmount, text(p, "companyName"), text(p, "departmentName"), val(p, "ownerName", dataScopeService.currentRealName(user)),
-                val(p, "status", "进行中"), text(p, "currentStage"), val(p, "priority", "中"), date(p, "startDate"),
-                date(p, "plannedFinishDate"), date(p, "actualFinishDate"), text(p, "latestProgress"), text(p, "riskNote"),
-                text(p, "remark"), text(p, "sourceSheet"), text(p, "externalStatus"), longOrNull(p.get("sourceOpportunityId")), id);
+                text(p, "customerName"), date(p, "businessTime"), date(p, "orderTime"),
+                text(p, "contractOrderNo"), text(p, "contractOrderName"), number(p.get("contractOrderAmount")), date(p, "contractOrderDate"),
+                amounts.projectAmount, text(p, "purchaseUnit"), amounts.purchaseAmount, amounts.netSalesAmount, date(p, "paymentTime"),
+                amounts.paymentAmount, amounts.unpaidAmount, text(p, "companyName"), text(p, "departmentName"),
+                val(p, "ownerName", dataScopeService.currentRealName(user)), val(p, "status", "进行中"),
+                text(p, "currentStage"), val(p, "priority", "中"), date(p, "startDate"), date(p, "plannedFinishDate"),
+                date(p, "actualFinishDate"), text(p, "latestProgress"), text(p, "riskNote"), text(p, "remark"),
+                text(p, "sourceSheet"), text(p, "externalStatus"), longOrNull(p.get("sourceOpportunityId")), id);
         if (updated == 0) {
             throw new IllegalArgumentException("项目不存在或无权修改");
         }
@@ -229,8 +234,9 @@ public class ProjectController {
     private byte[] buildWorkbook(List<Map<String, Object>> data) throws Exception {
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("项目台账");
-            String[] headers = {"序号", "客户名称", "项目名称", "商机时间", "落单时间", "项目金额", "采购单位", "采购额",
-                    "净销售额", "回款时间", "回款金额", "未回款金额", "项目进度", "负责人", "备注"};
+            String[] headers = {"序号", "客户名称", "项目名称", "商机时间", "落单时间", "合同/订单编号", "合同/订单名称",
+                    "合同/订单金额", "签订日期", "项目金额", "供应商", "采购额", "净销售额", "回款时间", "回款金额",
+                    "未回款金额", "项目进度", "负责人", "备注"};
             Row title = sheet.createRow(0);
             title.setHeightInPoints(28);
             Cell titleCell = title.createCell(0);
@@ -258,18 +264,22 @@ public class ProjectController {
                 set(row, 2, item.get("project_name"), textStyle);
                 set(row, 3, item.get("business_time"), dateStyle);
                 set(row, 4, item.get("order_time"), dateStyle);
-                set(row, 5, item.get("project_amount"), moneyStyle);
-                set(row, 6, item.get("purchase_unit"), textStyle);
-                set(row, 7, item.get("purchase_amount"), moneyStyle);
-                set(row, 8, item.get("computed_net_sales_amount"), moneyStyle);
-                set(row, 9, item.get("payment_time"), dateStyle);
-                set(row, 10, item.get("payment_amount"), moneyStyle);
-                set(row, 11, item.get("computed_unpaid_amount"), moneyStyle);
-                set(row, 12, value(item, "current_stage", item.get("status")), textStyle);
-                set(row, 13, item.get("owner_name"), textStyle);
-                set(row, 14, item.get("remark"), textStyle);
+                set(row, 5, item.get("contract_order_no"), textStyle);
+                set(row, 6, item.get("contract_order_name"), textStyle);
+                set(row, 7, item.get("contract_order_amount"), moneyStyle);
+                set(row, 8, item.get("contract_order_date"), dateStyle);
+                set(row, 9, item.get("project_amount"), moneyStyle);
+                set(row, 10, item.get("purchase_unit"), textStyle);
+                set(row, 11, item.get("purchase_amount"), moneyStyle);
+                set(row, 12, item.get("computed_net_sales_amount"), moneyStyle);
+                set(row, 13, item.get("payment_time"), dateStyle);
+                set(row, 14, item.get("payment_amount"), moneyStyle);
+                set(row, 15, item.get("computed_unpaid_amount"), moneyStyle);
+                set(row, 16, value(item, "current_stage", item.get("status")), textStyle);
+                set(row, 17, item.get("owner_name"), textStyle);
+                set(row, 18, item.get("remark"), textStyle);
             }
-            int[] widths = {10, 28, 34, 14, 14, 14, 24, 14, 14, 14, 14, 14, 18, 14, 30};
+            int[] widths = {10, 28, 34, 14, 14, 18, 28, 16, 14, 14, 24, 14, 14, 14, 14, 14, 18, 14, 30};
             for (int i = 0; i < widths.length; i++) {
                 sheet.setColumnWidth(i, widths[i] * 256);
             }
@@ -415,3 +425,5 @@ public class ProjectController {
 
     private record Amounts(double projectAmount, double purchaseAmount, double netSalesAmount, double paymentAmount, double unpaidAmount) {}
 }
+
+

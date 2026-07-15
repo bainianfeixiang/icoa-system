@@ -255,6 +255,46 @@ public class OpportunityController {
         return ApiResponse.ok(rows);
     }
 
+    @GetMapping("/options")
+    public ApiResponse<List<Map<String, Object>>> options(@RequestParam(defaultValue = "") String keyword,
+                                                          @RequestParam(required = false) Long selectedId,
+                                                          @RequestParam(defaultValue = "30") int limit,
+                                                          HttpServletRequest request) {
+        String trimmed = keyword == null ? "" : keyword.trim();
+        int safeLimit = Math.max(1, Math.min(limit, 50));
+        if (trimmed.isBlank() && selectedId == null) return ApiResponse.ok(List.of());
+
+        Map<String, Object> user = dataScopeService.currentUser(request);
+        String scope = dataScopeService.scopeCondition(user, "o", true);
+        if (selectedId != null && trimmed.isBlank()) {
+            return ApiResponse.ok(jdbcTemplate.queryForList("""
+                    select o.id, o.code, o.customer, o.contact, o.type, o.title, o.stage,
+                           o.owner_name owner, o.result_status resultStatus, o.archived,
+                           o.confirmed_initial_audit_price confirmedInitialAuditPrice,
+                           o.initial_audit_quote initialAuditQuote, o.final_quote finalQuote, o.amount
+                    from biz_opportunity o
+                    where o.id=? and o.deleted=0 and %s
+                    limit 1
+                    """.formatted(scope), selectedId));
+        }
+
+        String like = "%" + trimmed + "%";
+        return ApiResponse.ok(jdbcTemplate.queryForList("""
+                select o.id, o.code, o.customer, o.contact, o.type, o.title, o.stage,
+                       o.owner_name owner, o.result_status resultStatus, o.archived,
+                       o.confirmed_initial_audit_price confirmedInitialAuditPrice,
+                       o.initial_audit_quote initialAuditQuote, o.final_quote finalQuote, o.amount
+                from biz_opportunity o
+                where o.deleted=0 and %s
+                  and (ifnull(o.code,'') like ? or ifnull(o.customer,'') like ?
+                    or ifnull(o.contact,'') like ? or ifnull(o.phone,'') like ?
+                    or ifnull(o.type,'') like ? or ifnull(o.title,'') like ?
+                    or ifnull(o.owner_name,'') like ?)
+                order by case when o.result_status='跟进中' then 0 else 1 end, o.updated_at desc
+                limit %d
+                """.formatted(scope, safeLimit), like, like, like, like, like, like, like));
+    }
+
     @PostMapping
     @Transactional
     public ApiResponse<Object> create(@RequestBody Map<String, Object> p, HttpServletRequest request) {

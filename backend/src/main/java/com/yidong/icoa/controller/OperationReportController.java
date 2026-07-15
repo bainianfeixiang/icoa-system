@@ -20,6 +20,8 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTcPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTblWidth;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STTblWidth;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.PostConstruct;
@@ -56,7 +58,9 @@ import javax.imageio.ImageIO;
 @RestController
 @RequestMapping({"/api/reports", "/api/operation-tracking"})
 public class OperationReportController {
-    private static final Set<String> SUPPORTED_REPORT_TYPES = new java.util.LinkedHashSet<>(java.util.Arrays.asList("周报", "月报", "运营周报", "运营月报", "工作周报", "公司规划", "周计划", "月计划", "公司运营周报", "公司运营月报", "公司工作周报", "公司运营规划"));
+    private static final String SALES_DAILY_SUMMARY_REPORT_TYPE = "工作日报汇总";
+    private static final String SALES_DAILY_AI_REPORT_TYPE = "销售顾问日报AI汇总";
+    private static final Set<String> SUPPORTED_REPORT_TYPES = new java.util.LinkedHashSet<>(java.util.Arrays.asList("周报", "月报", "运营周报", "运营月报", "工作周报", "公司规划", "周计划", "月计划", "公司运营周报", "公司运营月报", "公司工作周报", "公司运营规划", SALES_DAILY_SUMMARY_REPORT_TYPE, SALES_DAILY_AI_REPORT_TYPE));
     private static final DateTimeFormatter EXPORT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final long WEATHER_CACHE_TTL_MS = 30L * 60L * 1000L;
     private static final String DEFAULT_WEATHER_CITY = "\u897f\u5b89";
@@ -69,18 +73,22 @@ public class OperationReportController {
     private final NotificationService notificationService;
     private final OperationReportService reportService;
     private final ObjectMapper objectMapper;
+    private final TransactionTemplate transactionTemplate;
     private final Map<String, CachedWeather> weatherCache = new ConcurrentHashMap<>();
+    private final Map<String, Object> workDailySaveLocks = new ConcurrentHashMap<>();
 
     public OperationReportController(JdbcTemplate jdbcTemplate, AuthService authService,
                                      AiChatService aiChatService, ObjectMapper objectMapper,
                                      OperationReportService reportService,
-                                     NotificationService notificationService) {
+                                     NotificationService notificationService,
+                                     PlatformTransactionManager transactionManager) {
         this.jdbcTemplate = jdbcTemplate;
         this.authService = authService;
         this.aiChatService = aiChatService;
         this.objectMapper = objectMapper;
         this.reportService = reportService;
         this.notificationService = notificationService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     @PostConstruct
@@ -326,6 +334,19 @@ public class OperationReportController {
                 ('system:backup','鏁版嵁澶囦唤绠＄悊','menu','system:view','GET:/api/system/backups/**;POST:/api/system/backups/**;DELETE:/api/system/backups/**',99)
                 """);
         jdbcTemplate.update("insert ignore into sys_role_permission(role_code, perm_code) select 'system_admin', perm_code from sys_permission where perm_code in ('reports:batch','operationTracking:batch','system:backup')");
+        jdbcTemplate.update("""
+                insert ignore into sys_role_permission(role_code, perm_code)
+                select role_code, perm_code
+                from (
+                  select 'super_admin' as role_code, perm_code
+                  from sys_permission
+                  where perm_code in ('reports:batch','operationTracking:batch')
+                  union all
+                  select 'operation_manager' as role_code, perm_code
+                  from sys_permission
+                  where perm_code in ('reports:batch','operationTracking:batch')
+                ) p
+                """);
         // 浠?system_admin 鍙巿鏉冩壒閲忔搷浣滃拰璁块棶鏁版嵁澶囦唤涓撳尯
     }
 
@@ -350,6 +371,18 @@ public class OperationReportController {
                     """, user.get("id")));
         }
         if (type == null || type.isBlank()) {
+            if (!isOperator(user)) {
+                return ApiResponse.ok(jdbcTemplate.queryForList("""
+                        select id, title, report_type as type, period_label as period, owner_name as owner, status,
+                               report_scope as scope, source_label,
+                               date_format(generated_at, '%Y-%m-%d %H:%i') as `generated`,
+                               date_format(updated_at, '%Y-%m-%d %H:%i') as updated, content
+                        from biz_operation_report
+                        where deleted=0 and report_type not in (?, ?)
+                        order by updated_at desc
+                        limit 300
+                        """, SALES_DAILY_SUMMARY_REPORT_TYPE, SALES_DAILY_AI_REPORT_TYPE));
+            }
             return ApiResponse.ok(jdbcTemplate.queryForList("""
                     select id, title, report_type as type, period_label as period, owner_name as owner, status,
                            report_scope as scope, source_label,
@@ -360,6 +393,9 @@ public class OperationReportController {
                     order by updated_at desc
                     limit 300
                     """));
+        }
+        if (isSalesDailySavedReportType(type) && !isOperator(user)) {
+            return ApiResponse.ok(List.of());
         }
         return ApiResponse.ok(jdbcTemplate.queryForList("""
                 select id, title, report_type as type, period_label as period, owner_name as owner, status,
@@ -592,7 +628,7 @@ public class OperationReportController {
             return;
         }
         Map<String, Object> data = buildSalesDailyData(period, day, date);
-        String title = "销售顾问日报汇总-" + String.valueOf(data.getOrDefault("date", day));
+        String title = "工作日报汇总-" + String.valueOf(data.getOrDefault("date", day));
         response.setContentType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
         response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''"
                 + URLEncoder.encode(title + ".docx", StandardCharsets.UTF_8).replace("+", "%20"));
@@ -658,7 +694,7 @@ public class OperationReportController {
             return;
         }
         Map<String, Object> data = buildSalesDailyData(period, day, date);
-        String title = "销售顾问日报汇总-" + String.valueOf(data.getOrDefault("date", day));
+        String title = "工作日报汇总-" + String.valueOf(data.getOrDefault("date", day));
         StringBuilder text = new StringBuilder();
         text.append(title).append("\n\n");
         text.append("周期：").append(period).append("\n");
@@ -744,29 +780,45 @@ public class OperationReportController {
                 return ApiResponse.forbidden("该日报已保存，销售顾问不可再次修改");
             }
         }
-        if (requestedDay.isBlank()) {
-            jdbcTemplate.update("update biz_work_daily set deleted=1 where period_label=? and owner_id=?", period, ownerId);
-        } else {
-            jdbcTemplate.update("update biz_work_daily set deleted=1 where period_label=? and work_day=? and owner_id=?",
-                    period, requestedDay, ownerId);
-        }
-        int saved = 0;
+        Map<String, Map<String, Object>> uniqueRows = new LinkedHashMap<>();
         for (Map<String, Object> row : list(body.get("rows"))) {
             String day = val(row, "day");
             String project = val(row, "project");
-            String content = val(row, "content");
-            String remark = val(row, "remark");
             if (day.isBlank() || project.isBlank() || (!requestedDay.isBlank() && !requestedDay.equals(day))) continue;
-            jdbcTemplate.update("""
-                    insert into biz_work_daily(period_label, work_day, row_no, project, target_count,
-                      actual_count, connected_count, completed_content, remark, plan_finish_date, owner_id, owner_name, finalized_at)
-                    values(?,?,?,?,?,?,?,?,?,?,?,?,now())
-                    """, period, day, number(row.get("no")), project, nullableNumber(row.get("target")),
-                    nullableNumber(row.get("actual")), nullableNumber(row.get("connected")), content, remark, nullableDate(val(row, "due")),
-                    ownerId, ownerName);
-            saved++;
+            uniqueRows.put(day + "\u0000" + project, row);
         }
-        return ApiResponse.ok(Map.of("saved", saved, "day", requestedDay, "ownerId", ownerId));
+        final String savedOwnerName = ownerName;
+        String lockKey = period + "\u0000" + requestedDay + "\u0000" + ownerId;
+        Object saveLock = workDailySaveLocks.computeIfAbsent(lockKey, ignored -> new Object());
+        try {
+            synchronized (saveLock) {
+                Map<String, Object> result = transactionTemplate.execute(status -> {
+                    if (requestedDay.isBlank()) {
+                        jdbcTemplate.update("update biz_work_daily set deleted=1 where period_label=? and owner_id=?", period, ownerId);
+                    } else {
+                        jdbcTemplate.update("update biz_work_daily set deleted=1 where period_label=? and work_day=? and owner_id=?",
+                                period, requestedDay, ownerId);
+                    }
+                    int saved = 0;
+                    for (Map<String, Object> row : uniqueRows.values()) {
+                        String rowDay = val(row, "day");
+                        String project = val(row, "project");
+                        jdbcTemplate.update("""
+                                insert into biz_work_daily(period_label, work_day, row_no, project, target_count,
+                                  actual_count, connected_count, completed_content, remark, plan_finish_date, owner_id, owner_name, finalized_at)
+                                values(?,?,?,?,?,?,?,?,?,?,?,?,now())
+                                """, period, rowDay, number(row.get("no")), project, nullableNumber(row.get("target")),
+                                nullableNumber(row.get("actual")), nullableNumber(row.get("connected")), val(row, "content"), val(row, "remark"),
+                                nullableDate(val(row, "due")), ownerId, savedOwnerName);
+                        saved++;
+                    }
+                    return Map.of("saved", saved, "day", requestedDay, "ownerId", ownerId);
+                });
+                return ApiResponse.ok(result == null ? Map.of("saved", 0, "day", requestedDay, "ownerId", ownerId) : result);
+            }
+        } finally {
+            workDailySaveLocks.remove(lockKey, saveLock);
+        }
     }
 
     @GetMapping("/next-week-plan")
@@ -881,7 +933,14 @@ public class OperationReportController {
     public ApiResponse<Object> delete(@PathVariable Long id, HttpServletRequest request) {
         Map<String, Object> user = currentUser(request);
         if (user == null) return ApiResponse.unauthorized("login expired");
-        if (!isSystemAdmin(user)) return ApiResponse.forbidden("only system admins can delete reports");
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("select report_type from biz_operation_report where id=? and deleted=0", id);
+        if (rows.isEmpty()) return ApiResponse.fail("report not found");
+        String type = String.valueOf(rows.get(0).get("report_type"));
+        if (isSalesDailySavedReportType(type)) {
+            if (!isOperator(user)) return ApiResponse.forbidden("only operation managers can delete sales daily summary reports");
+        } else if (!isSystemAdmin(user)) {
+            return ApiResponse.forbidden("only system admins can delete reports");
+        }
         softDeleteReport(id);
         return ApiResponse.ok(Map.of("deleted", true));
     }
@@ -1486,6 +1545,9 @@ public class OperationReportController {
 
     private ApiResponse<Object> validateWrite(String type, Map<String, Object> user, boolean editing, Map<String, Object> row) {
         if (!SUPPORTED_REPORT_TYPES.contains(type)) return ApiResponse.badRequest("unsupported report type");
+        if (isSalesDailySavedReportType(type)) {
+            return isOperator(user) ? null : ApiResponse.forbidden("only operation managers can maintain sales daily summary reports");
+        }
         if (isSystemAdmin(user)) return null;
         if ("运营周报".equals(type) || "运营月报".equals(type) || "周报".equals(type) || "月报".equals(type) || "公司运营周报".equals(type) || "公司运营月报".equals(type) || "周计划".equals(type) || "月计划".equals(type)) {
             return isOperator(user) ? null : ApiResponse.forbidden("only operation managers or system admins can maintain operation reports");
@@ -1502,12 +1564,17 @@ public class OperationReportController {
     }
     private boolean canExport(Map<String, Object> user, Map<String, Object> row) {
         String type = String.valueOf(row.get("report_type"));
+        if (isSalesDailySavedReportType(type)) return isOperator(user);
         if (canManageAllWorkReports(user)) return true;
         return "工作周报".equals(type) && String.valueOf(user.get("id")).equals(String.valueOf(row.get("owner_id")));
     }
 
     private boolean canViewSalesDaily(Map<String, Object> user) {
         return isSystemAdmin(user) || isOperator(user);
+    }
+
+    private boolean isSalesDailySavedReportType(String type) {
+        return SALES_DAILY_SUMMARY_REPORT_TYPE.equals(type) || SALES_DAILY_AI_REPORT_TYPE.equals(type);
     }
 
     private Map<String, Object> buildSalesDailyData(String period, String day, String date) {
@@ -1530,11 +1597,17 @@ public class OperationReportController {
                 where deleted=0 and period_label=? and work_day=?
                 order by owner_name, row_no, id
                 """, period, day);
-        Map<Long, List<Map<String, Object>>> rowsByOwner = new LinkedHashMap<>();
+        Map<Long, Map<String, Map<String, Object>>> latestRowsByOwner = new LinkedHashMap<>();
         for (Map<String, Object> row : dailyRows) {
             Long ownerId = nullableLong(row.get("owner_id"));
-            if (ownerId != null) rowsByOwner.computeIfAbsent(ownerId, ignored -> new ArrayList<>()).add(row);
+            String project = String.valueOf(row.getOrDefault("project", "")).trim();
+            if (ownerId != null && !project.isBlank()) {
+                // Rows are ordered by id ascending, so replacement keeps the newest active row.
+                latestRowsByOwner.computeIfAbsent(ownerId, ignored -> new LinkedHashMap<>()).put(project, row);
+            }
         }
+        Map<Long, List<Map<String, Object>>> rowsByOwner = new LinkedHashMap<>();
+        latestRowsByOwner.forEach((ownerId, projectRows) -> rowsByOwner.put(ownerId, new ArrayList<>(projectRows.values())));
 
         List<Map<String, Object>> rows = new ArrayList<>();
         long callTarget = 0, callActual = 0, callConnected = 0;
@@ -1725,6 +1798,8 @@ public class OperationReportController {
     private String sourceLabel(String type) {
         if ("运营周报".equals(type) || "运营月报".equals(type) || "周报".equals(type) || "月报".equals(type) || "公司运营周报".equals(type) || "公司运营月报".equals(type) || "周计划".equals(type) || "月计划".equals(type)) return "operation data, project progress, CRM follow-up, contracts and payments";
         if ("工作周报".equals(type) || "公司工作周报".equals(type)) return "personal daily work and task completion";
+        if (SALES_DAILY_SUMMARY_REPORT_TYPE.equals(type)) return "sales daily reports, reminder status and operation summary";
+        if (SALES_DAILY_AI_REPORT_TYPE.equals(type)) return "sales daily reports and AI summary";
         if ("公司规划".equals(type) || "公司运营规划".equals(type)) return "company next week plan and key goals";
         return "system report data";
     }

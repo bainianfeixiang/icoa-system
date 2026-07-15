@@ -75,7 +75,9 @@ const appTemplate = `
           <el-menu-item v-if="isSystemAdmin || can('crm:view')" index="privateCustomers">私域客户档案</el-menu-item>
           <el-menu-item v-if="isSystemAdmin || can('crm:view')" index="publicCustomers">公海客户池</el-menu-item>
           <el-menu-item v-if="isSystemAdmin || can('crm:view')" index="publicCustomersTyy">公海客户池（天衣云）</el-menu-item>
+          <el-menu-item v-if="isSystemAdmin || can('crm:view') || can('opportunities:view')" index="customerProfiles">客户画像</el-menu-item>
           <el-menu-item v-if="isSystemAdmin || can('opportunities:view')" index="opportunities">商机跟踪</el-menu-item>
+          <el-menu-item v-if="isSystemAdmin || can('quotations:view')" index="quotations">报价单管理</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="projectTrack">
           <template #title><el-icon><FolderOpened /></el-icon>项目跟踪</template>
@@ -89,11 +91,13 @@ const appTemplate = `
           <el-menu-item v-if="!isSalesConsultant && can('projects:view')" index="otherTrack">其他项目跟踪</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="operationTrack">
-          <template #title><el-icon><Tickets /></el-icon>运营事务</template>
-          <el-menu-item v-if="!isSalesConsultant" index="announcements">运营事务通知</el-menu-item>
-          <el-menu-item v-if="canManageGlobalPopups" index="globalPopups">全员弹窗提示</el-menu-item>
-          <el-menu-item v-if="can('operationTracking:view') || can('reports:view') || isSystemAdmin" index="operationTracking">运营事务跟踪</el-menu-item>
+          <template #title><el-icon><Tickets /></el-icon>运营事务管理</template>
+          <el-menu-item v-if="!isSalesConsultant" index="announcements">信息发布</el-menu-item>
+          <el-menu-item v-if="can('operationTracking:view') || can('reports:view') || isSystemAdmin" index="operationTracking">周报日报</el-menu-item>
+          <el-menu-item v-if="can('productService:view') || can('projects:view')" index="productServices">外采管理</el-menu-item>
+          <el-menu-item v-if="isSystemAdmin || hasRole('operation_manager') || can('administration:view')" index="administration">行政管理</el-menu-item>
           <el-menu-item v-if="!isSalesConsultant && can('contracts:view')" index="contracts">合同管理</el-menu-item>
+          <el-menu-item v-if="!isSalesConsultant && can('companyInfo:view')" index="companyInfo">公司信息</el-menu-item>
         </el-sub-menu>
         <el-sub-menu v-if="can('operatorPatent:view') && !isRetiredPage('operatorPatents')" index="topicTrack">
           <template #title><el-icon><Document /></el-icon>专题跟踪</template>
@@ -253,7 +257,7 @@ const appTemplate = `
           </div>
           <div class="dashboard-top-info-grid desktop-only">
             <section class="panel dashboard-announcement-panel top-info-panel">
-              <div class="panel-title-row"><div><h2>运营事务通知</h2><span class="muted-text">规范日常运营管理，保障业务有序开展</span></div><el-button v-if="canManageAnnouncements" text @click="selectMenu('announcements')">通知管理</el-button></div>
+              <div class="panel-title-row"><div><h2>信息发布</h2><span class="muted-text">规范日常运营管理，保障业务有序开展</span></div><el-button v-if="canManageAnnouncements" text @click="selectMenu('announcements')">发布管理</el-button></div>
               <div v-if="!isSalesConsultant" class="opportunity-mini-kpis todo-mini-kpis">
                 <article class="primary"><label>已发布</label><b>{{ publishedAnnouncements.length }}</b></article>
                 <article class="warning"><label>置顶通知</label><b>{{ publishedAnnouncements.filter(row => row.pinned).length }}</b></article>
@@ -263,7 +267,7 @@ const appTemplate = `
                 <article v-for="row in dashboardAnnouncementRows" :key="'dash-top-ann-' + row.title" class="announcement-row" @click="viewAnnouncement(row)">
                   <div><strong>{{ row.title }}</strong><span>{{ row.summary }}</span></div><el-tag v-if="row.pinned" size="small" type="warning">置顶</el-tag>
                 </article>
-                <div v-if="!dashboardAnnouncementRows.length" class="empty-state">暂无已发布运营事务通知</div>
+                <div v-if="!dashboardAnnouncementRows.length" class="empty-state">暂无已发布信息</div>
               </div>
             </section>
             <section class="panel dashboard-opportunity-panel top-info-panel">
@@ -332,7 +336,7 @@ const appTemplate = `
             </div>
           </section>
           <section v-if="!isSalesConsultant" :class="['panel', isSalesConsultant ? 'dashboard-section' : 'dashboard-announcement-panel top-info-panel']">
-            <div class="panel-title-row"><div><h2>运营事务通知</h2><span class="muted-text">规范日常运营管理，保障业务有序开展</span></div><el-button v-if="canManageAnnouncements" text @click="selectMenu('announcements')">通知管理</el-button></div>
+            <div class="panel-title-row"><div><h2>信息发布</h2><span class="muted-text">规范日常运营管理，保障业务有序开展</span></div><el-button v-if="canManageAnnouncements" text @click="selectMenu('announcements')">发布管理</el-button></div>
             <div class="opportunity-mini-kpis todo-mini-kpis">
               <article class="primary"><label>已发布</label><b>{{ publishedAnnouncements.length }}</b></article>
               <article class="warning"><label>置顶通知</label><b>{{ publishedAnnouncements.filter(row => row.pinned).length }}</b></article>
@@ -342,7 +346,7 @@ const appTemplate = `
               <article v-for="row in dashboardAnnouncementRows" :key="'dash-ann-' + row.title" class="announcement-row" @click="viewAnnouncement(row)">
                 <div><strong>{{ row.title }}</strong><span>{{ row.summary }}</span></div><el-tag v-if="row.pinned" size="small" type="warning">置顶</el-tag>
               </article>
-              <div v-if="!dashboardAnnouncementRows.length" class="empty-state">暂无已发布运营事务通知</div>
+              <div v-if="!dashboardAnnouncementRows.length" class="empty-state">暂无已发布信息</div>
             </div>
           </section>
           <section v-if="!isSalesConsultant" :class="['panel', isSalesConsultant ? 'dashboard-section' : 'dashboard-opportunity-panel top-info-panel']">
@@ -635,7 +639,7 @@ const appTemplate = `
                 <el-button v-if="isSystemAdmin || can('cert:write')" text @click="openCert(row)">编辑</el-button>
                 <el-button
                   v-if="isSystemAdmin"
-                  text
+                  tex
                   type="danger"
                   :loading="certForm.deletingId === row.id"
                   :disabled="certForm.deletingId != null"
@@ -839,7 +843,8 @@ const appTemplate = `
         </section>
 
         <section v-if="active==='announcements'" class="announcement-page">
-          <div class="screen-title"><div><h1>运营事务通知</h1><p>运营事务通知公开阅读，管理员可发布、编辑、删除</p></div><el-button v-if="canManageAnnouncements" type="primary" @click="openAnnouncement()">发布通知</el-button></div>
+          <div class="screen-title"><div><h1>信息发布</h1><p>发布的信息公开阅读，管理员可发布、编辑、删除</p></div><el-button v-if="canManageAnnouncements" type="primary" @click="openAnnouncement()">发布信息</el-button></div>
+          <div class="report-tabs page-tabs announcement-tabs"><button class="active" @click="selectMenu('announcements')">通知中心</button><button v-if="canManageGlobalPopups" @click="selectMenu('globalPopups')">弹窗管理</button></div>
           <section class="panel announcement-admin-panel">
             <el-table :data="canManageAnnouncements ? announcements : publishedAnnouncements" stripe>
               <el-table-column prop="title" label="通知标题" min-width="260" show-overflow-tooltip />
@@ -853,7 +858,7 @@ const appTemplate = `
             </el-table>
           </section>
           <section class="panel">
-            <div class="panel-title-row"><h2>通知摘要</h2><span class="muted-text">运营大屏同步展示已发布通知</span></div>
+            <div class="panel-title-row"><h2>信息摘要</h2><span class="muted-text">运营大屏同步展示已发布信息</span></div>
             <div class="announcement-strip">
               <article v-for="row in publishedAnnouncements" :key="'ann-card-' + row.title" class="announcement-row" @click="viewAnnouncement(row)">
                 <div><strong>{{ row.title }}</strong><span>{{ row.summary }}</span></div><el-tag v-if="row.pinned" type="warning" size="small">置顶</el-tag>
@@ -864,7 +869,7 @@ const appTemplate = `
 
         <section v-if="active==='globalPopups'" class="announcement-page">
           <div class="screen-title">
-            <div><h1>全员弹窗提示</h1><p>面向全员发布登录弹窗，支持确认统计和停用</p></div>
+            <div><h1>弹窗管理</h1><p>面向全员或指定范围发布强提醒，支持确认统计和停用</p></div>
             <el-button v-if="canManageGlobalPopups" type="primary" @click="openGlobalPopup()">新增弹窗</el-button>
           </div>
           <section class="panel announcement-admin-panel">
@@ -961,57 +966,56 @@ const appTemplate = `
           </section>
         </section>
 
-        <section v-if="active==='privateCustomers'" class="opportunity-page">
+        <section v-if="active==='privateCustomers'" class="opportunity-page private-archive-page">
           <div v-if="crmTimeoutWarningVisible" style="margin-bottom:12px">
             <el-alert v-for="w in crmTimeoutWarnings" :key="w.id" :title="'客户【' + w.customerName + '】将在' + w.daysLeft + '天后到达转公海时间（' + w.releaseAt + '），请及时跟进'"
               type="warning" show-icon :closable="true" @close="acknowledgeTimeoutWarning(w.id)"
               style="margin-bottom:8px" />
           </div>
-          <div class="screen-title"><div><h1>私域客户档案管理</h1><p>客户进入私域后自动生成转公海时间，默认为录入或认领后2个月；客户编号、录入时间和转公海时间自动生成</p></div><div><el-button v-if="can('crm:update')" @click="autoReleaseOverdueCustomers">自动释放超期客户</el-button><el-button v-if="can('crm:create')" type="primary" @click="openCrmCustomer('private')">新增客户</el-button></div></div>
-          <div class="toolbar project-toolbar crm-private-filter">
-            <div class="crm-private-filter-row">
-              <el-input v-model="crmCustomerKeyword" placeholder="搜索客户编号、客户、前业务员、联系人、电话、意向业务、录入人" clearable @keyup.enter="loadCrmCustomers('private')" />
-              <el-date-picker v-model="crmPrivateCreatedRange" type="daterange" range-separator="至" start-placeholder="录入开始" end-placeholder="录入结束" value-format="YYYY-MM-DD" />
-              <el-date-picker v-model="crmPrivateReleaseRange" type="daterange" range-separator="至" start-placeholder="转公海开始" end-placeholder="转公海结束" value-format="YYYY-MM-DD" />
-              <el-select v-model="crmPrivateMarkerColor" placeholder="意向标记" clearable>
-                <el-option v-for="item in crmMarkerColorOptions" :key="item.value" :label="item.label" :value="item.value" />
-              </el-select>
-              <el-select v-model="crmPrivateCommunicationStatus" placeholder="沟通状态" clearable>
-                <el-option v-for="item in crmCommunicationStatusOptions" :key="item" :label="item" :value="item" />
-              </el-select>
-              <el-button-group class="crm-release-shortcuts">
-                <el-button :type="crmPrivateReleaseDue==='3days' ? 'primary' : ''" @click="setCrmPrivateReleaseDue('3days')">3天内转公海</el-button>
-                <el-button :type="crmPrivateReleaseDue==='7days' ? 'primary' : ''" @click="setCrmPrivateReleaseDue('7days')">7天内转公海</el-button>
-                <el-button :type="crmPrivateReleaseDue==='overdue' ? 'danger' : ''" @click="setCrmPrivateReleaseDue('overdue')">已超期</el-button>
-              </el-button-group>
-              <span class="crm-private-filter-summary">当前筛选：{{ crmPrivateFilterSummary }}</span>
-              <el-button type="primary" @click="loadCrmCustomers('private')">查询</el-button>
-              <el-button @click="resetCrmPrivateFilters">重置</el-button>
-            </div>
+          <div class="screen-title private-archive-title"><div><h1>私域客户档案</h1><p>沉淀客户关系资产，AI 识别需求与成交机会</p></div><div class="title-actions"><el-button v-if="can('crm:update')" @click="autoReleaseOverdueCustomers">自动释放</el-button><el-button @click="openCrmImport">导入客户</el-button><el-button v-if="can('crm:create')" type="primary" @click="openCrmCustomer('private')">新增客户</el-button></div></div>
+
+          <div class="private-archive-kpis">
+            <article :class="{active:crmPrivateFilterStats.active==='all'}" @click="crmPrivateFilterStats.select('all')"><span class="kpi-icon blue">客</span><div><label>私域客户总数</label><b>{{ crmCustomerStats.privateTotal || privateCustomers.length || 0 }}</b></div></article>
+            <article :class="{active:crmPrivateFilterStats.active==='high'}" @click="crmPrivateFilterStats.select('high')"><span class="kpi-icon orange">高</span><div><label>高意向客户</label><b>{{ crmCustomerStats.highIntent || 0 }}</b></div></article>
+            <article :class="{active:crmPrivateFilterStats.active==='new'}" @click="crmPrivateFilterStats.select('new')"><span class="kpi-icon cyan">新</span><div><label>本周新增</label><b>{{ privateCustomers.filter(row => row.createdAt && new Date(row.createdAt).getTime() >= Date.now() - 604800000).length }}</b></div></article>
+            <article :class="{active:crmPrivateFilterStats.active==='follow'}" @click="crmPrivateFilterStats.select('follow')"><span class="kpi-icon blue">跟</span><div><label>今日及逾期待跟</label><b>{{ crmCustomerStats.todayFollow || 0 }}</b></div></article>
+            <article :class="{active:crmPrivateFilterStats.active==='amount'}" @click="crmPrivateFilterStats.select('amount')"><span class="kpi-icon purple">额</span><div><label>预计成交额</label><b>{{ money(customerProfileMetrics.amount || 0) }}</b></div></article>
           </div>
-          <div class="metric-grid crm-private-filter-metrics">
-            <div class="metric"><label>筛选结果</label><b>{{ crmPrivateFilterStats.total }}</b></div>
-            <div class="metric"><label>高意向客户</label><b>{{ crmPrivateFilterStats.highIntent }}</b></div>
-            <div class="metric"><label>待签约/已报价</label><b>{{ crmPrivateFilterStats.quoteOrSign }}</b></div>
-            <div class="metric warn"><label>7天内转公海</label><b>{{ crmPrivateFilterStats.releaseSoon }}</b></div>
-            <div class="metric warn"><label>已超期</label><b>{{ crmPrivateFilterStats.overdue }}</b></div>
+
+          <div class="private-archive-workspace">
+            <section class="panel private-archive-list-panel">
+              <div class="private-list-head">
+                <div class="private-list-heading"><h2>客户档案列表</h2><span>当前展示 {{ crmPrivateFilterStats.filteredTotal }} / {{ privateCustomers.length }} 条</span></div>
+                <div class="private-list-search"><el-input v-model="crmCustomerKeyword" placeholder="搜索客户名称、联系人、电话或标签" clearable @keyup.enter="loadCrmCustomers('private')" /><el-button type="primary" @click="loadCrmCustomers('private')">搜索</el-button></div>
+              </div>
+              <div class="private-filter-bar">
+                <div class="private-filter-segments"><el-button :type="!crmPrivateMarkerColor ? 'primary' : ''" @click="crmPrivateMarkerColor=''; loadCrmCustomers('private')">全部客户</el-button><el-button :type="crmPrivateMarkerColor==='high' ? 'primary' : ''" @click="crmPrivateMarkerColor='high'; loadCrmCustomers('private')">高意向</el-button><el-button :type="crmPrivateMarkerColor==='middle' ? 'primary' : ''" @click="crmPrivateMarkerColor='middle'; loadCrmCustomers('private')">重点培育</el-button><el-button :type="crmPrivateMarkerColor==='low' ? 'primary' : ''" @click="crmPrivateMarkerColor='low'; loadCrmCustomers('private')">沉睡唤醒</el-button></div>
+                <details class="private-advanced-filter"><summary>高级筛选 <span>{{ crmPrivateFilterSummary }}</span></summary><div class="crm-private-filter-row"><el-date-picker v-model="crmPrivateCreatedRange" type="daterange" range-separator="至" start-placeholder="录入开始" end-placeholder="录入结束" value-format="YYYY-MM-DD" /><el-date-picker v-model="crmPrivateReleaseRange" type="daterange" range-separator="至" start-placeholder="转公海开始" end-placeholder="转公海结束" value-format="YYYY-MM-DD" /><el-select v-model="crmPrivateCommunicationStatus" placeholder="沟通状态" clearable><el-option v-for="item in crmCommunicationStatusOptions" :key="item" :label="item" :value="item" /></el-select><el-button-group><el-button @click="setCrmPrivateReleaseDue('3days')">3天内转公海</el-button><el-button @click="setCrmPrivateReleaseDue('7days')">7天内转公海</el-button><el-button type="danger" @click="setCrmPrivateReleaseDue('overdue')">已超期</el-button></el-button-group><el-button type="primary" @click="loadCrmCustomers('private')">查询</el-button><el-button @click="resetCrmPrivateFilters">重置</el-button></div></details>
+              </div>
+              <el-table class="private-archive-table" :data="crmPrivatePagedRows" stripe height="clamp(520px, calc(100vh - 360px), 760px)" @row-click="row => openCrmCustomer('private', row)">
+                <el-table-column prop="customerName" label="客户名称" min-width="180" fixed="left" show-overflow-tooltip><template #default="{row}"><strong class="private-customer-name">{{ row.customerName }}</strong></template></el-table-column>
+                <el-table-column prop="contactName" label="联系人" width="90" />
+                <el-table-column prop="contactPhone" label="联系电话" width="130"><template #default="{row}"><span class="private-contact-phone">{{ row.contactPhone || row.phone || '-' }}</span></template></el-table-column>
+                <el-table-column prop="source" label="客户来源" width="100" show-overflow-tooltip />
+                <el-table-column label="需求标签" min-width="160"><template #default="{row}"><div class="private-demand-tags"><el-tag v-for="tag in (Array.isArray(row.serviceInterest) ? row.serviceInterest : [row.serviceInterest]).filter(Boolean).slice(0,2)" :key="tag" size="small">{{ tag }}</el-tag></div></template></el-table-column>
+                <el-table-column label="意向等级" width="100"><template #default="{row}"><span :class="['crm-intent-box', row.markerColor || 'middle']">{{ crmMarkerColorOptions.find(item => item.value === (row.markerColor || 'middle'))?.label || '中意向' }}</span></template></el-table-column>
+                <el-table-column label="最近互动" width="130"><template #default="{row}"><div class="private-interaction"><strong>{{ row.latestCommunicationTime || row.lastFollowAt || '-' }}</strong><span>{{ row.latestCommunicationMethod || row.communicationStatus || '' }}</span></div></template></el-table-column>
+                <el-table-column prop="ownerName" label="负责人" width="88"><template #default="{row}">{{ row.ownerName || row.createdByName || '-' }}</template></el-table-column>
+                <el-table-column label="下一步动作" min-width="300" fixed="right"><template #default="{row}"><div class="private-next-action" @click.stop><div class="private-action-buttons"><el-button size="small" @click="openCrmCustomer('private', row)">持续跟进</el-button><el-button v-if="opportunities.some(item => String(item.crmCustomerId) === String(row.id) && !item.archived)" size="small" type="success" @click="openOpportunity(opportunities.find(item => String(item.crmCustomerId) === String(row.id) && !item.archived))">查看商机</el-button><el-button v-else-if="can('opportunities:create')" size="small" type="primary" @click="openOpportunity({ crmCustomerId: row.id, sourceCustomerPool: row.poolType || 'private', customer: row.customerName, contact: row.contactName, phone: row.contactPhone, type: (Array.isArray(row.serviceInterest) ? row.serviceInterest.join(',') : (row.serviceInterest || '认证')), title: row.customerName + '-' + (Array.isArray(row.serviceInterest) ? row.serviceInterest.join(',') : (row.serviceInterest || '业务咨询')), source: row.source || '私域客户', owner: row.ownerName || user?.real_name, customerProfile: row })">转商机</el-button><el-button v-if="can('crm:update')" size="small" type="warning" plain @click="openReleaseCrmCustomer(row)">转公海</el-button></div><small v-if="row.markerColor==='high'">高意向客户，建议补齐预算与决策人后转商机</small><small v-else-if="row.releaseAt && row.releaseAt < new Date().toISOString().slice(0,10)">已超过释放日期，建议确认后转公海</small><small v-else>建议持续跟进并更新下一次联系时间</small></div></template></el-table-column>
+              </el-table>
+              <div class="private-table-foot private-pagination">
+                <span>第 {{ (crmPrivatePage - 1) * crmPrivatePageSize + 1 }}-{{ Math.min(crmPrivatePage * crmPrivatePageSize, crmPrivateDisplayTotal) }} 条，共 {{ crmPrivateDisplayTotal }} 条</span>
+                <el-pagination background layout="prev, pager, next, sizes" :current-page="crmPrivatePage" :page-size="crmPrivatePageSize" :page-sizes="[10, 20, 50, 100]" :total="crmPrivateDisplayTotal" @current-change="handleCrmPrivatePageChange" @size-change="handleCrmPrivatePageSizeChange" />
+              </div>
+            </section>
+            <button type="button" class="private-profile-drawer-tab" @click="selectMenu('customerProfiles')"><span>⚙</span><b>客户画像</b></button>
           </div>
-          <el-table class="project-ledger-table" :data="privateCustomers" stripe height="calc(100vh - 420px)">
-            <el-table-column label="意向标记" width="120" fixed="left"><template #default="{row}"><span :class="['crm-intent-box', row.markerColor || 'middle']">{{ crmMarkerColorOptions.find(item => item.value === (row.markerColor || 'middle'))?.label || '中意向' }}</span></template></el-table-column>
-            <el-table-column prop="customerCode" label="客户编号" width="150" fixed="left" />
-            <el-table-column prop="publicSourceOwnerName" label="前业务员" width="110" fixed="left"><template #default="{row}">{{ row.publicSourceOwnerName || '-' }}</template></el-table-column>
-            <el-table-column prop="customerName" label="客户名称" min-width="210" fixed="left" show-overflow-tooltip />
-            <el-table-column prop="contactName" label="联系人" width="110" />
-            <el-table-column prop="contactPhone" label="电话" width="140" />
-            <el-table-column prop="serviceInterest" label="认证项目" width="170" show-overflow-tooltip />
-            <el-table-column prop="opportunityStage" label="商机阶段" width="110"><template #default="{row}">{{ row.opportunityStage || '-' }}</template></el-table-column>
-            <el-table-column prop="communicationStatus" label="沟通状态" width="110" />
-            <el-table-column prop="createdByName" label="录入人" width="100" />
-            <el-table-column prop="createdAt" label="录入时间" width="140" />
-            <el-table-column prop="releaseAt" label="转公海时间" width="110" />
-            <el-table-column label="最近沟通记录" min-width="240" show-overflow-tooltip><template #default="{row}"><div class="crm-latest-record"><strong>{{ row.latestCommunicationContent || '暂无沟通记录' }}</strong><span v-if="row.latestCommunicationTime">{{ row.latestCommunicationTime }} · {{ row.latestCommunicationMethod }}</span></div></template></el-table-column>
-            <el-table-column label="操作" width="340" fixed="right"><template #default="{row}"><el-button text @click="openCrmCustomer('private', row)">编辑</el-button><el-button text @click="openPrivateFieldEdit(row)">商机信息</el-button><el-button v-if="can('crm:update')" text @click="openReleaseCrmCustomer(row)">释放公海</el-button><el-button v-if="can('opportunities:create')" text @click="openOpportunity({ crmCustomerId: row.id, sourceCustomerPool: row.poolType || 'private', customer: row.customerName, contact: row.contactName, phone: row.contactPhone, type: (Array.isArray(row.serviceInterest) ? row.serviceInterest.join(',') : (row.serviceInterest || '认证')), title: row.customerName + '-' + (Array.isArray(row.serviceInterest) ? row.serviceInterest.join(',') : (row.serviceInterest || '业务咨询')), source: row.source || '私域客户', owner: row.ownerName || user?.real_name, customerProfile: row })">转商机</el-button><el-button v-if="isSystemAdmin" text type="danger" @click="openCrmDelete(row)">删除</el-button></template></el-table-column>
-          </el-table>
+
+          <div class="private-archive-insights">
+            <section class="panel"><div class="panel-title-row"><h2>客户分层分布</h2><span class="muted-text">按真实意向标记统计</span></div><div class="private-level-chart"><div class="private-level-donut"><strong>{{ privateCustomers.length }}</strong><span>客户总数</span></div><div class="private-level-legend"><span><i class="high"></i>高意向 {{ privateCustomers.filter(row => row.markerColor==='high').length }}</span><span><i class="middle"></i>重点培育 {{ privateCustomers.filter(row => row.markerColor==='middle').length }}</span><span><i class="low"></i>低意向 {{ privateCustomers.filter(row => row.markerColor==='low').length }}</span></div></div></section>
+            <section class="panel"><div class="panel-title-row"><h2>客户来源分布</h2><span class="muted-text">当前私域客户来源</span></div><div class="private-source-bars"><article v-for="source in ['电话营销','客户转介绍','公海捞回','官网咨询']" :key="source"><label>{{ source }}</label><div><i :style="{width: Math.max(8, privateCustomers.length ? privateCustomers.filter(row => row.source===source).length / privateCustomers.length * 100 : 0) + '%'}"></i></div><b>{{ privateCustomers.filter(row => row.source===source).length }}</b></article></div></section>
+            <section class="panel"><div class="panel-title-row"><h2>今日跟进提醒</h2><el-button text @click="selectMenu('crmWorkbench')">查看更多</el-button></div><div class="private-reminder-list"><article v-for="row in crmTodayFollowRows.slice(0,5)" :key="'private-reminder-' + row.id" @click="openCrmCustomer('private', row)"><time>{{ row.nextFollowDate || '今天' }}</time><div><strong>{{ row.customerName }}</strong><span>{{ row.contactName || '联系人待补' }} · {{ row.communicationStatus || '待跟进' }}</span></div><el-tag size="small" type="warning">待进行</el-tag></article><el-empty v-if="!crmTodayFollowRows.length" description="今日暂无待跟客户" /></div></section>
+          </div>
         </section>
 
         <section v-if="active==='publicCustomers'" class="opportunity-page">
@@ -1028,7 +1032,7 @@ const appTemplate = `
               <el-button type="primary" @click="loadCrmCustomers('public')">查询</el-button>
             </div>
             <template v-if="crmPublicViewMode==='list'">
-            <el-table class="project-ledger-table crm-public-table" :data="publicCustomers" stripe height="calc(100vh - 340px)" @row-click="openPublicCrmCustomerDetail">
+            <el-table class="project-ledger-table crm-public-table" :data="pagedRows('publicCustomers', publicCustomers)" stripe height="calc(100vh - 340px)" @row-click="openPublicCrmCustomerDetail">
               <el-table-column prop="customerName" label="公司名称" min-width="220" fixed="left" show-overflow-tooltip />
               <el-table-column prop="serviceInterest" label="认证项目" width="170" show-overflow-tooltip />
               <el-table-column prop="customerLevel" label="重要程度" width="100" />
@@ -1039,12 +1043,14 @@ const appTemplate = `
               <el-table-column prop="createdAt" label="录入时间" width="140" />
               <el-table-column prop="publicSourceAt" label="转公海时间" width="140" />
               <el-table-column prop="publicSourceOwnerName" label="前业务员" width="110" />
-              <el-table-column label="操作" width="160" fixed="right"><template #default="{row}"><el-button text type="primary" @click.stop="claimCrmCustomer(row)">领取</el-button><el-button v-if="isSystemAdmin || hasRole('super_admin') || hasRole('operation_manager') || hasRole('investment_manager')" text @click.stop="openAssignCrmCustomer(row)">分配</el-button></template></el-table-column>
-            </el-table>
+              <el-table-column label="操作" width="210" fixed="right"><template #default="{row}"><el-button text type="primary" @click.stop="claimCrmCustomer(row)">领取</el-button><el-button v-if="isSystemAdmin || hasRole('super_admin') || hasRole('operation_manager') || hasRole('investment_manager')" text @click.stop="openAssignCrmCustomer(row)">分配</el-button><el-button v-if="isSystemAdmin" text type="danger" @click.stop="openCrmDelete(row)">删除</el-button></template></el-table-column>
+            </el-table>          <div class="table-pagination-bar desktop-only" v-if="tableTotal(publicCustomers) > 0">
+            <el-pagination background layout="total, sizes, prev, pager, next" :current-page="tablePage('publicCustomers').page" :page-size="tablePage('publicCustomers').pageSize" :page-sizes="[10, 20, 50, 100]" :total="tableTotal(publicCustomers)" @current-change="setTablePage('publicCustomers', $event)" @size-change="setTablePageSize('publicCustomers', $event)" />
+          </div>
             </template>
             <template v-else>
             <div class="crm-public-card-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;padding:16px 0;overflow-y:auto;height:calc(100vh - 340px)">
-              <el-card v-for="row in publicCustomers" :key="row.id" shadow="hover" class="crm-public-card" style="cursor:pointer" @click="openPublicCrmCustomerDetail(row)">
+              <el-card v-for="row in pagedRows('publicCustomers', publicCustomers)" :key="row.id" shadow="hover" class="crm-public-card" style="cursor:pointer" @click="openPublicCrmCustomerDetail(row)">
                 <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:8px">
                   <strong style="font-size:15px">{{ row.customerName }}</strong>
                   <el-tag :type="row.customerLevel==='高意向'?'danger':row.customerLevel==='中意向'?'warning':'info'" size="small">{{ row.customerLevel || '中意向' }}</el-tag>
@@ -1057,16 +1063,21 @@ const appTemplate = `
                 <div style="margin-top:12px;display:flex;gap:8px">
                   <el-button size="small" type="primary" @click.stop="claimCrmCustomer(row)">领取</el-button>
                   <el-button v-if="isSystemAdmin || hasRole('super_admin') || hasRole('operation_manager') || hasRole('investment_manager')" size="small" @click.stop="openAssignCrmCustomer(row)">分配</el-button>
+                  <el-button v-if="isSystemAdmin" size="small" type="danger" @click.stop="openCrmDelete(row)">删除</el-button>
                 </div>
               </el-card>
             </div>
+<!-- card-view-public-pagination-marker -->
+              <div class="table-pagination-bar desktop-only" v-if="tableTotal(publicCustomers) > 0">
+                <el-pagination background layout="total, sizes, prev, pager, next" :current-page="tablePage('publicCustomers').page" :page-size="tablePage('publicCustomers').pageSize" :page-sizes="[10, 20, 50, 100]" :total="tableTotal(publicCustomers)" @current-change="setTablePage('publicCustomers', $event)" @size-change="setTablePageSize('publicCustomers', $event)" />
+              </div>
             </template>
           </template>
 
           <template v-else>
             <section class="crm-public-detail-head">
               <div><h1>{{ crmPublicCustomerDetail.customerName }}</h1><span>公海客户</span></div>
-              <div><el-button @click="closePublicCrmCustomerDetail">返回公海客户池</el-button><el-button type="primary" @click="claimCrmCustomer(crmPublicCustomerDetail)">领取客户</el-button></div>
+              <div><el-button @click="closePublicCrmCustomerDetail">返回公海客户池</el-button><el-button type="primary" @click="claimCrmCustomer(crmPublicCustomerDetail)">领取客户</el-button><el-button v-if="isSystemAdmin" type="danger" @click="openCrmDelete(crmPublicCustomerDetail)">删除</el-button></div>
             </section>
             <section class="crm-public-info-card">
               <h2>基础信息</h2>
@@ -1197,6 +1208,224 @@ const appTemplate = `
           </template>
         </section>
 
+        <section v-if="active==='customerProfiles'" class="opportunity-page customer-profile-page">
+          <div class="screen-title module-title">
+            <div>
+              <h1>客户画像</h1>
+              <p>基于私域客户档案的实际需求、价格敏感度、时间节点和决策人，形成五维画像、AI判断和跟进策略。</p>
+            </div>
+            <div class="title-actions">
+              <el-button @click="loadCustomerProfiles">刷新数据</el-button>
+              <el-button type="primary" @click="generateCustomerProfileActionPlan">一键生成行动方案</el-button>
+            </div>
+          </div>
+
+          <input id="customer-profile-step-identify" class="customer-profile-step-toggle" type="radio" name="customer-profile-step" checked>
+          <input id="customer-profile-step-ai" class="customer-profile-step-toggle" type="radio" name="customer-profile-step">
+          <input id="customer-profile-step-marketing" class="customer-profile-step-toggle" type="radio" name="customer-profile-step">
+          <input id="customer-profile-step-review" class="customer-profile-step-toggle" type="radio" name="customer-profile-step">
+          <div class="customer-profile-flow">
+            <label for="customer-profile-step-identify"><strong>1. 需求画像</strong><span>五维评分、标签、基础档案</span></label>
+            <label for="customer-profile-step-ai"><strong>2. AI判断</strong><span>摘要、成交判断、风险策略</span></label>
+            <label for="customer-profile-step-marketing"><strong>3. AI跟进</strong><span>话术、方案、报价策略</span></label>
+            <label for="customer-profile-step-review"><strong>4. 复盘沉淀</strong><span>时间线、待办、风险预警</span></label>
+          </div>
+
+          <div class="metric-grid opportunity-metrics">
+            <div class="metric"><label>画像客户数</label><b>{{ customerProfileMetrics.total }}</b></div>
+            <div class="metric warn"><label>高价值客户</label><b>{{ customerProfileMetrics.highValue }}</b></div>
+            <div class="metric"><label>平均评分</label><b>{{ customerProfileMetrics.avgScore }}</b></div>
+            <div class="metric"><label>预计金额</label><b>{{ money(customerProfileMetrics.amount) }}</b></div>
+            <div class="metric danger"><label>风险客户</label><b>{{ customerProfileMetrics.risk }}</b></div>
+          </div>
+
+          <div class="toolbar module-toolbar">
+            <el-input v-model="customerProfileKeyword" placeholder="搜索客户、联系人、业务类型、负责人" clearable />
+            <el-button @click="customerProfileKeyword=''">重置</el-button>
+            <el-tag type="info">当前选中：{{ selectedCustomerProfile?.customerName || '暂无客户' }}</el-tag>
+          </div>
+
+          <div class="customer-profile-layout">
+            <section class="panel customer-profile-list-panel">
+              <div class="panel-title-row"><h2>客户画像列表</h2><span class="muted-text">点击客户切换右侧画像详情</span></div>
+              <div class="customer-profile-list">
+                <article
+                  v-for="row in pagedRows('customerProfiles', filteredCustomerProfiles)"
+                  :key="row.id"
+                  :class="{active: selectedCustomerProfile?.id === row.id}"
+                  @click="selectCustomerProfile(row)"
+                >
+                  <header>
+                    <strong>{{ row.customerName }}</strong>
+                    <el-tag size="small" :type="row.riskLevel === '高' ? 'danger' : row.score >= 80 ? 'success' : 'warning'">{{ row.level }}</el-tag>
+                  </header>
+                  <p>{{ row.serviceInterest || row.latestOpportunity?.type || '业务咨询' }} · {{ row.ownerName || row.latestOpportunity?.owner || '未分配' }}</p>
+                  <div class="customer-profile-card-foot">
+                    <span>{{ row.demandMotives?.join('、') || '需求待识别' }}</span>
+                    <span>{{ row.decisionRoles?.join('、') || '决策人待确认' }}</span>
+                    <span>评分 {{ row.score }}</span>
+                    <span>成交率 {{ row.probability }}%</span>
+                    <span>{{ money(row.estimatedAmount || row.latestOpportunity?.amount || 0) }}</span>
+                    <span>{{ row.stage }}</span>
+                    <span>{{ row.contactName || '联系人待补' }} · {{ row.contactPhone || '电话待补' }}</span>
+                    <span>下次跟进 {{ row.nextFollowDate || row.latestOpportunity?.nextDate || '待安排' }}</span>
+                  </div>
+                </article>
+                <el-empty v-if="!filteredCustomerProfiles.length" description="暂无客户画像数据" />
+              </div>          <div class="table-pagination-bar desktop-only" v-if="tableTotal(filteredCustomerProfiles) > 0">
+            <el-pagination background layout="total, sizes, prev, pager, next" :current-page="tablePage('customerProfiles').page" :page-size="tablePage('customerProfiles').pageSize" :page-sizes="[10, 20, 50, 100]" :total="tableTotal(filteredCustomerProfiles)" @current-change="setTablePage('customerProfiles', $event)" @size-change="setTablePageSize('customerProfiles', $event)" />
+          </div>
+            </section>
+
+            <section class="panel customer-profile-main-panel" v-if="selectedCustomerProfile">
+              <div class="customer-profile-head">
+                <div class="customer-profile-avatar">{{ selectedCustomerProfile.shortName }}</div>
+                <div>
+                  <h2>{{ selectedCustomerProfile.customerName }}</h2>
+                  <p>{{ selectedCustomerProfile.industry || '未填写行业' }} · {{ selectedCustomerProfile.region || '未填写地区' }} · {{ selectedCustomerProfile.source || '私域客户' }}</p>
+                  <div class="customer-profile-tags">
+                    <el-tag v-for="tag in selectedCustomerProfile.tags" :key="tag" size="small" :type="customerProfileTagType(tag)">{{ tag }}</el-tag>
+                  </div>
+                </div>
+              </div>
+              <div class="customer-profile-detail-grid">
+                <article><label>联系人</label><strong>{{ selectedCustomerProfile.contactName || '-' }}</strong><span>{{ selectedCustomerProfile.contactPhone || '-' }}</span></article>
+                <article><label>意向业务</label><strong>{{ selectedCustomerProfile.serviceInterest || selectedCustomerProfile.latestOpportunity?.type || '-' }}</strong><span>{{ selectedCustomerProfile.demandMotives?.join('、') || '实际需求待补' }}</span></article>
+                <article><label>五维评分</label><strong>{{ selectedCustomerProfile.score }} / 100</strong><span>{{ selectedCustomerProfile.level }}</span></article>
+                <article><label>决策人</label><strong>{{ selectedCustomerProfile.decisionRoles?.join('、') || '待确认' }}</strong><span>成交概率 {{ selectedCustomerProfile.probability }}%</span></article>
+              </div>
+              <div class="customer-profile-type-board">
+                <article class="customer-profile-type-card">
+                  <div class="customer-profile-card-title"><label>需求画像等级</label><em>观察</em></div>
+                  <strong>{{ selectedCustomerProfile.level }}</strong>
+                  <span>来自私域客户档案五维评分：需求匹配、时间紧迫、需求明确、决策人、价格接受。</span>
+                </article>
+                <article class="customer-profile-type-card">
+                  <div class="customer-profile-card-title"><label>客户实际需求</label><em>待补</em></div>
+                  <strong>{{ selectedCustomerProfile.demandMotives?.join('、') || '需求待确认' }}</strong>
+                  <span>推荐组合：{{ selectedCustomerProfile.certPackage || 'ISO9001基础版' }}</span>
+                </article>
+                <article class="customer-profile-type-card">
+                  <div class="customer-profile-card-title"><label>决策点建议</label><em>收口</em></div>
+                  <strong>主：{{ selectedCustomerProfile.decisionPoint?.primary || '必要性' }}</strong>
+                  <div class="customer-profile-factor-list">
+                    <span>主 {{ selectedCustomerProfile.decisionPoint?.primary || '必要性' }}</span>
+                    <span v-for="point in selectedCustomerProfile.decisionPoint?.secondary || []" :key="'secondary-' + point">次 {{ point }}</span>
+                    <span v-for="point in selectedCustomerProfile.decisionPoint?.watch || []" :key="'watch-' + point">观察 {{ point }}</span>
+                  </div>
+                  <span>{{ selectedCustomerProfile.decisionPoint?.reason || selectedCustomerProfile.profileType?.playbook || '补齐认证用途、预算和时间节点' }}</span>
+                </article>
+                <article class="customer-profile-type-card">
+                  <div class="customer-profile-card-title"><label>画像风险</label><em>风险</em></div>
+                  <strong>{{ selectedCustomerProfile.profileType?.blocker || selectedCustomerProfile.blocker }}</strong>
+                  <span>{{ selectedCustomerProfile.profileType?.risk || selectedCustomerProfile.blocker }}</span>
+                </article>
+              </div>
+              <div class="customer-profile-ai-grid">
+                <div class="customer-profile-score">
+                  <svg class="customer-profile-radar-svg" viewBox="0 0 220 220" role="img" aria-label="客户画像雷达图">
+                    <polygon points="110,26 188,85 158,178 62,178 32,85" fill="#f8fafc" stroke="#d9e3ee" />
+                    <polygon points="110,52 163,92 143,155 77,155 57,92" fill="none" stroke="#d9e3ee" />
+                    <polygon points="110,78 139,99 127,132 93,132 81,99" fill="none" stroke="#d9e3ee" />
+                    <line x1="110" y1="26" x2="110" y2="194" stroke="#d9e3ee" />
+                    <line x1="32" y1="85" x2="188" y2="85" stroke="#d9e3ee" />
+                    <line x1="188" y1="85" x2="62" y2="178" stroke="#d9e3ee" />
+                    <line x1="158" y1="178" x2="32" y2="85" stroke="#d9e3ee" />
+                    <line x1="62" y1="178" x2="110" y2="26" stroke="#d9e3ee" />
+                    <polygon :points="selectedCustomerProfile.radarPoints" fill="rgba(37,99,235,.22)" stroke="#2563eb" stroke-width="3" />
+                    <text x="110" y="16" text-anchor="middle">匹配</text>
+                    <text x="205" y="88" text-anchor="middle">紧迫</text>
+                    <text x="164" y="208" text-anchor="middle">明确</text>
+                    <text x="56" y="208" text-anchor="middle">决策</text>
+                    <text x="15" y="88" text-anchor="middle">价格</text>
+                  </svg>
+                  <div class="customer-profile-radar-caption"><b>{{ selectedCustomerProfile.score }}</b><span>综合画像评分</span></div>
+                  <div class="customer-profile-radar-bars">
+                    <div v-for="item in selectedCustomerProfile.radarBars" :key="item.label" class="customer-profile-barline">
+                      <span>{{ item.label }}</span>
+                      <div><i :style="{ width: item.value + '%' }"></i></div>
+                      <span>{{ item.score || item.value }}</span>
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <div class="customer-profile-ai-card">
+                    <h3>AI客户摘要</h3>
+                    <p>{{ selectedCustomerProfile.aiSummary }}</p>
+                  </div>
+                  <div class="customer-profile-ai-card">
+                    <h3>AI成交判断</h3>
+                    <p>{{ selectedCustomerProfile.dealJudgement }}</p>
+                  </div>
+                  <div class="customer-profile-ai-card success">
+                    <h3>AI跟进策略</h3>
+                    <p>{{ selectedCustomerProfile.nextAction }}</p>
+                  </div>
+                  <div class="customer-profile-ai-card warn">
+                    <h3>风险推导链</h3>
+                    <p>{{ selectedCustomerProfile.riskChain }}</p>
+                    <div class="customer-profile-risk-tags"><span v-for="tag in selectedCustomerProfile.riskTags" :key="tag">{{ tag }}</span></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel customer-profile-side-panel" v-if="selectedCustomerProfile">
+              <div class="panel-title-row"><h2>AI营销生成器</h2></div>
+              <div class="customer-profile-strategy-card">
+                <strong>{{ selectedCustomerProfile.level }} · {{ selectedCustomerProfile.demandMotives?.join('、') || '需求待识别' }}</strong>
+                <p>{{ selectedCustomerProfile.profileType?.nextAction || selectedCustomerProfile.nextAction }}</p>
+              </div>
+              <el-radio-group v-model="customerProfileScene" class="customer-profile-scenes">
+                <el-radio-button label="quote">报价后跟进</el-radio-button>
+                <el-radio-button label="budget">确认预算</el-radio-button>
+                <el-radio-button label="material">催资料</el-radio-button>
+                <el-radio-button label="contract">催合同</el-radio-button>
+                <el-radio-button label="silent">沉默唤醒</el-radio-button>
+                <el-radio-button label="lost">流失复联</el-radio-button>
+              </el-radio-group>
+              <el-select v-model="customerProfileTone" class="customer-profile-tone">
+                <el-option label="稳健专业" value="稳健专业" />
+                <el-option label="亲和推进" value="亲和推进" />
+                <el-option label="主管介入" value="主管介入" />
+              </el-select>
+              <el-input v-model="customerProfileContext" type="textarea" :rows="4" placeholder="补充客户上下文，如预算、投标时间、上次沟通重点" />
+              <div class="customer-profile-side-actions">
+                <el-button type="primary" @click="generateCustomerProfileScript">生成话术</el-button>
+                <el-button @click="copyCustomerProfileScript">复制</el-button>
+              </div>
+              <div class="customer-profile-script">{{ customerProfileScript }}</div>
+            </section>
+          </div>
+
+          <div class="customer-profile-review-grid" v-if="selectedCustomerProfile">
+            <section class="panel">
+              <div class="panel-title-row">
+                <h2>跟进时间线与AI复盘</h2>
+                <el-button text @click="addCustomerProfileFollowRecord">模拟新增通话记录</el-button>
+              </div>
+              <div class="customer-profile-timeline">
+                <article v-for="item in selectedCustomerProfile.timeline" :key="item.key">
+                  <time>{{ item.date || '未记录日期' }}</time>
+                  <div><strong>{{ item.title }}</strong><p>{{ item.content }}</p></div>
+                </article>
+              </div>
+            </section>
+            <section class="panel">
+              <div class="panel-title-row">
+                <h2>AI待办清单</h2>
+                <el-button text @click="createCustomerProfileTasks">生成待办</el-button>
+              </div>
+              <div class="customer-profile-task-list">
+                <label v-for="(task, index) in customerProfileTasks" :key="index">
+                  <el-checkbox v-model="task.done" />
+                  <span>{{ task.text }}</span>
+                </label>
+              </div>
+            </section>
+          </div>
+        </section>
+
         <section v-if="active==='opportunities'" class="opportunity-page">
           <div class="screen-title"><div><h1>商机跟踪</h1><p>从私域客户档案转入商机，不可直接新增；以跟进中、成交、丢单管理商机结果</p></div></div>
           <div class="metric-grid opportunity-metrics">
@@ -1212,7 +1441,7 @@ const appTemplate = `
           </div>
           <section class="panel">
             <div class="panel-title-row"><h2>待跟进商机</h2><span class="muted-text">结果为“跟进中”的商机固定在此推进</span></div>
-            <el-table :data="waitingOpportunities" stripe>
+            <el-table :data="pagedRows('waitingOpportunities', waitingOpportunities)" stripe>
               <el-table-column prop="code" label="商机编号" width="140" />
               <el-table-column prop="customer" label="客户名称" min-width="170" show-overflow-tooltip />
               <el-table-column prop="title" label="商机名称" min-width="220" show-overflow-tooltip />
@@ -1222,11 +1451,13 @@ const appTemplate = `
               <el-table-column label="最新跟进" min-width="240" show-overflow-tooltip><template #default="{row}">{{ latestOpportunityRecord(row)?.record || '暂无跟进记录' }}</template></el-table-column>
               <el-table-column prop="owner" label="负责人" width="100" />
               <el-table-column label="操作" width="300" fixed="right"><template #default="{row}"><el-button v-if="can('opportunities:update')" text @click="openOpportunity(row)">跟进编辑</el-button><el-button v-if="can('opportunities:update')" text type="success" @click="archiveOpportunity(row,'成交')">成单归档</el-button><el-button v-if="can('opportunities:update')" text type="danger" @click="archiveOpportunity(row,'丢单')">丢单归档</el-button></template></el-table-column>
-            </el-table>
+            </el-table>          <div class="table-pagination-bar desktop-only" v-if="tableTotal(waitingOpportunities) > 0">
+            <el-pagination background layout="total, sizes, prev, pager, next" :current-page="tablePage('waitingOpportunities').page" :page-size="tablePage('waitingOpportunities').pageSize" :page-sizes="[10, 20, 50, 100]" :total="tableTotal(waitingOpportunities)" @current-change="setTablePage('waitingOpportunities', $event)" @size-change="setTablePageSize('waitingOpportunities', $event)" />
+          </div>
           </section>
           <section class="panel">
             <div class="panel-title-row"><h2>归档记录</h2><el-radio-group v-model="opportunityView"><el-radio-button label="win">成单归档</el-radio-button><el-radio-button label="lost">丢单归档</el-radio-button></el-radio-group></div>
-            <el-table :data="filteredOpportunities" stripe>
+            <el-table :data="pagedRows('archivedOpportunities', filteredOpportunities)" stripe>
               <el-table-column prop="code" label="商机编号" width="140" />
               <el-table-column prop="customer" label="客户名称" min-width="170" />
               <el-table-column prop="title" label="商机名称" min-width="220" show-overflow-tooltip />
@@ -1234,67 +1465,513 @@ const appTemplate = `
               <el-table-column prop="archiveNote" :label="opportunityView==='win' ? '成单说明' : '丢单原因'" min-width="240" show-overflow-tooltip />
               <el-table-column prop="owner" label="负责人" width="100" />
               <el-table-column label="操作" width="260" fixed="right"><template #default="{row}"><el-button text @click="openOpportunity(row)">查看记录</el-button><el-button v-if="opportunityView==='win' && can('opportunities:update') && !row.convertedContractId" text type="success" @click="convertOpportunityToContract(row)">转合同</el-button><el-button v-if="opportunityView==='win' && row.convertedContractId" text type="primary" @click="convertOpportunityToContract(row)">查看合同</el-button><el-button v-if="opportunityView==='lost' && can('opportunities:update')" text type="danger" @click="returnOpportunityToPublic(row)">转公海客户池</el-button><el-button v-if="!isSalesConsultant && can('opportunities:delete')" text type="danger" @click="deleteOpportunity(row)">删除</el-button></template></el-table-column>
-            </el-table>
+            </el-table>          <div class="table-pagination-bar desktop-only" v-if="tableTotal(filteredOpportunities) > 0">
+            <el-pagination background layout="total, sizes, prev, pager, next" :current-page="tablePage('archivedOpportunities').page" :page-size="tablePage('archivedOpportunities').pageSize" :page-sizes="[10, 20, 50, 100]" :total="tableTotal(filteredOpportunities)" @current-change="setTablePage('archivedOpportunities', $event)" @size-change="setTablePageSize('archivedOpportunities', $event)" />
+          </div>
           </section>
         </section>
 
-        <section v-if="active==='contracts'" class="mobile-single-page contracts-page">
+        <section v-if="active==='quotations'" class="quotation-page" v-loading="quotationLoading">
+          <div class="screen-title quotation-title">
+            <div><h1>报价单管理</h1><p>从商机生成报价，支持审批、正式 PDF、版本留痕和客户结果跟踪</p></div>
+            <el-button v-if="isSystemAdmin || can('quotations:write')" type="primary" @click="openQuotation()"><el-icon><Plus /></el-icon>新建报价单</el-button>
+          </div>
+          <div class="quotation-kpis desktop-only">
+            <article><span>报价单总数</span><strong>{{ quotationStats.total }}</strong><small>当前查询范围</small></article>
+            <article><span>草稿</span><strong>{{ quotationStats.draft }}</strong><small>可继续编辑</small></article>
+            <article class="warn"><span>待审批</span><strong>{{ quotationStats.pending }}</strong><small>内容已锁定</small></article>
+            <article><span>报价总额</span><strong>{{ money(quotationStats.amount) }}</strong><small>含税金额合计</small></article>
+          </div>
+          <div class="toolbar quotation-toolbar">
+            <el-input v-model="quotationKeyword" clearable placeholder="搜索报价编号、客户或商机" @keyup.enter="loadQuotations"><template #prefix><el-icon><Search /></el-icon></template></el-input>
+            <el-select v-model="quotationStatus" @change="loadQuotations"><el-option v-for="item in ['全部','草稿','待审批','已驳回','已通过','已发送','客户已接受','已作废']" :key="item" :label="item" :value="item" /></el-select>
+            <el-button @click="quotationKeyword=''; quotationStatus='全部'; loadQuotations()">重置</el-button>
+          </div>
+          <section class="panel quotation-ledger">
+            <div class="panel-title-row"><h2>报价单台账</h2><span class="muted-text">正式提交后锁定内容，修改需新建版本</span></div>
+            <el-table :data="quotations" stripe empty-text="暂无报价单">
+              <el-table-column prop="quote_no" label="报价编号" width="155" />
+              <el-table-column prop="version_no" label="版本" width="72"><template #default="{row}">V{{ row.version_no || 1 }}</template></el-table-column>
+              <el-table-column prop="customer_name" label="客户名称" min-width="190" show-overflow-tooltip />
+              <el-table-column prop="opportunity_title" label="关联商机" min-width="180" show-overflow-tooltip />
+              <el-table-column prop="total_amount" label="含税金额" width="130" align="right"><template #default="{row}">{{ money(row.total_amount) }}</template></el-table-column>
+              <el-table-column prop="seal_name" label="电子印章" min-width="150"><template #default="{row}">{{ row.seal_name || '未选择' }}</template></el-table-column>
+              <el-table-column prop="status" label="状态" width="100"><template #default="{row}"><el-tag :type="quotationStatusType(row.status)">{{ row.status }}</el-tag></template></el-table-column>
+              <el-table-column prop="quote_date" label="报价日期" width="115" />
+              <el-table-column prop="owner_name" label="负责人" width="100" />
+              <el-table-column label="操作" width="390" fixed="right">
+                <template #default="{row}">
+                  <div class="quotation-workflow-actions">
+                    <el-button text @click="openQuotation(row)">{{ row.status==='草稿' ? '编辑' : '查看' }}</el-button>
+                    <el-button v-if="row.status==='待审批' && canApproveQuotation" text type="success" :loading="quotationWorkflowLoading===String(row.id)+'-approve'" @click="approveQuotation(row)">通过</el-button>
+                    <el-button v-if="row.status==='待审批' && canApproveQuotation" text type="danger" @click="rejectQuotation(row)">驳回</el-button>
+                    <el-button v-if="row.formal_file_path" text type="primary" :loading="quotationWorkflowLoading===String(row.id)+'-download'" @click="downloadFormalQuotation(row)">正式PDF</el-button>
+                    <el-button v-if="['已驳回','已通过','已发送','客户已接受','已作废'].includes(row.status) && (isSystemAdmin || can('quotations:write'))" text @click="copyQuotationVersion(row)">新版本</el-button>
+                    <el-button v-if="row.status==='已通过'" text type="primary" @click="markQuotationSent(row)">标记发送</el-button>
+                    <el-button v-if="row.status==='已发送'" text type="success" @click="acceptQuotation(row)">客户接受</el-button>
+                    <el-button v-if="['已通过','已发送'].includes(row.status) && canApproveQuotation" text type="danger" @click="voidQuotation(row)">作废</el-button>
+                    <el-button text @click="openQuotationAudits(row)">记录</el-button>
+                    <el-button v-if="row.status==='草稿' && (isSystemAdmin || can('quotations:write'))" text type="danger" @click="deleteQuotation(row)">删除</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </section>
+
+          <el-dialog v-model="quotationDialog" :title="quotationForm.id ? '编辑报价单' : '新建报价单'" width="94vw" top="3vh" destroy-on-close class="quotation-dialog" :before-close="confirmCloseQuotation">
+            <el-alert v-if="quotationForm.status==='已驳回'" :title="'驳回原因：' + (quotationForm.rejectReason || '未填写')" type="error" :closable="false" show-icon class="quotation-workflow-alert" />
+            <el-alert v-else-if="quotationForm.formalFileHash" :title="'正式文件已锁定 · SHA-256：' + quotationForm.formalFileHash" type="success" :closable="false" show-icon class="quotation-workflow-alert" />
+            <div class="quotation-editor-grid">
+              <el-form :model="quotationForm" label-position="top" :disabled="quotationForm.status!=='草稿'" class="quotation-form">
+                <section class="quotation-form-section">
+                  <h3>基本信息</h3>
+                  <div class="quotation-form-grid">
+                    <el-form-item label="关联商机" required class="quotation-opportunity-field">
+                      <el-select v-model="quotationForm.opportunityId" clearable filterable remote remote-show-suffix reserve-keyword
+                        placeholder="输入客户、商机名称、编号或联系人" no-data-text="请输入关键词搜索商机"
+                        :remote-method="searchQuotationOpportunities" :loading="quotationOpportunityLoading" @change="onQuotationOpportunityChange">
+                        <el-option v-for="row in quotationOpportunityOptions" :key="row.id" :label="(row.code || '') + ' ' + (row.customer || '') + ' - ' + (row.title || row.type || '商机')" :value="row.id">
+                          <div class="quotation-opportunity-option"><strong>{{ row.customer || '未填写客户' }} · {{ row.title || row.type || '商机' }}</strong><span>{{ row.code || '无编号' }} · {{ row.owner || '未分配' }} · {{ row.stage || row.resultStatus || '未标阶段' }}</span></div>
+                        </el-option>
+                      </el-select>
+                      <p v-if="selectedQuotationOpportunity" class="quotation-opportunity-hint">联系人：{{ selectedQuotationOpportunity.contact || '未填写' }}<template v-if="quotationOpportunityReferenceAmount"> · 商机参考金额：{{ money(quotationOpportunityReferenceAmount) }}</template></p>
+                      <p v-else class="quotation-opportunity-hint">输入关键词后显示前30条有权限查看的商机。</p>
+                    </el-form-item>
+                    <el-form-item label="报价公司" class="quotation-company-field">
+                      <div class="quotation-company-picker"><el-select v-model="quotationForm.companyId" filterable placeholder="请选择报价公司" no-data-text="暂无报价公司" @change="onQuotationCompanyChange"><el-option v-for="row in quotationCompanies" :key="row.id" :label="row.company_name + (row.status==='停用' ? '（已停用）' : '')" :value="row.id" :disabled="row.status==='停用'" /></el-select></div>
+                      <div v-if="canManageQuotationCompanies" class="quotation-company-actions"><el-button text type="primary" @click="openQuotationCompany()">新增报价公司</el-button><el-button v-if="selectedQuotationCompany" text @click="openQuotationCompany(selectedQuotationCompany)">编辑当前公司</el-button></div>
+                      <p v-else-if="!quotationCompanies.length" class="quotation-company-empty">暂无可选报价公司，请联系管理员录入。</p>
+                    </el-form-item>
+                    <el-form-item label="客户名称"><el-input v-model="quotationForm.customerName" /></el-form-item>
+                    <el-form-item label="客户联系人"><el-input v-model="quotationForm.contactName" /></el-form-item>
+                    <el-form-item label="报价日期"><el-date-picker v-model="quotationForm.quoteDate" type="date" value-format="YYYY-MM-DD" /></el-form-item>
+                    <el-form-item label="报价有效期"><el-select v-model="quotationForm.validDays"><el-option label="15天" :value="15" /><el-option label="30天" :value="30" /><el-option label="60天" :value="60" /></el-select></el-form-item>
+                    <el-form-item label="发票类型" required><div class="quotation-invoice-type"><el-radio-group v-model="quotationForm.invoiceType"><el-radio-button label="专票">专票</el-radio-button><el-radio-button label="普票">普票</el-radio-button></el-radio-group><p>发票类型写入正式报价文件，不改变明细税率和报价金额。</p></div></el-form-item>
+                  </div>
+                </section>
+                <section class="quotation-form-section">
+                  <div class="quotation-section-head"><h3>报价明细</h3><el-button @click="addQuotationItem"><el-icon><Plus /></el-icon>添加项目</el-button></div>
+                  <div class="quotation-item-table">
+                    <div class="quotation-item-head"><span>服务项目</span><span>数量</span><span>单位</span><span>单价</span><span>税率</span><span>含税金额</span><span></span></div>
+                    <div v-for="(item,index) in quotationForm.items" :key="index" class="quotation-item-row">
+                      <el-input v-model="item.itemName" placeholder="服务项目" />
+                      <el-input-number v-model="item.quantity" :min="0" :precision="2" controls-position="right" />
+                      <el-select v-model="item.unitName"><el-option v-for="unit in ['项','次','人天','套']" :key="unit" :label="unit" :value="unit" /></el-select>
+                      <el-input-number v-model="item.unitPrice" :min="0" :precision="2" controls-position="right" />
+                      <el-select v-model="item.taxRate"><el-option label="0%" :value="0" /><el-option label="1%" :value="0.01" /><el-option label="3%" :value="0.03" /><el-option label="6%" :value="0.06" /></el-select>
+                      <strong>{{ money(Number(item.quantity||0)*Number(item.unitPrice||0)*(1+Number(item.taxRate||0))) }}</strong>
+                      <el-button text type="danger" aria-label="删除报价项目" @click="removeQuotationItem(index)"><el-icon><Delete /></el-icon></el-button>
+                    </div>
+                  </div>
+                  <div class="quotation-total-lines"><span>未税金额 <b>{{ money(quotationSubtotal) }}</b></span><span>税额 <b>{{ money(quotationTax) }}</b></span><strong>含税总价 {{ money(quotationTotal) }}</strong></div>
+                </section>
+                <section class="quotation-form-section">
+                  <h3>商务条款</h3>
+                  <div class="quotation-form-grid"><el-form-item label="付款方式"><el-input v-model="quotationForm.paymentTerms" /></el-form-item><el-form-item label="服务周期"><el-input v-model="quotationForm.serviceCycle" /></el-form-item><el-form-item label="报价说明" class="wide"><el-input v-model="quotationForm.notes" type="textarea" :rows="3" /></el-form-item></div>
+                </section>
+                <section class="quotation-form-section quotation-seal-control">
+                  <div class="quotation-section-head"><div><h3>电子印章</h3><p>可以选择已有印章，也可以上传新图片替换当前印章。</p></div></div>
+                  <el-form-item label="当前印章"><el-select v-model="quotationForm.sealId" clearable placeholder="请选择电子印章" @change="selectQuotationSeal"><el-option v-for="row in quotationSeals" :key="row.id" :label="row.seal_name" :value="row.id" /></el-select></el-form-item>
+                  <div v-if="isSystemAdmin || can('quotations:seal')" class="quotation-seal-replace"><el-input v-model="quotationSealUploadName" placeholder="新印章名称，未填写则使用公司名称" /><el-upload :http-request="replaceQuotationSeal" :show-file-list="false" accept=".png,.jpg,.jpeg,image/png,image/jpeg"><el-button><el-icon><Upload /></el-icon>上传并替换印章</el-button></el-upload></div>
+                  <div class="quotation-seal-position-control"><div><strong>正式文件位置</strong><span>X {{ Number(quotationForm.sealPositionX || 78).toFixed(1) }}% · Y {{ Number(quotationForm.sealPositionY || 82).toFixed(1) }}%</span></div><div><el-button @click="toggleQuotationSealPositioning">{{ quotationSealPositioning ? '位置调整中' : '位置已锁定' }}</el-button><el-button @click="resetQuotationSealPosition">恢复默认</el-button></div></div>
+                  <p class="quotation-security-note">草稿预览始终显示“模拟预览，非正式文件”水印。正式用印需审批后生成。</p>
+                </section>
+              </el-form>
+
+              <aside class="quotation-live-preview">
+                <div class="quotation-preview-label"><strong>实时模拟预览</strong><el-tag type="info">非正式文件</el-tag></div>
+                <div class="quotation-paper">
+                  <div class="quotation-watermark">模拟预览 非正式文件</div>
+                  <header><span>{{ quotationForm.companyName || '报价公司' }}</span><h2>报价单</h2><small>QUOTATION</small></header>
+                  <div class="quotation-paper-meta"><span>客户：<b>{{ quotationForm.customerName || '待填写' }}</b></span><span>编号：{{ quotationForm.quoteNo || '保存后生成' }}</span><span>联系人：{{ quotationForm.contactName || '-' }}</span><span>日期：{{ quotationForm.quoteDate }}</span></div>
+                  <table><thead><tr><th>服务项目</th><th>数量</th><th>单位</th><th>含税金额</th></tr></thead><tbody><tr v-for="(item,index) in quotationForm.items" :key="index"><td>{{ item.itemName || '待填写' }}</td><td>{{ item.quantity }}</td><td>{{ item.unitName }}</td><td>{{ money(Number(item.quantity||0)*Number(item.unitPrice||0)*(1+Number(item.taxRate||0))) }}</td></tr></tbody></table>
+                  <div class="quotation-paper-total">报价总计：<strong>{{ money(quotationTotal) }}</strong></div>
+                  <div class="quotation-paper-terms"><p><b>发票类型：</b>{{ quotationForm.invoiceType==='专票' ? '增值税专用发票' : quotationForm.invoiceType==='普票' ? '增值税普通发票' : '未指定' }}</p><p><b>付款方式：</b>{{ quotationForm.paymentTerms || '-' }}</p><p><b>服务周期：</b>{{ quotationForm.serviceCycle || '-' }}</p><p><b>报价说明：</b>{{ quotationForm.notes || '-' }}</p></div>
+                  <div class="quotation-paper-sign quotation-seal-positioned" :class="{editing: quotationSealPositioning && quotationForm.status==='草稿'}" :style="{left: Number(quotationForm.sealPositionX || 78) + '%', top: Number(quotationForm.sealPositionY || 82) + '%'}" @pointerdown="startQuotationSealDrag" @pointermove="moveQuotationSealDrag" @pointerup="endQuotationSealDrag" @pointercancel="endQuotationSealDrag"><img v-if="quotationSealPreviewUrl" :src="quotationSealPreviewUrl" alt="当前电子印章预览" draggable="false" /><div v-else class="quotation-seal-placeholder">未选择印章</div></div>
+                </div>
+              </aside>
+            </div>
+            <template #footer><el-button :disabled="quotationSaving" @click="requestCloseQuotation">关闭</el-button><el-button :disabled="quotationSaving" @click="previewQuotation">单独预览</el-button><el-button v-if="quotationForm.status==='草稿'" :loading="quotationSaving" @click="saveQuotation(false)">保存草稿</el-button><el-button v-if="quotationForm.status==='草稿'" type="primary" :loading="quotationSaving" @click="saveQuotation(true)">提交审批</el-button></template>
+          </el-dialog>
+
+          <el-dialog v-model="quotationCompanyDialog" :title="quotationCompanyForm.id ? '编辑报价公司' : '新增报价公司'" width="720px" append-to-body destroy-on-close class="quotation-company-dialog">
+            <el-alert title="报价人可选择公司名称，开户行及账号仅授权管理人员可维护。" type="info" :closable="false" show-icon />
+            <el-form :model="quotationCompanyForm" label-position="top" class="quotation-company-form">
+              <el-form-item label="公司全称" class="wide" required><el-input v-model="quotationCompanyForm.companyName" maxlength="200" show-word-limit /></el-form-item>
+              <el-form-item label="公司简称"><el-input v-model="quotationCompanyForm.shortName" maxlength="100" /></el-form-item>
+              <el-form-item label="统一社会信用代码"><el-input v-model="quotationCompanyForm.creditCode" maxlength="64" /></el-form-item>
+              <el-form-item label="开票抬头"><el-input v-model="quotationCompanyForm.invoiceTitle" maxlength="200" placeholder="默认使用公司全称" /></el-form-item>
+              <el-form-item label="纳税人识别号"><el-input v-model="quotationCompanyForm.invoiceTaxNo" maxlength="64" /></el-form-item>
+              <el-form-item label="地址及电话" class="wide"><el-input v-model="quotationCompanyForm.invoiceAddressPhone" maxlength="500" /></el-form-item>
+              <el-form-item label="开户行及账号" class="wide"><el-input v-model="quotationCompanyForm.invoiceBankAccount" maxlength="500" /></el-form-item>
+              <el-form-item label="状态"><el-select v-model="quotationCompanyForm.status"><el-option label="正常" value="正常" /><el-option label="停用" value="停用" /></el-select></el-form-item>
+              <el-form-item label="默认报价主体"><el-switch v-model="quotationCompanyForm.isDefault" active-text="设为默认" /></el-form-item>
+            </el-form>
+            <template #footer><el-button @click="quotationCompanyDialog=false">取消</el-button><el-button type="primary" :loading="quotationCompanySaving" @click="saveQuotationCompany">保存并选中</el-button></template>
+          </el-dialog>
+
+          <el-dialog v-model="quotationAuditDialog" title="报价单操作记录" width="760px" append-to-body>
+            <el-table :data="quotationAudits" stripe empty-text="暂无操作记录">
+              <el-table-column prop="created_at" label="时间" width="175" />
+              <el-table-column prop="operator_name" label="操作人" width="110" />
+              <el-table-column prop="action_type" label="动作" width="120"><template #default="{row}">{{ quotationAuditActionLabel(row.action_type) }}</template></el-table-column>
+              <el-table-column prop="action_detail" label="详情" min-width="300" show-overflow-tooltip />
+            </el-table>
+            <template #footer><el-button @click="quotationAuditDialog=false">关闭</el-button></template>
+          </el-dialog>
+
+          <el-dialog v-model="quotationPreviewDialog" title="报价单模拟预览" width="760px" class="quotation-preview-dialog"><div class="quotation-paper standalone"><div class="quotation-watermark">模拟预览 非正式文件</div><header><span>{{ quotationForm.companyName || '报价公司' }}</span><h2>报价单</h2><small>QUOTATION</small></header><div class="quotation-paper-meta"><span>客户：<b>{{ quotationForm.customerName || '待填写' }}</b></span><span>编号：{{ quotationForm.quoteNo || '保存后生成' }}</span><span>联系人：{{ quotationForm.contactName || '-' }}</span><span>日期：{{ quotationForm.quoteDate }}</span></div><table><thead><tr><th>服务项目</th><th>数量</th><th>单位</th><th>含税金额</th></tr></thead><tbody><tr v-for="(item,index) in quotationForm.items" :key="index"><td>{{ item.itemName || '待填写' }}</td><td>{{ item.quantity }}</td><td>{{ item.unitName }}</td><td>{{ money(Number(item.quantity||0)*Number(item.unitPrice||0)*(1+Number(item.taxRate||0))) }}</td></tr></tbody></table><div class="quotation-paper-total">报价总计：<strong>{{ money(quotationTotal) }}</strong></div><div class="quotation-paper-terms"><p><b>发票类型：</b>{{ quotationForm.invoiceType==='专票' ? '增值税专用发票' : quotationForm.invoiceType==='普票' ? '增值税普通发票' : '未指定' }}</p><p><b>付款方式：</b>{{ quotationForm.paymentTerms || '-' }}</p><p><b>服务周期：</b>{{ quotationForm.serviceCycle || '-' }}</p><p><b>报价说明：</b>{{ quotationForm.notes || '-' }}</p></div><div class="quotation-paper-sign quotation-seal-positioned" :class="{editing: quotationSealPositioning && quotationForm.status==='草稿'}" :style="{left: Number(quotationForm.sealPositionX || 78) + '%', top: Number(quotationForm.sealPositionY || 82) + '%'}" @pointerdown="startQuotationSealDrag" @pointermove="moveQuotationSealDrag" @pointerup="endQuotationSealDrag" @pointercancel="endQuotationSealDrag"><img v-if="quotationSealPreviewUrl" :src="quotationSealPreviewUrl" alt="当前电子印章预览" draggable="false" /><div v-else class="quotation-seal-placeholder">未选择印章</div></div></div></el-dialog>
+        </section>
+
+        <section v-if="active==='companyInfo'" class="company-info-page">
+          <div class="screen-title company-info-title">
+            <div><h1>公司信息</h1><p>统一维护签约主体、证照资料、合同模板和业务账号</p></div>
+            <el-button v-if="can('companyInfo:write')" type="primary" @click="openCompany()"><el-icon><Plus /></el-icon>新增公司</el-button>
+          </div>
+          <div class="company-info-kpis desktop-only">
+            <article><span>有效公司主体</span><strong>{{ companyInfoSummary.companies }}</strong><small>合同签约与开票主体</small></article>
+            <article><span>证照资料</span><strong>{{ companyInfoSummary.licenses }}</strong><small>营业执照及企业资质</small></article>
+            <article><span>有效合同模板</span><strong>{{ companyInfoSummary.templates }}</strong><small>按公司和业务分类维护</small></article>
+            <article :class="{warn: companyInfoSummary.alerts}"><span>证照到期提醒</span><strong>{{ companyInfoSummary.alerts }}</strong><small>60天内到期</small></article>
+          </div>
+          <div class="company-info-shell" v-loading="companyInfoLoading">
+            <aside class="company-info-list">
+              <div class="company-info-search"><el-input v-model="companyKeyword" clearable placeholder="搜索公司名称或信用代码" @keyup.enter="loadCompanyProfiles(false)"><template #prefix><el-icon><Search /></el-icon></template></el-input></div>
+              <button v-for="row in companyProfiles" :key="row.id" type="button" :class="{active:String(selectedCompanyId)===String(row.id)}" @click="selectCompany(row)"><span><strong>{{ row.short_name || row.company_name }}</strong><small>{{ row.credit_code || '未填写统一社会信用代码' }}</small></span><el-tag v-if="row.is_default" size="small" type="primary">默认主体</el-tag></button>
+              <div v-if="!companyProfiles.length" class="company-info-empty compact"><el-icon><OfficeBuilding /></el-icon><strong>暂无公司档案</strong><span>新增公司后可维护证照、模板和账号。</span></div>
+            </aside>
+            <main v-if="selectedCompany" class="company-info-detail">
+              <header class="company-detail-head"><div><div class="company-detail-tags"><el-tag :type="selectedCompany.status==='正常' ? 'success' : 'info'">{{ selectedCompany.status }}</el-tag><el-tag v-if="selectedCompany.is_default">默认签约主体</el-tag></div><h2>{{ selectedCompany.company_name }}</h2><p>{{ selectedCompany.registered_address || '未填写注册地址' }}</p></div><div v-if="can('companyInfo:write')"><el-button @click="openCompany(selectedCompany)">编辑档案</el-button><el-button type="danger" plain @click="deleteCompany(selectedCompany)">删除</el-button></div></header>
+              <el-tabs v-model="companyInfoTab" class="company-info-tabs">
+                <el-tab-pane label="基本信息" name="basic"><div class="company-basic-grid"><section><h3>工商信息</h3><dl><div><dt>公司简称</dt><dd>{{ selectedCompany.short_name || '-' }}</dd></div><div><dt>统一社会信用代码</dt><dd>{{ selectedCompany.credit_code || '-' }}</dd></div><div><dt>法定代表人</dt><dd>{{ selectedCompany.legal_representative || '-' }}</dd></div><div><dt>注册资本</dt><dd>{{ selectedCompany.registered_capital || '-' }}</dd></div><div><dt>成立日期</dt><dd>{{ selectedCompany.established_date || '-' }}</dd></div><div><dt>联系电话</dt><dd>{{ selectedCompany.contact_phone || '-' }}</dd></div></dl></section><section><h3>开票信息</h3><dl><div><dt>单位名称</dt><dd>{{ selectedCompany.invoice_title || selectedCompany.company_name }}</dd></div><div><dt>纳税人识别号</dt><dd>{{ selectedCompany.invoice_tax_no || '-' }}</dd></div><div><dt>地址及电话</dt><dd>{{ selectedCompany.invoice_address_phone || '-' }}</dd></div><div><dt>开户行及账号</dt><dd>{{ selectedCompany.invoice_bank_account || '-' }}</dd></div></dl></section><section class="wide"><h3>经营信息</h3><dl><div><dt>经营地址</dt><dd>{{ selectedCompany.business_address || '-' }}</dd></div><div><dt>电子邮箱</dt><dd>{{ selectedCompany.contact_email || '-' }}</dd></div><div><dt>经营范围</dt><dd>{{ selectedCompany.business_scope || '-' }}</dd></div><div><dt>备注</dt><dd>{{ selectedCompany.remark || '-' }}</dd></div></dl></section></div></el-tab-pane>
+                <el-tab-pane label="证照资料" name="licenses"><div class="company-tab-toolbar"><div><h3>证照资料</h3><span>营业执照、开户资料及企业资质统一归档</span></div><el-button v-if="can('companyInfo:write')" type="primary" @click="openCompanyLicense"><el-icon><Upload /></el-icon>上传证照</el-button></div><el-table :data="companyLicenses" stripe empty-text="暂无证照资料"><el-table-column prop="license_type" label="证照类型" min-width="150" /><el-table-column prop="certificate_no" label="证照编号" min-width="150" show-overflow-tooltip /><el-table-column label="有效期" min-width="180"><template #default="{row}">{{ row.long_term ? '长期有效' : ((row.valid_from || '-') + ' 至 ' + (row.valid_to || '-')) }}</template></el-table-column><el-table-column prop="status" label="状态" width="90"><template #default="{row}"><el-tag :type="row.status==='有效' ? 'success' : 'warning'">{{ row.status }}</el-tag></template></el-table-column><el-table-column prop="file_name" label="附件" min-width="180" show-overflow-tooltip /><el-table-column label="操作" width="150"><template #default="{row}"><el-button text @click="downloadCompanyFile(row)">下载</el-button><el-button v-if="can('companyInfo:write')" text type="danger" @click="deleteCompanyLicense(row)">删除</el-button></template></el-table-column></el-table></el-tab-pane>
+                <el-tab-pane label="合同模板" name="templates"><div class="company-tab-toolbar"><div><h3>合同模板</h3><span>新版本独立保存，历史合同仍可追溯原模板版本</span></div><el-button v-if="can('companyInfo:write')" type="primary" @click="openCompanyTemplate"><el-icon><Upload /></el-icon>上传模板</el-button></div><el-table :data="companyTemplates" stripe empty-text="暂无合同模板"><el-table-column prop="template_name" label="模板名称" min-width="210" /><el-table-column prop="template_category" label="业务分类" width="120" /><el-table-column prop="version_no" label="版本" width="90" /><el-table-column prop="effective_date" label="生效日期" width="120" /><el-table-column prop="status" label="状态" width="90"><template #default="{row}"><el-tag :type="row.status==='启用' ? 'success' : 'info'">{{ row.status }}</el-tag></template></el-table-column><el-table-column label="操作" width="230"><template #default="{row}"><el-button text @click="downloadCompanyFile(row)">下载</el-button><el-button v-if="can('companyInfo:write')" text @click="toggleCompanyTemplate(row)">{{ row.status==='启用' ? '停用' : '启用' }}</el-button><el-button v-if="can('companyInfo:write')" text type="danger" @click="deleteCompanyTemplate(row)">删除</el-button></template></el-table-column></el-table></el-tab-pane>
+                <el-tab-pane label="账号信息" name="accounts"><div class="company-tab-toolbar"><div><h3>账号信息</h3><span>银行与公共业务账号默认脱敏，查看完整内容会记录日志</span></div><el-button v-if="can('companyInfo:write')" type="primary" @click="openCompanyAccount()"><el-icon><Plus /></el-icon>新增账号</el-button></div><el-table :data="companyAccounts" stripe empty-text="暂无账号信息"><el-table-column prop="account_type" label="账号类型" width="120" /><el-table-column prop="account_name" label="账号名称" min-width="170" /><el-table-column prop="bank_name" label="开户银行/平台" min-width="150" /><el-table-column prop="account_value_masked" label="账号" min-width="190"><template #default="{row}"><span class="company-account-value" :class="{revealed:row.revealed}">{{ row.account_value_masked }}</span></template></el-table-column><el-table-column prop="manager_name" label="负责人" width="100" /><el-table-column prop="status" label="状态" width="85" /><el-table-column label="操作" width="235"><template #default="{row}"><el-button v-if="can('companyInfo:sensitive') && !row.revealed" text @click="revealCompanyAccount(row)">查看完整账号</el-button><el-button v-if="can('companyInfo:write')" text @click="openCompanyAccount(row)">编辑</el-button><el-button v-if="can('companyInfo:write')" text type="danger" @click="deleteCompanyAccount(row)">删除</el-button></template></el-table-column></el-table></el-tab-pane>
+              </el-tabs>
+            </main>
+            <main v-else class="company-info-empty"><el-icon><OfficeBuilding /></el-icon><strong>建立公司资料中心</strong><span>先新增签约主体，再维护营业执照、合同模板和账号信息。</span><el-button v-if="can('companyInfo:write')" type="primary" @click="openCompany()">新增公司</el-button></main>
+          </div>
+        </section>
+
+        <section v-if="active==='contracts'" class="mobile-single-page contracts-page contract-ops-v2 contract-ledger-unified-page">
+          <div class="screen-title desktop-only contract-v2-title contract-ledger-title-v3">
+            <div>
+              <h1>合同管理</h1>
+              <p>以合同台账为主入口，集中查看回款节点、预警事项和归档进度</p>
+            </div>
+            <div class="title-actions">
+              <el-button @click="openContractByCategory('certification')">新增认证合同</el-button>
+              <el-button type="primary" @click="openContractByCategory('other')">新增其他合同</el-button>
+            </div>
+          </div>
+
+          <div class="contract-v2-kpis contract-ledger-kpis-v3 desktop-only">
+            <article class="tone-blue"><i class="contract-kpi-mark"><el-icon><Tickets /></el-icon></i><span>合同总数</span><strong>{{ contractLedgerMoneySummary.total || 0 }}</strong><small>在管合同</small></article>
+            <article class="tone-amber"><i class="contract-kpi-mark"><el-icon><Clock /></el-icon></i><span>待回款金额 / 实际回款金额</span><strong>{{ money(contractLedgerMoneySummary.unpaidTotal) }} / {{ money(contractLedgerMoneySummary.paymentTotal) }}</strong><small>按当前合同分类统计</small></article>
+            <article class="danger tone-red"><i class="contract-kpi-mark"><el-icon><Bell /></el-icon></i><span>预警事项</span><strong>{{ contractLedgerMoneySummary.alertCount || 0 }}</strong><small>{{ contractLedgerMoneySummary.urgentCount || 0 }} 个紧急</small></article>
+            <article class="tone-cyan"><i class="contract-kpi-mark"><el-icon><FolderOpened /></el-icon></i><span>归档待补齐</span><strong>{{ contractLedgerMoneySummary.archivePending || 0 }}</strong><small>资料完整度跟踪</small></article>
+          </div>
+
+          <div class="contract-ledger-node-summary-v4 desktop-only">
+            <article v-for="item in contractLedgerNodeSummary" :key="item.key" :class="item.key">
+              <header><strong>{{ item.label }}待回款 / 实际回款</strong><span>{{ item.percent }}%</span></header>
+              <div class="contract-node-money-v4"><b>{{ money(item.unpaid) }}</b><em>/</em><b class="paid">{{ money(item.paid) }}</b></div>
+              <footer><span>预计 {{ money(item.expected) }}</span><i><b :style="{width: item.percent + '%'}"></b></i></footer>
+            </article>
+          </div>
+
+          <div class="contract-ledger-type-tabs-v3 desktop-only">
+            <button v-for="tab in contractLedgerTypeTabs" :key="tab.key" type="button" :class="{active: contractLedgerType===tab.key}" @click="contractLedgerType=tab.key; contractLedgerFilter='all'; resetTablePage('contracts')">
+              <div><strong>{{ tab.label }}</strong><span>{{ tab.desc }}</span></div>
+              <b>{{ tab.count }}</b>
+            </button>
+          </div>
+          <div class="contract-ledger-toolbar-v3 desktop-only">
+            <el-input v-model="keyword" placeholder="搜索合同编号、合同名称、客户、委托公司、关联业务" clearable @keyup.enter="loadContracts">
+              <template #prefix><el-icon><Search /></el-icon></template>
+            </el-input>
+            <div class="contract-ledger-filter-tabs-v3">
+              <button v-for="tab in contractLedgerFilterTabs" :key="tab.key" type="button" :class="{active: contractLedgerFilter===tab.key}" @click="contractLedgerFilter=tab.key">
+                <span>{{ tab.label }}</span><strong>{{ tab.count }}</strong>
+              </button>
+            </div>
+          </div>
+
           <div class="screen-title mobile-only mobile-root-heading">
-            <div><h1>合同回款</h1><p>重点合同、回款状态与即将到期事项</p></div>
-            <el-button type="primary" @click="openContract()">新增</el-button>
+            <div><h1>合同管理</h1><p>合同、回款、预警、归档一屏跟进</p></div>
+            <el-button type="primary" @click="openContractByCategory('certification')">新增合同</el-button>
           </div>
-          <div class="metric-grid mobile-contract-summary">
-            <div class="metric"><label>合同总数</label><b>{{ contractSummary.total || 0 }}</b></div>
-            <div class="metric"><label>合同金额</label><b>{{ money(contractSummary.contractTotal) }}</b></div>
-            <div class="metric"><label>采购金额</label><b>{{ money(contractSummary.purchaseTotal) }}</b></div>
-            <div class="metric"><label>已回款金额</label><b>{{ money(contractSummary.paymentTotal) }}</b></div>
-            <div class="metric warn"><label>未回款金额</label><b>{{ money(contractSummary.unpaidTotal) }}</b></div>
-            <div class="metric warn"><label>60天内到期</label><b>{{ contractSummary.expiringSoon || 0 }}</b></div>
-          </div>
-          <div class="toolbar">
-            <el-input v-model="keyword" placeholder="搜索合同编号、合同名称、客户、委托公司、关联业务" clearable @keyup.enter="loadContracts" />
-            <el-button @click="loadContracts">搜索</el-button>
-            <el-button type="primary" @click="openContract()">新增合同</el-button>
-          </div>
+
           <div class="mobile-filter-chips mobile-only">
             <button :class="{active: mobileContractFilter==='all'}" @click="mobileContractFilter='all'">全部</button>
             <button :class="{active: mobileContractFilter==='unpaid'}" @click="mobileContractFilter='unpaid'">待回款</button>
+            <button :class="{active: mobileContractFilter==='alert'}" @click="mobileContractFilter='alert'">预警</button>
+            <button :class="{active: mobileContractFilter==='archive'}" @click="mobileContractFilter='archive'">待归档</button>
             <button :class="{active: mobileContractFilter==='paid'}" @click="mobileContractFilter='paid'">已结清</button>
           </div>
+
           <div class="mobile-card-list mobile-contract-list mobile-only">
-            <article v-for="row in filteredMobileContracts" :key="row.id" @click="openContract(row)">
-              <header><strong>{{ row.contract_name }}</strong><el-tag size="small" :type="Number(row.unpaid_amount || 0) > 0 ? 'warning' : 'success'">{{ Number(row.unpaid_amount || 0) > 0 ? '待回款' : '已结清' }}</el-tag></header>
-              <p>{{ row.customer_name || row.client_company || '未填写客户' }} · {{ row.expiry_date || '未设置到期日' }}</p>
+            <article v-for="row in filteredMobileContracts" :key="row.id" @click="openContractPrototype(row)">
+              <header><strong>{{ row.contract_name }}</strong><el-tag size="small" :type="contractDueBadgeType(row)">{{ contractDueLabel(row) }}</el-tag></header>
+              <p>{{ row.customer_name || row.client_company || '未填写客户' }} · {{ row.owner_name || '未分配' }}</p>
               <div class="mobile-money"><span>合同 {{ money(row.contract_amount) }}</span><span>已回 {{ money(row.payment_amount) }}</span></div>
-              <div class="mobile-contract-foot"><b>待回款 {{ money(row.unpaid_amount) }}</b><span>查看详情 <el-icon><ArrowRight /></el-icon></span></div>
+              <div class="mobile-contract-foot"><b>待回款 {{ money(row.unpaid_amount) }}</b><span>查看闭环 <el-icon><ArrowRight /></el-icon></span></div>
             </article>
             <div v-if="!filteredMobileContracts.length" class="mobile-empty">当前筛选条件下暂无合同</div>
           </div>
-          <el-table class="desktop-data-table" :data="contracts" stripe>
-            <el-table-column prop="contract_no" label="合同编号" width="120" />
-            <el-table-column prop="contract_name" label="合同名称" min-width="200" show-overflow-tooltip />
-            <el-table-column prop="contract_type" label="合同类型" width="110" />
-            <el-table-column prop="customer_name" label="客户名称" min-width="150" show-overflow-tooltip />
-            <el-table-column prop="client_company" label="委托公司" min-width="150" show-overflow-tooltip />
-            <el-table-column prop="contract_amount" label="合同金额" width="115" align="right"><template #default="{row}">{{ money(row.contract_amount) }}</template></el-table-column>
-            <el-table-column prop="payment_amount" label="已回款" width="115" align="right"><template #default="{row}">{{ money(row.payment_amount) }}</template></el-table-column>
-            <el-table-column prop="unpaid_amount" label="未回款" width="115" align="right"><template #default="{row}">{{ money(row.unpaid_amount) }}</template></el-table-column>
-            <el-table-column prop="invoice_status" label="开票状态" width="110"><template #default="{row}"><el-tag :type="row.invoice_status==='已开票' ? 'success' : row.invoice_status==='部分开票' ? 'warning' : 'info'" round>{{ row.invoice_status }}</el-tag></template></el-table-column>
-            <el-table-column prop="contract_status" label="合同状态" width="110"><template #default="{row}"><el-tag round>{{ row.contract_status }}</el-tag></template></el-table-column>
-            <el-table-column prop="expiry_date" label="到期日期" width="115" />
-            <el-table-column label="操作" width="150" fixed="right">
-              <template #default="{row}">
-                <el-button text @click="openContract(row)">编辑</el-button>
-                <el-button text type="danger" @click="deleteContract(row)">删除</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
+
+          <section class="contract-ledger-unified-v3 desktop-only">
+            <div class="contract-ledger-list-v3">
+              <div class="contract-ledger-list-head-v3">
+                <div><h2>{{ contractLedgerType === 'other' ? '其他合同台账' : '认证合同台账' }}</h2><span>{{ contractLedgerType === 'other' ? '其他合同使用首付款、阶段款、尾款节点' : '认证合同使用初审、监审1、监审2回款节点' }}</span></div>
+                <small>当前 {{ tableTotal(contractLedgerRows) }} 条</small>
+              </div>
+
+              <article v-for="row in pagedRows('contracts', contractLedgerRows)" :key="row.id" class="contract-ledger-card-v3" @click="selectedContractPrototype=row">
+                <div class="contract-ledger-card-main-v3">
+                  <div class="contract-ledger-identity-v3">
+                    <div class="contract-ledger-tags-v3">
+                      <el-tag size="small">{{ row.contract_no }}</el-tag>
+                      <el-tag size="small" :type="contractDueBadgeType(row)">{{ contractDueLabel(row) }}</el-tag>
+                      <el-tag v-if="row.archiveMissing.length" size="small" type="danger" effect="light">资料缺失</el-tag>
+                    </div>
+                    <h3>{{ row.contract_name }}</h3>
+                    <p>{{ row.customer_name || row.client_company || '未填写客户' }} · {{ row.contract_type || '未分类' }} · 负责人 {{ row.owner_name || '未分配' }}</p>
+                    <div class="contract-ledger-money-strip-v3">
+                      <article><label>合同金额</label><b>{{ money(row.contract_amount) }}</b></article>
+                      <article class="paid"><label>实际回款</label><b>{{ money(row.payment_amount) }}</b></article>
+                      <article class="unpaid"><label>待回款</label><b>{{ money(row.unpaid_amount) }}</b></article>
+                    </div>
+                  </div>
+
+                  <div class="contract-ledger-payment-v3">
+                    <div class="contract-ledger-payment-head-v3"><strong>{{ row.contract_category === 'other' ? '通用回款节点' : '认证回款节点' }}</strong><span>点击节点登记实际回款</span></div>
+                    <div class="contract-ledger-payment-nodes-v3">
+                      <button v-for="plan in row.paymentPlans" :key="plan.stage + plan.date" type="button" class="contract-ledger-node-v3" :class="contractPaymentPlanTone(plan)" :style="{'--plan-progress': contractPaymentPlanPercent(plan) + '%'}" @click.stop="openContractPrototype(row)">
+                        <div><strong>{{ plan.stage }}</strong><em>{{ contractPaymentPlanStatus(plan) }}</em></div>
+                        <span>应回 <b>{{ money(plan.amount) }}</b></span>
+                        <span>实回 <b>{{ money(plan.paid) }}</b></span>
+                        <small>{{ plan.date || '未设日期' }}</small>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="contract-ledger-status-v3">
+                    <div class="contract-ledger-archive-v3">
+                      <div><strong>归档完整度</strong><span>{{ row.archiveProgress }}%</span></div>
+                      <i><b :style="{width: row.archiveProgress + '%'}"></b></i>
+                      <p>{{ row.archiveMissing.length ? '待补：' + row.archiveMissing.join('、') : '资料完整，可归档' }}</p>
+                    </div>
+                    <div class="contract-ledger-actions-v3">
+                      <el-button size="small" @click.stop="openContractPrototype(row)">查看闭环</el-button>
+                      <el-button size="small" text @click.stop="openContract(row)">编辑</el-button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <div v-if="!contractLedgerRows.length" class="contract-ledger-empty-v3">
+                <strong>当前筛选条件下暂无合同</strong>
+                <p>可以切换筛选条件，或新增合同后在这里统一跟进回款、预警和归档。</p>
+                <el-button type="primary" @click="openContractByCategory('certification')">新增合同</el-button>
+              </div>
+
+              <div class="table-pagination-bar desktop-only" v-if="tableTotal(contractLedgerRows) > 0">
+                <el-pagination background layout="total, sizes, prev, pager, next" :current-page="tablePage('contracts').page" :page-size="tablePage('contracts').pageSize" :page-sizes="[10, 20, 50, 100]" :total="tableTotal(contractLedgerRows)" @current-change="setTablePage('contracts', $event)" @size-change="setTablePageSize('contracts', $event)" />
+              </div>
+            </div>
+
+            <aside class="contract-ledger-side-v3" v-if="activeContractPrototype">
+              <header><span>当前合同</span><strong>{{ activeContractPrototype.contract_name }}</strong><small>{{ activeContractPrototype.contract_no }}</small></header>
+              <div class="contract-ledger-side-money-v3"><b>{{ money(activeContractPrototype.unpaid_amount) }}</b><span>待回款金额</span></div>
+              <div class="contract-ledger-side-kv-v3"><span>下次回款</span><b>{{ activeContractPrototype.next_payment_date || '未设置' }}</b></div>
+              <div class="contract-ledger-side-kv-v3"><span>归档完整度</span><b>{{ activeContractPrototype.archiveProgress }}%</b></div>
+              <div class="contract-ledger-side-kv-v3"><span>负责人</span><b>{{ activeContractPrototype.owner_name || '未分配' }}</b></div>
+              <div class="contract-ledger-todos-v3">
+                <article v-for="todo in contractLedgerTodoRows" :key="todo.title + todo.content" :class="{danger: todo.level==='紧急', warn: todo.level==='重要'}">
+                  <strong>{{ todo.title }}</strong><span>{{ todo.content }}</span>
+                </article>
+                <article v-if="!contractLedgerTodoRows.length"><strong>暂无待办</strong><span>当前合同暂无预警事项。</span></article>
+              </div>
+              <el-button type="primary" plain @click="openContractPrototype(activeContractPrototype)">打开闭环档案</el-button>
+            </aside>
+          </section>
+        </section>
+        <el-dialog v-model="contractPrototypeDrawer" width="72vw" top="8vh" class="contract-archive-dialog" :show-close="false">
+          <div v-if="selectedContractPrototype" class="contract-archive-modal-v3">
+            <header class="contract-archive-head-v3">
+              <div class="contract-archive-identity-v3">
+                <div class="contract-archive-tags-v3">
+                  <el-tag>{{ selectedContractPrototype.contract_no }}</el-tag>
+                  <el-tag :type="contractDueBadgeType(selectedContractPrototype)">{{ contractDueLabel(selectedContractPrototype) }}</el-tag>
+                  <el-tag v-if="selectedContractPrototype.archiveMissing.length" type="danger" effect="light">资料待补齐</el-tag>
+                </div>
+                <h2>{{ selectedContractPrototype.contract_name }}</h2>
+                <p>{{ selectedContractPrototype.customer_name || selectedContractPrototype.client_company || '未填写客户' }} · {{ selectedContractPrototype.contract_status }} · 负责人 {{ selectedContractPrototype.owner_name || '未分配' }}</p>
+              </div>
+              <div class="contract-archive-money-v3">
+                <article><span>合同金额</span><strong>{{ money(selectedContractPrototype.contract_amount) }}</strong></article>
+                <article class="paid"><span>已回款</span><strong>{{ money(selectedContractPrototype.payment_amount) }}</strong></article>
+                <article class="unpaid"><span>待回款</span><strong>{{ money(selectedContractPrototype.unpaid_amount) }}</strong></article>
+              </div>
+              <button class="contract-archive-close-v3" type="button" @click="contractPrototypeDrawer=false">×</button>
+            </header>
+
+            <div class="contract-archive-body-v3">
+              <main class="contract-archive-content-v3">
+                <section class="contract-archive-card-v3">
+                  <div class="contract-archive-card-head-v3"><h3>回款计划</h3><span>到账进度 {{ contractPaymentPercent(selectedContractPrototype) }}%</span></div>
+                  <div class="contract-archive-progress-v3"><i :style="{width: contractPaymentPercent(selectedContractPrototype) + '%'}"></i></div>
+                  <div class="contract-pay-timeline-v3">
+                    <article v-for="(plan,index) in selectedContractPrototype.paymentPlans" :key="plan.stage" :class="['contract-pay-step-v3 editable', Number(plan.paid || 0) >= Number(plan.amount || 0) ? 'done' : (index === 1 ? 'risk' : 'pending')]">
+                      <div class="step-icon-v3">{{ index + 1 }}</div>
+                      <div class="contract-pay-step-meta-v3"><strong>{{ plan.stage }}</strong><span>计划到账：{{ plan.date }} · {{ Number(plan.paid || 0) >= Number(plan.amount || 0) ? '已到账' : '待到账' }}</span></div>
+                      <div class="contract-pay-edit-v3 relaxed">
+                        <label><span>预计回款金额</span><el-input-number v-model="plan.amount" :min="0" :precision="2" controls-position="right" @change="updateContractPaymentPlan(selectedContractPrototype)" /></label>
+                        <label><span>预计到账时间</span><el-date-picker v-model="plan.date" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" @change="updateContractPaymentPlan(selectedContractPrototype)" /></label>
+                        <label><span>实际回款金额</span><el-input-number v-model="plan.paid" :min="0" :precision="2" controls-position="right" @change="updateContractPaymentPlan(selectedContractPrototype)" /></label>
+                      </div>
+                    </article>
+                  </div>
+                </section>
+
+                <section class="contract-archive-card-v3">
+                  <div class="contract-archive-card-head-v3"><h3>电子档案袋</h3><span>完整度 {{ selectedContractPrototype.archiveProgress }}%</span></div>
+                  <div class="archive-progress drawer-progress"><span :style="{width: selectedContractPrototype.archiveProgress + '%'}"></span></div>
+                  <div class="archive-file-tags archive-tags-v3">
+                    <el-tag v-for="file in selectedContractPrototype.archiveFiles" :key="file" size="small" effect="plain">{{ file }}</el-tag>
+                    <el-tag v-for="file in selectedContractPrototype.archiveMissing" :key="'missing-' + file" size="small" type="danger" effect="light">缺 {{ file }}</el-tag>
+                  </div>
+                </section>
+
+                <section class="contract-archive-card-v3">
+                  <div class="contract-archive-card-head-v3"><h3>操作留痕</h3><span>最近 4 条</span></div>
+                  <article v-for="item in contractPrototypeActions.slice(0, 4)" :key="item.id" class="contract-action-log-v3">
+                    <time>{{ item.date }}</time>
+                    <div><strong>{{ item.type }}</strong><span>{{ item.contractName }} · {{ item.owner }}</span><p>{{ item.content }}</p></div>
+                  </article>
+                </section>
+              </main>
+
+              <aside class="contract-action-panel-v3">
+                <section class="contract-archive-card-v3 todo">
+                  <div class="contract-archive-card-head-v3"><h3>当前待办</h3><span>{{ selectedContractPrototype.alerts.length + selectedContractPrototype.archiveMissing.length }} 项</span></div>
+                  <article v-for="alert in selectedContractPrototype.alerts.slice(0, 2)" :key="alert.type + alert.message"><strong>{{ alert.type }}</strong><span>{{ alert.message }}</span></article>
+                  <article v-if="selectedContractPrototype.archiveMissing.length"><strong>资料缺失</strong><span>缺少 {{ selectedContractPrototype.archiveMissing.join('、') }}</span></article>
+                  <article v-if="!selectedContractPrototype.alerts.length && !selectedContractPrototype.archiveMissing.length"><strong>无待办</strong><span>当前合同闭环状态正常</span></article>
+                </section>
+
+                <nav class="contract-action-tabs-v3">                  <button type="button" :class="{active: contractArchiveAction==='follow'}" @click="contractArchiveAction='follow'">补充跟进</button>
+                  <button type="button" :class="{active: contractArchiveAction==='alert'}" @click="contractArchiveAction='alert'">处理预警</button>
+                  <button type="button" :class="{active: contractArchiveAction==='archive'}" @click="contractArchiveAction='archive'">完成归档</button>
+                </nav>
+
+                <section class="contract-archive-card-v3 contract-action-form-v3">
+                  <template v-if="contractArchiveAction==='follow'">
+                    <h3>补充跟进</h3>
+                    <el-input placeholder="跟进方式，如电话 / 微信" />
+                    <el-input type="textarea" :rows="4" placeholder="记录本次沟通、开票或资料跟进情况" />
+                    <el-button type="primary" @click="addContractFollow(selectedContractPrototype)">添加跟进</el-button>
+                  </template>
+                  <template v-else-if="contractArchiveAction==='alert'">
+                    <h3>处理预警</h3>
+                    <el-input type="textarea" :rows="5" placeholder="填写预警处理结论和复核时间" />
+                    <el-button type="warning" @click="markContractAlertHandled(selectedContractPrototype.alerts[0] || selectedContractPrototype)">标记处理</el-button>
+                  </template>
+                  <template v-else>
+                    <h3>完成归档</h3>
+                    <p class="muted-text">{{ selectedContractPrototype.archiveMissing.length ? '仍缺少：' + selectedContractPrototype.archiveMissing.join('、') : '资料完整，可完成归档。' }}</p>
+                    <el-button type="primary" @click="archiveContractPrototype(selectedContractPrototype)">完成归档</el-button>
+                  </template>
+                </section>
+              </aside>
+            </div>
+
+            <footer class="contract-archive-footer-v3">
+              <span>居中档案面板替代左侧抽屉，回款、预警、归档和留痕集中处理。</span>
+              <div><el-button @click="contractPrototypeDrawer=false">关闭</el-button><el-button type="primary" @click="addContractFollow(selectedContractPrototype)">保存处理结果</el-button></div>
+            </footer>
+          </div>
+        </el-dialog>
+
+        <section v-if="active==='administration'" class="business-page administration-page" v-loading="administrationLoading">
+          <div class="screen-title administration-screen-title">
+            <div><h1>行政管理</h1><p>统一管理用车、报销、差旅、印章、办公用品、快递收发和访客接待。</p></div>
+            <div class="title-actions"><el-button @click="loadAdministration"><el-icon><Refresh /></el-icon>刷新</el-button><el-button type="primary" @click="openAdministrationRequest()">新建申请</el-button></div>
+          </div>
+          <div class="administration-nav">
+            <button :class="{active:administrationSection==='dashboard'}" @click="selectAdministrationSection('dashboard')">行政工作台</button>
+            <button v-for="item in administrationCategories" :key="item.key" :class="{active:administrationSection===item.key}" @click="selectAdministrationSection(item.key)">{{ item.label }}</button>
+            <button :class="{active:administrationSection==='ledger'}" @click="selectAdministrationSection('ledger')">行政台账</button>
+          </div>
+          <div class="project-summary-grid administration-metrics">
+            <div class="summary-card"><label>待处理事项</label><b>{{ administrationMetrics.pending }}</b><span>项</span></div>
+            <div class="summary-card"><label>今日用车</label><b>{{ administrationMetrics.todayVehicle }}</b><span>项</span></div>
+            <div class="summary-card cost"><label>本月报销</label><b>{{ money(administrationMetrics.reimbursementAmount) }}</b><span>元</span></div>
+            <div class="summary-card profit"><label>本月完成率</label><b>{{ administrationMetrics.completedRate }}</b><span>%</span></div>
+          </div>
+
+          <template v-if="administrationSection==='dashboard'">
+            <div class="administration-dashboard-grid">
+              <section class="panel administration-recent-panel">
+                <div class="panel-title-row"><div><h2>近期行政事项</h2><span class="muted-text">普通员工查看本人申请，行政主管查看全部事项</span></div><el-button text @click="selectAdministrationSection('ledger')">查看全部</el-button></div>
+                <el-table :data="administrationRows.slice(0,8)" stripe>
+                  <el-table-column prop="request_no" label="申请单号" width="170" />
+                  <el-table-column label="事项类型" width="110"><template #default="{row}">{{ administrationCategoryLabel(row.category) }}</template></el-table-column>
+                  <el-table-column prop="title" label="申请主题" min-width="190" show-overflow-tooltip />
+                  <el-table-column prop="applicant_name" label="申请人" width="100" />
+                  <el-table-column label="状态" width="100"><template #default="{row}"><el-tag :type="administrationStatusType(row.status)">{{ row.status }}</el-tag></template></el-table-column>
+                  <el-table-column label="操作" width="90"><template #default="{row}"><el-button text @click="viewAdministrationRequest(row)">查看</el-button></template></el-table-column>
+                </el-table>
+                <el-empty v-if="!administrationRows.length" description="暂无行政事项，点击右上角新建申请" />
+              </section>
+              <aside class="administration-side-stack">
+                <section class="panel"><div class="panel-title-row"><h2>快捷申请</h2></div><div class="administration-quick-grid"><button v-for="item in administrationCategories" :key="item.key" @click="openAdministrationRequest(item.key)"><b>{{ item.short }}</b><span>{{ item.label }}</span><small>{{ item.description }}</small></button></div></section>
+                <section class="panel administration-reminder-panel"><div class="panel-title-row"><h2>办理说明</h2></div><div class="administration-reminder"><strong>统一申请，过程留痕</strong><p>申请提交后进入部门审批，行政或财务人员在详情中推进处理状态。</p></div><div class="administration-reminder"><strong>业务数据相互关联</strong><p>报销和差旅可填写关联业务类型及编号，为后续合同、项目联动预留接口。</p></div></section>
+              </aside>
+            </div>
+          </template>
+
+          <template v-else>
+            <section class="panel administration-ledger-panel">
+              <div class="panel-title-row">
+                <div><h2>{{ currentAdministrationCategory?.label || '行政台账' }}</h2><span class="muted-text">{{ currentAdministrationCategory?.description || '汇总全部行政申请和处理状态' }}</span></div>
+                <div class="administration-filters"><el-input v-model="administrationKeyword" clearable placeholder="搜索单号、主题、申请人" @keyup.enter="loadAdministration" /><el-select v-model="administrationStatus" clearable placeholder="全部状态"><el-option v-for="status in ['待审批','行政处理','财务审核','待付款','已完成','已归档','已驳回','已取消']" :key="status" :label="status" :value="status" /></el-select><el-button @click="loadAdministration">查询</el-button><el-button @click="resetAdministrationFilters">重置</el-button><el-button type="primary" @click="openAdministrationRequest(currentAdministrationCategory?.key)">新建申请</el-button></div>
+              </div>
+              <el-table :data="administrationRows" stripe>
+                <el-table-column prop="request_no" label="申请单号" width="175" />
+                <el-table-column label="类型" width="105"><template #default="{row}">{{ administrationCategoryLabel(row.category) }}</template></el-table-column>
+                <el-table-column prop="title" label="申请主题" min-width="190" show-overflow-tooltip />
+                <el-table-column prop="applicant_name" label="申请人" width="100" />
+                <el-table-column prop="department" label="部门" width="120" show-overflow-tooltip />
+                <el-table-column prop="expected_date" label="办理日期" width="115" />
+                <el-table-column label="金额" width="115"><template #default="{row}">{{ money(row.amount) }}</template></el-table-column>
+                <el-table-column label="状态" width="105"><template #default="{row}"><el-tag :type="administrationStatusType(row.status)">{{ row.status }}</el-tag></template></el-table-column>
+                <el-table-column prop="current_node" label="当前节点" width="120" />
+                <el-table-column label="操作" width="150" fixed="right"><template #default="{row}"><el-button text @click="viewAdministrationRequest(row)">查看</el-button><el-button v-if="row.status==='待审批' || row.status==='已驳回'" text @click="openAdministrationRequest(row.category,row)">编辑</el-button><el-button v-if="canManageAdministration" text type="danger" @click="deleteAdministrationRequest(row)">删除</el-button></template></el-table-column>
+              </el-table>
+              <el-empty v-if="!administrationRows.length" description="暂无符合条件的行政事项" />
+            </section>
+          </template>
         </section>
 
+        <section v-if="false && active==='productServices'" class="business-page product-service-page">
+          <div class="screen-title"><div><h1>外采管理</h1><p>维护供应商和外采产品服务库，项目台账可复用供应商数据。</p></div><el-button :loading="productServiceLoading" @click="loadProductServices"><el-icon><Refresh /></el-icon>刷新</el-button></div>
+          <div class="project-summary-grid"><div class="summary-card"><label>供应商数量</label><b>{{ supplierSummary.total }}</b><span>家</span></div><div class="summary-card"><label>合作中</label><b>{{ supplierSummary.active }}</b><span>家</span></div><div class="summary-card cost"><label>外采产品服务</label><b>{{ productServiceSummary.total }}</b><span>项</span></div><div class="summary-card profit"><label>启用项</label><b>{{ productServiceSummary.active }}</b><span>项</span></div></div>
+          <div class="product-service-layout"><section class="panel"><div class="panel-title-row"><div><h2>供应商管理</h2><span class="muted-text">项目台账中的供应商来源于这里</span></div><div class="title-actions"><el-input v-model="productServiceKeyword" placeholder="搜索供应商" clearable @keyup.enter="loadProductServices" /><el-button @click="loadProductServices">搜索</el-button><el-button v-if="canMaintainProductServices" type="primary" @click="openSupplier">新增供应商</el-button></div></div><el-table :data="suppliers" v-loading="productServiceLoading" stripe height="360"><el-table-column prop="supplier_name" label="供应商名称" min-width="180" show-overflow-tooltip /><el-table-column prop="supplier_type" label="类型" width="110" /><el-table-column prop="contact_name" label="联系人" width="100" /><el-table-column prop="contact_phone" label="联系电话" width="130" /><el-table-column prop="status" label="状态" width="90" /><el-table-column prop="item_count" label="产品/服务" width="110" /><el-table-column prop="purchase_total" label="项目采购" width="110" /><el-table-column v-if="canMaintainProductServices" label="操作" width="130" fixed="right"><template #default="{row}"><el-button text @click="openSupplier(row)">编辑</el-button><el-button text type="danger" @click="deleteSupplier(row)">停用</el-button></template></el-table-column></el-table></section><section class="panel"><div class="panel-title-row"><div><h2>外采产品服务库</h2><span class="muted-text">按供应商维护可提供的产品或服务</span></div><el-button v-if="canMaintainProductServices" type="primary" @click="openProductServiceItem">新增产品/服务</el-button></div><el-table :data="productServiceItems" v-loading="productServiceLoading" stripe height="360"><el-table-column prop="item_name" label="产品/服务" min-width="180" show-overflow-tooltip /><el-table-column prop="item_type" label="类型" width="90" /><el-table-column prop="supplier_display_name" label="供应商" width="150" show-overflow-tooltip /><el-table-column prop="spec_content" label="规格/说明" min-width="180" show-overflow-tooltip /><el-table-column prop="unit" label="单位" width="80" /><el-table-column prop="reference_price" label="参考价" width="110" /><el-table-column prop="status" label="状态" width="90" /><el-table-column v-if="canMaintainProductServices" label="操作" width="130" fixed="right"><template #default="{row}"><el-button text @click="openProductServiceItem(row)">编辑</el-button><el-button text type="danger" @click="deleteProductServiceItem(row)">停用</el-button></template></el-table-column></el-table></section></div>
+        </section>
+        <section v-if="active==='productServices'" class="business-page product-service-page">
+          <div class="screen-title"><div><h1>外采管理</h1><p>维护供应商和外采产品服务库，项目台账可复用供应商数据。</p></div><el-button :loading="productServiceLoading" @click="loadProductServices"><el-icon><Refresh /></el-icon>刷新</el-button></div>
+          <div class="project-summary-grid"><div class="summary-card"><label>供应商数量</label><b>{{ supplierSummary.total }}</b><span>家</span></div><div class="summary-card"><label>合作中</label><b>{{ supplierSummary.active }}</b><span>家</span></div><div class="summary-card cost"><label>外采产品服务</label><b>{{ productServiceSummary.total }}</b><span>项</span></div><div class="summary-card profit"><label>启用项</label><b>{{ productServiceSummary.active }}</b><span>项</span></div></div>
+          <div class="product-service-layout"><section class="panel"><div class="panel-title-row"><div><h2>供应商管理</h2><span class="muted-text">项目台账中的供应商来源于这里</span></div><div class="title-actions"><el-input v-model="productServiceKeyword" placeholder="搜索供应商" clearable @keyup.enter="loadProductServices" /><el-button @click="loadProductServices">搜索</el-button><el-button v-if="canMaintainProductServices" type="primary" @click="openSupplier">新增供应商</el-button></div></div><el-table :data="suppliers" v-loading="productServiceLoading" stripe height="360"><el-table-column prop="supplier_name" label="供应商名称" min-width="180" show-overflow-tooltip /><el-table-column prop="supplier_type" label="类型" width="110" /><el-table-column prop="contact_name" label="联系人" width="100" /><el-table-column prop="contact_phone" label="联系电话" width="130" /><el-table-column prop="status" label="状态" width="90" /><el-table-column prop="item_count" label="产品/服务" width="110" /><el-table-column prop="purchase_total" label="项目采购" width="110" /><el-table-column v-if="canMaintainProductServices" label="操作" width="130" fixed="right"><template #default="{row}"><el-button text @click="openSupplier(row)">编辑</el-button><el-button text type="danger" @click="deleteSupplier(row)">停用</el-button></template></el-table-column></el-table></section><section class="panel"><div class="panel-title-row"><div><h2>外采产品服务库</h2><span class="muted-text">按供应商维护可提供的产品或服务</span></div><el-button v-if="canMaintainProductServices" type="primary" @click="openProductServiceItem">新增产品/服务</el-button></div><el-table :data="productServiceItems" v-loading="productServiceLoading" stripe height="360"><el-table-column prop="item_name" label="产品/服务" min-width="180" show-overflow-tooltip /><el-table-column prop="item_type" label="类型" width="90" /><el-table-column prop="supplier_display_name" label="供应商" width="150" show-overflow-tooltip /><el-table-column prop="spec_content" label="规格/说明" min-width="180" show-overflow-tooltip /><el-table-column prop="unit" label="单位" width="80" /><el-table-column prop="reference_price" label="参考价" width="110" /><el-table-column prop="status" label="状态" width="90" /><el-table-column v-if="canMaintainProductServices" label="操作" width="130" fixed="right"><template #default="{row}"><el-button text @click="openProductServiceItem(row)">编辑</el-button><el-button text type="danger" @click="deleteProductServiceItem(row)">停用</el-button></template></el-table-column></el-table></section></div>
+        </section>
         <section v-if="active==='operationTracking'" class="report-management operation-tracking-page">
+          <div class="report-tabs page-tabs operations-merge-tabs"><button class="active">销售报告</button><button v-if="canViewOperationReportTabs" @click="reportCenterTab='salesDaily';loadSalesDailyDashboard()">销售积分</button><button @click="reportCenterTab='salesDaily';loadSalesDailyDashboard()">报告留存</button></div>
+          <div v-if="isSalesConsultant" class="report-permission-note">销售顾问填报入口已保留：可继续填写和查看本人日报、周报、月报。</div>
+          <div class="report-tabs page-tabs operations-merge-tabs"><button :class="{active:reportCenterTab==='work'}" @click="reportCenterTab='work';loadWorkDailyRows()">日报填报</button><button v-if="canViewOperationReportTabs" :class="{active:reportCenterTab==='salesDaily'}" @click="reportCenterTab='salesDaily';loadSalesDailyDashboard()">团队日报</button><button v-if="canViewOperationReportTabs" :class="{active:reportCenterTab==='weekly'}" @click="reportCenterTab='weekly'">团队周报</button><button v-if="canViewOperationReportTabs" :class="{active:reportCenterTab==='monthly'}" @click="reportCenterTab='monthly'">团队月报</button></div>
           <div class="screen-title">
             <div>
-              <h1>运营事务跟踪</h1>
+              <h1>周报日报</h1>
               <p>{{ isSalesConsultant ? '围绕本人工作日报和工作周报进行跟踪' : '围绕运营周报/月报、工作日报、工作周报和报告归档进行统一跟踪' }}</p>
             </div>
             <div class="report-title-actions">
@@ -1708,6 +2385,10 @@ const appTemplate = `
                   <el-table :data="workDailyRows[day]" size="small" border>
                     <el-table-column prop="no" label="序号" width="60" />
                     <el-table-column prop="project" label="项目" min-width="130" />
+                    <el-table-column label="基础目标" width="120"><template #default="{row}"><el-input-number v-if="row.project!=='其他'" v-model="row.baseTarget" :min="0" :controls="false" disabled /><span v-else class="muted-text">-</span></template></el-table-column>
+                    <el-table-column label="挑战目标" width="120"><template #default="{row}"><el-input-number v-if="row.project!=='其他'" v-model="row.challengeTarget" :min="0" :controls="false" disabled /><span v-else class="muted-text">-</span></template></el-table-column>
+                    <el-table-column label="基础目标完成率" width="135"><template #default="{row}"><span v-if="row.project!=='其他'">{{ row.baseTarget ? Math.round(Number(row.actual || 0) / Number(row.baseTarget) * 100) + '%' : '-' }}</span><span v-else class="muted-text">-</span></template></el-table-column>
+                    <el-table-column label="挑战目标完成率" width="135"><template #default="{row}"><span v-if="row.project!=='其他'">{{ row.challengeTarget ? Math.round(Number(row.actual || 0) / Number(row.challengeTarget) * 100) + '%' : '-' }}</span><span v-else class="muted-text">-</span></template></el-table-column>
                     <el-table-column label="目标" width="120"><template #default="{row}"><el-input-number v-if="row.project!=='其他'" v-model="row.target" :min="0" :controls="false" :disabled="isSalesConsultant && workDailySaved[day]" /></template></el-table-column>
                     <el-table-column label="实际完成" width="120"><template #default="{row}"><el-input-number v-if="row.project!=='其他'" v-model="row.actual" :min="0" :controls="false" :disabled="isSalesConsultant && workDailySaved[day]" /></template></el-table-column>
                     <el-table-column label="接通" width="120"><template #default="{row}"><el-input-number v-if="row.project==='电话数量'" v-model="row.connected" :min="0" :controls="false" :disabled="isSalesConsultant && workDailySaved[day]" /><span v-else class="muted-text">-</span></template></el-table-column>
@@ -1743,7 +2424,7 @@ const appTemplate = `
               <el-table-column prop="owner" label="提交人" width="110" />
               <el-table-column prop="updated" label="更新时间" width="180" />
               <el-table-column prop="status" label="状态" width="110"><template #default="{row}"><el-tag :type="row.status==='已提交' ? 'success' : row.status==='草稿' ? 'warning' : 'info'">{{ row.status }}</el-tag></template></el-table-column>
-            <el-table-column label="操作" width="280"><template #default="{row}"><el-button text @click="viewReport(row)">查看</el-button><el-button text @click="editReport(row)">编辑</el-button><el-button text @click="exportSavedReport(row)">导出Word</el-button><el-button v-if="isSystemAdmin" text type="danger" @click="deleteReport(row)">删除</el-button></template></el-table-column>
+            <el-table-column label="操作" width="280"><template #default="{row}"><el-button v-if="canViewOperationReport(row)" text @click="viewReport(row)">查看</el-button><el-button v-if="canEditOperationReport(row)" text @click="editReport(row)">编辑</el-button><el-button v-if="canExportOperationReport(row)" text @click="exportSavedReport(row)">导出Word</el-button><el-button v-if="isSystemAdmin" text type="danger" @click="deleteReport(row)">删除</el-button></template></el-table-column>
             </el-table>
           </section>
         </section>
@@ -1924,10 +2605,12 @@ const appTemplate = `
           <div class="data-backup-head">
             <div>
               <h1>数据备份专区</h1>
-              <p>集中查看批量操作产生的备份，支持明细审计、授权恢复和彻底删除。</p>
+            <p>集中查看批量操作和全量备份记录，支持明细审计、日志查看和文件下载。</p>
             </div>
-            <el-button type="primary" :loading="dataBackupLoading" @click="loadDataBackup"><el-icon><Refresh /></el-icon>刷新</el-button>
+            <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><el-button :loading="dataBackupLoading" @click="loadDataBackup"><el-icon><Refresh /></el-icon>刷新</el-button><el-button type="primary" :loading="dataBackupLoading" @click="createFullBackup">立即全量备份</el-button></div>
           </div>
+
+          <div class="data-backup-panel" style="margin-bottom:16px"><div class="panel-title-row"><h2>全量备份记录</h2><span class="muted-text">备份文件和执行日志</span></div><el-table :data="fullBackupList" v-loading="dataBackupLoading" stripe row-key="id"><el-table-column type="expand" width="44"><template #default="{row}"><div style="padding:12px;background:#f8fafc;white-space:pre-wrap;font-size:12px">{{ fullBackupExpandedRows[row.id]?.logText || row.log_text || row.message || '暂无日志' }}</div></template></el-table-column><el-table-column prop="backup_no" label="备份编号" min-width="190" /><el-table-column prop="file_name" label="文件名" min-width="220" show-overflow-tooltip /><el-table-column prop="status" label="状态" width="100" /><el-table-column prop="created_at" label="创建时间" width="170" /><el-table-column label="操作" width="150" fixed="right"><template #default="{row}"><el-button text size="small" @click="loadFullBackupLogs(row)">查看日志</el-button><el-button text size="small" type="primary" @click="downloadFullBackup(row)">下载</el-button></template></el-table-column></el-table></div>
 
           <div class="data-backup-kpis">
             <article>
@@ -2099,7 +2782,7 @@ const appTemplate = `
     </div>
     <template #footer><el-button @click="knowledgePreviewDialog=false">关闭</el-button><el-button type="primary" @click="downloadKnowledge(selectedKnowledgeFile)">下载</el-button></template>
   </el-dialog>
-  <el-dialog v-model="announcementDialog" title="运营事务通知" width="760px">
+  <el-dialog v-model="announcementDialog" title="信息发布" width="760px">
     <el-form :model="announcementForm" label-width="90px" class="project-form">
       <el-form-item label="通知标题" class="full"><el-input v-model="announcementForm.title" placeholder="请输入通知标题" :disabled="!canManageAnnouncements" /></el-form-item>
       <el-form-item label="发布范围"><el-input v-model="announcementForm.scope" placeholder="例如：全员、认证组、商务组" :disabled="!canManageAnnouncements" /></el-form-item>
@@ -2108,9 +2791,9 @@ const appTemplate = `
       <el-form-item label="有效期至"><el-date-picker v-model="announcementForm.expireDate" value-format="YYYY-MM-DD" :disabled="!canManageAnnouncements" /></el-form-item>
       <el-form-item label="状态"><el-select v-model="announcementForm.status" :disabled="!canManageAnnouncements"><el-option label="草稿" value="草稿" /><el-option label="已发布" value="已发布" /></el-select></el-form-item>
       <el-form-item label="置顶"><el-switch v-model="announcementForm.pinned" :disabled="!canManageAnnouncements" /></el-form-item>
-      <el-form-item label="通知内容" class="full"><el-input v-model="announcementForm.summary" type="textarea" :rows="5" placeholder="填写运营事务通知正文或摘要，运营大屏展示摘要信息" :disabled="!canManageAnnouncements" /></el-form-item>
+      <el-form-item label="信息内容" class="full"><el-input v-model="announcementForm.summary" type="textarea" :rows="5" placeholder="填写信息正文或摘要，运营大屏展示摘要信息" :disabled="!canManageAnnouncements" /></el-form-item>
     </el-form>
-    <template #footer><el-button @click="announcementDialog=false">{{ canManageAnnouncements ? '取消' : '关闭' }}</el-button><el-button v-if="canManageAnnouncements" type="primary" @click="saveAnnouncement">{{ announcementForm.status === '已发布' ? '发布通知' : '保存草稿' }}</el-button></template>
+    <template #footer><el-button @click="announcementDialog=false">{{ canManageAnnouncements ? '取消' : '关闭' }}</el-button><el-button v-if="canManageAnnouncements" type="primary" @click="saveAnnouncement">{{ announcementForm.status === '已发布' ? '发布信息' : '保存草稿' }}</el-button></template>
   </el-dialog>
 
   <el-dialog v-model="announcementDetailDialog" width="760px" top="5vh" class="announcement-detail-dialog" :show-close="true">
@@ -2130,7 +2813,7 @@ const appTemplate = `
     </article>
   </el-dialog>
 
-  <el-dialog v-model="globalPopupDialog" title="全员弹窗提示" width="860px" class="global-popup-admin-dialog">
+  <el-dialog v-model="globalPopupDialog" title="弹窗管理" width="860px" class="global-popup-admin-dialog">
     <el-form :model="globalPopupForm" label-width="96px" class="project-form">
       <el-form-item label="弹窗标题" class="full"><el-input v-model="globalPopupForm.title" maxlength="100" show-word-limit placeholder="请输入弹窗标题" /></el-form-item>
       <el-form-item label="重要级别"><el-select v-model="globalPopupForm.level"><el-option label="普通" value="普通" /><el-option label="重要" value="重要" /><el-option label="紧急" value="紧急" /></el-select></el-form-item>
@@ -2233,13 +2916,42 @@ const appTemplate = `
           <el-radio-button v-for="item in crmMarkerColorOptions" :key="item.value" :label="item.value"><span :class="['crm-intent-box', item.value]">{{ item.label }}</span></el-radio-button>
         </el-radio-group>
       </el-form-item>
-      <el-form-item label="行业"><el-input v-model="crmCustomerForm.industry" :disabled="crmCustomerReadOnly" /></el-form-item>
+      <el-form-item label="行业" :required="crmCustomerPool==='private'"><el-input v-model="crmCustomerForm.industry" :disabled="crmCustomerReadOnly" /></el-form-item>
       <el-form-item label="意向业务" class="full" required>
         <el-checkbox-group v-model="crmCustomerForm.serviceInterest" class="crm-service-grid" :disabled="crmCustomerReadOnly">
           <el-checkbox-button v-for="item in crmServiceInterestOptions" :key="item" :label="item" :value="item"
             :disabled="(item==='ISO9001' && crmCustomerForm.serviceInterest.includes('ISO三体系')) || (item==='ISO三体系' && crmCustomerForm.serviceInterest.includes('ISO9001'))" />
         </el-checkbox-group>
       </el-form-item>
+      <el-form-item v-if="crmCustomerPool==='private'" label="客户实际需求" class="full" required>
+        <div class="crm-demand-entry">
+          <el-checkbox-group v-model="crmCustomerForm.customerMotive" class="crm-motive-grid" :disabled="crmCustomerReadOnly">
+            <el-checkbox-button v-for="item in crmCustomerMotiveOptions" :key="item" :label="item" :value="item" />
+          </el-checkbox-group>
+          <p class="crm-demand-hint">由销售顾问根据客户真实办理原因勾选，可多选；系统按最高匹配项计入需求匹配度。</p>
+        </div>
+      </el-form-item>
+      <div v-if="crmCustomerPool==='private'" class="crm-demand-model full">
+        <section class="crm-demand-factors">
+          <header><strong>客户实际需求五维评分</strong><el-tag :type="crmDemandScore >= 85 ? 'success' : crmDemandScore >= 70 ? 'warning' : 'info'">{{ crmDemandLevel }}</el-tag></header>
+          <div class="crm-demand-factor auto"><label>需求匹配度 <span>{{ crmDemandScoreParts.motive }}/30</span></label><div class="crm-demand-auto-row"><el-tag v-for="item in crmCustomerForm.customerMotive" :key="item" effect="plain">{{ item }} {{ crmDemandMotiveScores[item] || 0 }}</el-tag><span v-if="!crmCustomerForm.customerMotive.length">由客户实际需求自动计算</span></div></div>
+          <div class="crm-demand-factor"><label>时间紧迫度 <span>{{ crmDemandScoreParts.urgency }}/25</span></label><el-radio-group v-model="crmCustomerForm.timeUrgency" :disabled="crmCustomerReadOnly"><el-radio-button v-for="item in crmTimeUrgencyOptions" :key="item" :label="item" :value="item" /></el-radio-group></div>
+          <div class="crm-demand-factor"><label>需求明确度 <span>{{ crmDemandScoreParts.clarity }}/20</span></label><el-radio-group v-model="crmCustomerForm.needClarity" :disabled="crmCustomerReadOnly"><el-radio-button v-for="item in crmNeedClarityOptions" :key="item" :label="item" :value="item" /></el-radio-group></div>
+          <div class="crm-demand-factor"><label>决策人完备度 <span>{{ crmDemandScoreParts.decision }}/15</span></label><el-checkbox-group v-model="crmCustomerForm.decisionRoles" :disabled="crmCustomerReadOnly"><el-checkbox-button v-for="item in crmDecisionRoleOptions" :key="item" :label="item" :value="item" /></el-checkbox-group></div>
+          <div class="crm-demand-factor"><label>价格敏感度 <span>价格接受度 {{ crmDemandScoreParts.price }}/10</span></label><el-radio-group v-model="crmCustomerForm.priceSensitivity" :disabled="crmCustomerReadOnly"><el-radio-button v-for="item in crmPriceSensitivityOptions" :key="item" :label="item" :value="item" /></el-radio-group></div>
+        </section>
+        <aside class="crm-demand-radar">
+          <div class="crm-demand-radar-head"><strong>需求雷达图</strong><span>{{ crmDemandScore }} / 100</span></div>
+          <svg viewBox="0 0 160 160" role="img" aria-label="客户实际需求五维雷达图">
+            <polygon v-for="ring in [1,2,3,4,5]" :key="ring" :points="crmDemandRadarRingPoints(ring)" class="crm-radar-grid" />
+            <line v-for="(_, index) in crmDemandRadarRows" :key="index" x1="80" y1="80" :x2="crmDemandRadarAxisPoint(index).x" :y2="crmDemandRadarAxisPoint(index).y" class="crm-radar-axis" />
+            <polygon :points="crmDemandRadarPoints" class="crm-radar-area" />
+            <circle v-for="(row, index) in crmDemandRadarRows" :key="row.key" :cx="crmDemandRadarScorePoint(index, row.score, row.max).x" :cy="crmDemandRadarScorePoint(index, row.score, row.max).y" r="2.8" class="crm-radar-dot" />
+          </svg>
+          <div class="crm-demand-radar-legend"><span v-for="row in crmDemandRadarRows" :key="row.key">{{ row.label }} {{ row.score }}/{{ row.max }}</span></div>
+          <p>{{ crmDemandStrategy }}</p>
+        </aside>
+      </div>
       <el-form-item label="客户数据来源"><el-select v-model="crmCustomerForm.source" :disabled="crmCustomerReadOnly"><el-option label="客户转介绍" value="客户转介绍" /><el-option label="电话营销" value="电话营销" /><el-option label="公海捞回" value="公海捞回" /></el-select></el-form-item>
       <el-form-item label="客户状态"><el-select v-model="crmCustomerForm.status" :disabled="crmCustomerReadOnly"><el-option label="新客户" value="新客户" /><el-option label="已接通" value="已接通" /><el-option label="有需求" value="有需求" /><el-option label="已报价" value="已报价" /><el-option label="待回访" value="待回访" /><el-option label="无效" value="无效" /></el-select></el-form-item>
       <el-form-item label="沟通状态"><el-select v-model="crmCustomerForm.communicationStatus" :disabled="crmCustomerReadOnly"><el-option v-for="item in crmCommunicationStatusOptions" :key="item" :label="item" :value="item" /></el-select></el-form-item>
@@ -2410,126 +3122,139 @@ const appTemplate = `
     <template #footer><el-button @click="crmPrivateFieldDialog=false">取消</el-button><el-button type="primary" @click="savePrivateFields">保存</el-button></template>
   </el-dialog>
 
-  <el-dialog v-model="opportunityDialog" title="商机跟进编辑" width="1180px" top="4vh" class="opportunity-workbench-dialog">
-    <div class="opportunity-workbench">
-      <section class="opportunity-summary-panel">
-        <div class="opportunity-summary-main">
-          <span class="opportunity-code">{{ opportunityForm.code || '保存后生成编号' }}</span>
+  <el-dialog v-model="opportunityDialog" title="商机跟进编辑" width="1380px" top="3vh" class="opportunity-workbench-dialog opportunity-deal-dialog">
+    <div class="opportunity-workbench deal">
+      <section class="opportunity-deal-hero">
+        <span class="opportunity-code">{{ opportunityForm.code || '保存后生成编号' }}</span>
+        <div>
           <strong>{{ opportunityForm.customerProfile?.customerName || opportunityForm.customer || '未填写企业名称' }}</strong>
-          <span>拟认证范围：{{ opportunityForm.certificationScope || opportunityForm.customerProfile?.serviceInterest || opportunityForm.type || '未填写' }}</span>
-          <span>负责人：{{ opportunityForm.owner || user?.real_name || user?.username || '未填写' }}</span>
+          <p>
+            <span>联系人：{{ opportunityForm.customerProfile?.contactName || opportunityForm.contact || '未填写' }} / {{ opportunityForm.customerProfile?.contactPhone || opportunityForm.phone || '未填写' }}</span>
+            <span>{{ opportunityForm.certificationScope || opportunityForm.customerProfile?.serviceInterest || opportunityForm.type || '未填写业务' }}</span>
+            <span>{{ opportunityForm.customerProfile?.industry || '未填写行业' }} · {{ opportunityForm.customerProfile?.region || '未填写地区' }}</span>
+          </p>
         </div>
+        <article>
+          <label>下一步</label>
+          <b>{{ Number(opportunityForm.initialAuditQuote || 0) <= 0 ? '报价确认' : '推进成交' }}</b>
+        </article>
+      </section>
+
+      <section class="opportunity-deal-strip">
+        <article><label>原客户跟进摘要</label><strong>{{ (opportunityForm.customerProfile?.communicationRecords || [])[0]?.content || opportunityForm.customerProfile?.remark || '暂无原客户跟进摘要' }}</strong></article>
+        <article><label>客户状态</label><strong>{{ opportunityForm.customerProfile?.status || '已转商机' }}</strong></article>
+        <article><label>成交状态</label><strong>{{ opportunityForm.resultStatus || '跟进中' }}</strong></article>
+        <article><label>下次跟进</label><strong>{{ opportunityForm.customerProfile?.nextFollowDate || '未填写' }}</strong></article>
+        <article class="net"><label>初审净销售额</label><strong>{{ money(Number(opportunityForm.confirmedInitialAuditPrice || 0) - Number(opportunityForm.settlementPrice || 0)) }}</strong></article>
       </section>
 
       <el-form :model="opportunityForm" label-width="92px" class="opportunity-workbench-form">
-        <section class="opportunity-block opportunity-customer-block">
-          <div class="opportunity-block-head"><div><h3>1. 原客户档案</h3></div><span class="opportunity-mini-link">原跟进记录（{{ (opportunityForm.customerProfile?.communicationRecords || []).length }}）</span></div>
-          <div class="opportunity-profile-grid compact">
-            <article><label>客户编号</label><strong>{{ opportunityForm.customerProfile?.customerCode || '未填写' }}</strong></article>
-            <article><label>联系人</label><strong>{{ opportunityForm.customerProfile?.contactName || opportunityForm.contact || '未填写' }}</strong></article>
-            <article><label>联系电话</label><strong>{{ opportunityForm.customerProfile?.contactPhone || opportunityForm.phone || '未填写' }}</strong></article>
-            <article><label>微信</label><strong>{{ opportunityForm.customerProfile?.wechat || '未填写' }}</strong></article>
-            <article><label>行业</label><strong>{{ opportunityForm.customerProfile?.industry || '未填写' }}</strong></article>
-            <article><label>客户区域</label><strong>{{ opportunityForm.customerProfile?.region || '未填写' }}</strong></article>
-            <article><label>统一社会信用代码</label><strong>{{ opportunityForm.customerProfile?.creditCode || '未填写' }}</strong></article>
-            <article><label>意向标记</label><strong>{{ opportunityForm.customerProfile?.customerLevel || opportunityForm.customerProfile?.markerColor || '未填写' }}</strong></article>
-            <article><label>意向业务</label><strong>{{ opportunityForm.customerProfile?.serviceInterest || opportunityForm.type || '未填写' }}</strong></article>
-            <article><label>客户来源</label><strong>{{ opportunityForm.customerProfile?.source || opportunityForm.source || '未填写' }}</strong></article>
-            <article><label>客户状态</label><strong>{{ opportunityForm.customerProfile?.status || '未填写' }}</strong></article>
-            <article><label>成交状态</label><strong>{{ opportunityForm.customerProfile?.dealStatus || '未填写' }}</strong></article>
-            <article><label>录入人</label><strong>{{ opportunityForm.customerProfile?.createdByName || opportunityForm.customerProfile?.ownerName || '未填写' }}</strong></article>
-            <article><label>录入时间</label><strong>{{ opportunityForm.customerProfile?.createdAt || '未填写' }}</strong></article>
-            <article><label>私域负责人</label><strong>{{ opportunityForm.customerProfile?.ownerName || '未填写' }}</strong></article>
-            <article><label>私域开始时间</label><strong>{{ opportunityForm.customerProfile?.privateStartedAt || '未填写' }}</strong></article>
-            <article><label>私域持有天数</label><strong>{{ opportunityForm.customerProfile?.privateHeldDays || '未填写' }}</strong></article>
-            <article><label>下次跟进</label><strong>{{ opportunityForm.customerProfile?.nextFollowDate || '未填写' }}</strong></article>
-            <article><label>最近跟进时间</label><strong>{{ opportunityForm.customerProfile?.lastFollowAt || '未填写' }}</strong></article>
-            <article><label>保护到期</label><strong>{{ opportunityForm.customerProfile?.protectedUntil || '未填写' }}</strong></article>
-            <article><label>释放时间</label><strong>{{ opportunityForm.customerProfile?.releaseAt || '未填写' }}</strong></article>
-            <article><label>公海来源人</label><strong>{{ opportunityForm.customerProfile?.publicSourceOwnerName || opportunityForm.customerProfile?.lastPrivateOwnerName || '未填写' }}</strong></article>
-          </div>
-          <div v-if="opportunityForm.customerProfile?.protectedReason || opportunityForm.customerProfile?.releaseReason" class="opportunity-origin-remark"><label>保护/释放说明</label><p>{{ opportunityForm.customerProfile.protectedReason || opportunityForm.customerProfile.releaseReason }}</p></div>
-          <div v-if="opportunityForm.customerProfile?.remark" class="opportunity-origin-remark"><label>原客户备注</label><p>{{ opportunityForm.customerProfile.remark }}</p></div>
-          <details class="opportunity-collapse">
-            <summary><span>原客户跟进记录（{{ (opportunityForm.customerProfile?.communicationRecords || []).length }}）</span><em>展开查看</em></summary>
-            <article v-for="record in opportunityForm.customerProfile?.communicationRecords || []" :key="'origin-record-' + record.id" class="opportunity-origin-record">
-              <time>{{ record.communicationTime }}</time>
-              <div>
-                <strong>{{ record.communicationMethod || '沟通记录' }} · {{ record.operatorName || opportunityForm.customerProfile?.ownerName || '未填写' }}</strong>
-                <p>{{ record.content }}</p>
-                <section v-if="(record.supplements || []).length" class="opportunity-origin-supplements">
-                  <p v-for="supplement in record.supplements" :key="'origin-supplement-' + supplement.id"><b>{{ supplement.createdByName || '补充' }}：</b>{{ supplement.content }}<small>{{ supplement.createdAt }}</small></p>
-                </section>
+        <div class="opportunity-deal-layout">
+          <main>
+            <section class="opportunity-block">
+              <div class="opportunity-block-head">
+                <div><h3>1. 客户画像</h3><small>只展示成交判断需要的私域档案关键字段</small></div>
+                <el-button size="small" @click="opportunityForm.originExpanded = !opportunityForm.originExpanded">{{ opportunityForm.originExpanded ? '收起原跟进' : '展开原跟进（' + (opportunityForm.customerProfile?.communicationRecords || []).length + '）' }}</el-button>
               </div>
-            </article>
-            <div v-if="!(opportunityForm.customerProfile?.communicationRecords || []).length" class="empty-state">暂无可查看的原客户跟进记录</div>
-          </details>
-        </section>
-
-        <section class="opportunity-block">
-          <div class="opportunity-block-head"><div><h3>2. 报价信息</h3></div></div>
-          <div class="opportunity-price-grid quote">
-            <el-form-item label="认证公司"><el-input v-model="opportunityForm.certificationCompany" placeholder="填写采购或合作结算主体" /></el-form-item>
-            <el-form-item label="拟认证范围"><el-input v-model="opportunityForm.certificationScope" placeholder="例如：ISO三体系、AAA信用认证" /></el-form-item>
-            <el-form-item label="是否带CNAS">
-              <el-select v-model="opportunityForm.hasCnas">
-                <el-option label="带CNAS" value="带CNAS" />
-                <el-option label="不带CNAS" value="不带CNAS" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="初审报价"><el-input-number v-model="opportunityForm.initialAuditQuote" :min="0" :step="1000" :precision="2" /></el-form-item>
-          </div>
-        </section>
-
-        <section class="opportunity-block">
-          <div class="opportunity-block-head"><div><h3>3. 确认与结算</h3></div></div>
-          <div class="opportunity-price-grid settle">
-            <el-form-item label="认证公司"><el-input v-model="opportunityForm.certificationCompany" placeholder="填写采购或合作结算主体" /></el-form-item>
-            <el-form-item label="是否带CNAS">
-              <el-select v-model="opportunityForm.hasCnas">
-                <el-option label="带CNAS" value="带CNAS" />
-                <el-option label="不带CNAS" value="不带CNAS" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="确认价格（初审）"><el-input-number v-model="opportunityForm.confirmedInitialAuditPrice" :min="0" :step="1000" :precision="2" /></el-form-item>
-            <el-form-item label="结算价格"><el-input-number v-model="opportunityForm.settlementPrice" :min="0" :step="1000" :precision="2" /></el-form-item>
-            <article class="opportunity-net-card aligned">
-              <label>初审净销售额</label>
-              <strong>{{ money(Number(opportunityForm.confirmedInitialAuditPrice || 0) - Number(opportunityForm.settlementPrice || 0)) }}</strong>
-            </article>
-          </div>
-          <el-alert v-if="Number(opportunityForm.confirmedInitialAuditPrice || 0) - Number(opportunityForm.settlementPrice || 0) < 0" type="warning" :closable="false" show-icon title="初审净销售额为负，请核查确认价格或结算价格。" />
-        </section>
-
-        <section class="opportunity-block">
-          <div class="opportunity-block-head"><div><h3>4. 跟进记录</h3></div></div>
-          <div class="opportunity-stage-grid">
-            <article v-for="group in [{key:'quote',label:'报价沟通记录'},{key:'contract',label:'合同拟定记录'},{key:'implementation',label:'实施计划安排'}]" :key="group.key" class="opportunity-stage-card">
-              <header><div><strong>{{ group.label }}</strong></div><el-button text type="primary" @click="addOpportunityRecord(group.key)">新增</el-button></header>
-              <div class="opportunity-stage-records">
-                <article v-for="(record,index) in opportunityForm[group.key + 'Records']" :key="group.key + index" class="opportunity-stage-record">
-                  <el-date-picker v-model="record.date" value-format="YYYY-MM-DD" />
-                  <el-input v-model="record.record" type="textarea" :rows="3" placeholder="请输入本次记录" />
-                  <el-button text type="danger" @click="removeOpportunityRecord(group.key,index)">移除</el-button>
+              <div class="opportunity-profile-table">
+                <label>客户编号</label><strong>{{ opportunityForm.customerProfile?.customerCode || opportunityForm.customerProfile?.code || '未填写' }}</strong>
+                <label>客户来源</label><strong>{{ opportunityForm.customerProfile?.source || opportunityForm.source || '未填写' }}</strong>
+                <label>联系人</label><strong>{{ opportunityForm.customerProfile?.contactName || opportunityForm.contact || '未填写' }}</strong>
+                <label>联系电话</label><strong>{{ opportunityForm.customerProfile?.contactPhone || opportunityForm.phone || '未填写' }}</strong>
+                <label>微信</label><strong>{{ opportunityForm.customerProfile?.wechat || opportunityForm.customerProfile?.wechatNo || '未填写' }}</strong>
+                <label>地区行业</label><strong>{{ opportunityForm.customerProfile?.region || '未填写地区' }} / {{ opportunityForm.customerProfile?.industry || '未填写行业' }}</strong>
+                <label>意向业务</label><strong>{{ opportunityForm.customerProfile?.serviceInterest || opportunityForm.type || '未填写' }}</strong>
+                <label>意向标记</label><strong>{{ opportunityForm.customerProfile?.markerColor || opportunityForm.customerProfile?.customerLevel || '未填写' }}</strong>
+                <label>私域负责人</label><strong>{{ opportunityForm.customerProfile?.ownerName || opportunityForm.owner || user?.real_name || user?.username || '未填写' }}</strong>
+                <label>私域周期</label><strong>{{ opportunityForm.customerProfile?.privateStartedAt || opportunityForm.customerProfile?.privateStartTime || opportunityForm.customerProfile?.privateStartAt || '未填写' }} 起，持有 {{ opportunityForm.customerProfile?.privateHeldDays || opportunityForm.customerProfile?.privateDays || '未填写' }} 天</strong>
+              </div>
+              <div v-show="opportunityForm.originExpanded" class="opportunity-origin-list deal">
+                <article v-for="record in opportunityForm.customerProfile?.communicationRecords || []" :key="'origin-record-' + record.id" class="opportunity-origin-record">
+                  <time>{{ record.communicationTime }}</time>
+                  <div>
+                    <strong>{{ record.communicationMethod || '沟通记录' }} · {{ record.operatorName || opportunityForm.customerProfile?.ownerName || '未填写' }}</strong>
+                    <p>{{ record.content }}</p>
+                    <section v-if="(record.supplements || []).length" class="opportunity-origin-supplements">
+                      <p v-for="supplement in record.supplements" :key="'origin-supplement-' + supplement.id"><b>{{ supplement.createdByName || '补充' }}：</b>{{ supplement.content }}<small>{{ supplement.createdAt }}</small></p>
+                    </section>
+                  </div>
                 </article>
-                <div v-if="!opportunityForm[group.key + 'Records'].length" class="opportunity-record-empty">暂无记录</div>
+                <div v-if="!(opportunityForm.customerProfile?.communicationRecords || []).length" class="empty-state">暂无可查看的原客户跟进记录</div>
               </div>
-            </article>
-          </div>
-        </section>
+            </section>
 
-        <details class="opportunity-block opportunity-collapse" open>
-          <summary><span>5. 附件（{{ (opportunityForm.attachments || []).length }}）</span></summary>
-          <div class="opportunity-attachment-box opportunity-workbench-attachments">
-            <input type="file" multiple @change="handleOpportunityAttachmentChange" />
-            <div v-if="opportunityForm.attachments && opportunityForm.attachments.length" class="opportunity-attachment-list">
-              <article v-for="(file,index) in opportunityForm.attachments" :key="file.name + index"><span>{{ file.category || file.file_category || '商机附件' }}</span><strong>{{ file.name || file.file_name }}</strong><small>{{ file.size ? Math.ceil(file.size / 1024) + 'KB' : '已归档' }}</small><el-button text type="danger" @click="removeOpportunityAttachment(index)">移除</el-button></article>
-            </div>
-          </div>
-        </details>
+            <section class="opportunity-block">
+              <div class="opportunity-block-head"><div><h3>2. 报价与结算</h3><small>合并原报价信息和确认结算，避免重复录入认证公司和 CNAS</small></div></div>
+              <div class="opportunity-price-grid merged">
+                <el-form-item label="认证公司"><el-input v-model="opportunityForm.certificationCompany" placeholder="填写采购或合作结算主体" /></el-form-item>
+                <el-form-item label="拟认证范围"><el-input v-model="opportunityForm.certificationScope" placeholder="例如：ISO9001、三体系、AAA信用认证" /></el-form-item>
+                <el-form-item label="是否带CNAS">
+                  <el-select v-model="opportunityForm.hasCnas">
+                    <el-option label="带CNAS" value="带CNAS" />
+                    <el-option label="不带CNAS" value="不带CNAS" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="初审报价"><el-input-number v-model="opportunityForm.initialAuditQuote" :min="0" :step="1000" :precision="2" /></el-form-item>
+                <el-form-item label="确认价格"><el-input-number v-model="opportunityForm.confirmedInitialAuditPrice" :min="0" :step="1000" :precision="2" /></el-form-item>
+                <el-form-item label="结算价格"><el-input-number v-model="opportunityForm.settlementPrice" :min="0" :step="1000" :precision="2" /></el-form-item>
+                <article class="opportunity-net-card aligned">
+                  <label>初审净销售额</label>
+                  <strong>{{ money(Number(opportunityForm.confirmedInitialAuditPrice || 0) - Number(opportunityForm.settlementPrice || 0)) }}</strong>
+                </article>
+              </div>
+              <el-alert v-if="Number(opportunityForm.confirmedInitialAuditPrice || 0) - Number(opportunityForm.settlementPrice || 0) < 0" type="warning" :closable="false" show-icon title="初审净销售额为负，请核查确认价格或结算价格。" />
+            </section>
+
+            <section class="opportunity-block">
+              <div class="opportunity-block-head"><div><h3>3. 推进记录</h3><small>围绕报价、合同、实施三步推进成交</small></div></div>
+              <div class="opportunity-stage-grid">
+                <article v-for="group in [{key:'quote',label:'报价沟通'},{key:'contract',label:'合同拟定'},{key:'implementation',label:'实施计划'}]" :key="group.key" class="opportunity-stage-card">
+                  <header><div><strong>{{ group.label }}</strong></div><el-button text type="primary" @click="addOpportunityRecord(group.key)">新增</el-button></header>
+                  <div class="opportunity-stage-records">
+                    <article v-for="(record,index) in opportunityForm[group.key + 'Records']" :key="group.key + index" class="opportunity-stage-record">
+                      <el-date-picker v-model="record.date" value-format="YYYY-MM-DD" />
+                      <el-input v-model="record.record" type="textarea" :rows="3" placeholder="请输入本次记录" />
+                      <el-button text type="danger" @click="removeOpportunityRecord(group.key,index)">移除</el-button>
+                    </article>
+                    <div v-if="!opportunityForm[group.key + 'Records'].length" class="opportunity-record-empty">{{ group.key === 'quote' ? '等待补充报价口径' : group.key === 'contract' ? '报价确认后生成' : '成交后安排' }}</div>
+                  </div>
+                </article>
+              </div>
+            </section>
+          </main>
+
+          <aside>
+            <section class="opportunity-block opportunity-next-card">
+              <div class="opportunity-block-head"><div><h3>销售推进卡</h3></div></div>
+              <article><label>下一步动作</label><strong>{{ Number(opportunityForm.initialAuditQuote || 0) <= 0 ? '确认报价与证书时间' : '确认成交条件并推进合同' }}</strong></article>
+              <article><label>客户诉求</label><strong>{{ (Array.isArray(opportunityForm.customerProfile?.customerMotive) ? opportunityForm.customerProfile.customerMotive.join('、') : opportunityForm.customerProfile?.customerMotive) || (opportunityForm.customerProfile?.communicationRecords || [])[0]?.content || '未填写' }}</strong></article>
+              <article><label>规模判断</label><strong>{{ opportunityForm.customerProfile?.employeeSize || opportunityForm.customerProfile?.staffSize || '规模待补充' }} / {{ opportunityForm.customerProfile?.industry || '未填写行业' }}</strong></article>
+              <article class="warn"><label>风险提示</label><strong>{{ Number(opportunityForm.initialAuditQuote || 0) <= 0 ? '初审报价为0，需确认' : '请核查确认价格与结算价格' }}</strong></article>
+            </section>
+
+            <section class="opportunity-block">
+              <div class="opportunity-block-head"><div><h3>私域时间轴</h3></div></div>
+              <div class="opportunity-private-timeline">
+                <article><b>{{ opportunityForm.customerProfile?.privateStartedAt || opportunityForm.customerProfile?.privateStartTime || opportunityForm.customerProfile?.privateStartAt || '未填写' }}</b><span>进入私域，负责人 {{ opportunityForm.customerProfile?.ownerName || opportunityForm.owner || '未填写' }}</span></article>
+                <article><b>{{ opportunityForm.customerProfile?.lastFollowAt || opportunityForm.customerProfile?.lastFollowTime || '未填写' }}</b><span>最近一次跟进</span></article>
+                <article><b>{{ opportunityForm.customerProfile?.nextFollowDate || '未填写' }}</b><span>计划下次跟进</span></article>
+              </div>
+            </section>
+
+            <details class="opportunity-block opportunity-collapse" open>
+              <summary><span>附件（{{ (opportunityForm.attachments || []).length }}）</span></summary>
+              <div class="opportunity-attachment-box opportunity-workbench-attachments">
+                <input type="file" multiple @change="handleOpportunityAttachmentChange" />
+                <div v-if="opportunityForm.attachments && opportunityForm.attachments.length" class="opportunity-attachment-list">
+                  <article v-for="(file,index) in opportunityForm.attachments" :key="file.name + index"><span>{{ file.category || file.file_category || '商机附件' }}</span><strong>{{ file.name || file.file_name }}</strong><small>{{ file.size ? Math.ceil(file.size / 1024) + 'KB' : '已归档' }}</small><el-button text type="danger" @click="removeOpportunityAttachment(index)">移除</el-button></article>
+                </div>
+              </div>
+            </details>
+          </aside>
+        </div>
       </el-form>
     </div>
-    <template #footer><el-button @click="opportunityDialog=false">取消</el-button><el-button type="primary" @click="saveOpportunity">保存</el-button></template>
+    <template #footer><el-button @click="opportunityDialog=false">取消</el-button><el-button type="primary" @click="saveOpportunity">保存并更新跟进</el-button></template>
   </el-dialog>
 <el-dialog v-model="periodDialog" title="选择统计周期" width="460px">
     <div class="period-dialog-body">
@@ -2563,6 +3288,30 @@ const appTemplate = `
       <el-button type="primary" @click="confirmDashboardPeriod">确定</el-button>
     </template>
   </el-dialog>
+    <el-dialog v-model="supplierDialog" title="供应商管理" width="620px">
+      <el-form :model="supplierForm" label-width="90px">
+        <el-form-item label="供应商名称"><el-input v-model="supplierForm.supplierName" /></el-form-item>
+        <el-form-item label="类型"><el-select v-model="supplierForm.supplierType"><el-option label="综合供应商" value="综合供应商" /><el-option label="产品供应商" value="产品供应商" /><el-option label="服务供应商" value="服务供应商" /></el-select></el-form-item>
+        <el-form-item label="联系人"><el-input v-model="supplierForm.contactName" /></el-form-item>
+        <el-form-item label="联系电话"><el-input v-model="supplierForm.contactPhone" /></el-form-item>
+        <el-form-item label="状态"><el-select v-model="supplierForm.status"><el-option label="合作中" value="合作中" /><el-option label="停用" value="停用" /></el-select></el-form-item>
+        <el-form-item label="备注"><el-input v-model="supplierForm.remark" type="textarea" /></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="supplierDialog=false">取消</el-button><el-button type="primary" @click="saveSupplier">保存</el-button></template>
+    </el-dialog>
+    <el-dialog v-model="productServiceDialog" title="外采产品/服务" width="680px">
+      <el-form :model="productServiceForm" label-width="100px">
+        <el-form-item label="产品/服务"><el-input v-model="productServiceForm.itemName" /></el-form-item>
+        <el-form-item label="类型"><el-select v-model="productServiceForm.itemType"><el-option label="产品" value="产品" /><el-option label="服务" value="服务" /></el-select></el-form-item>
+        <el-form-item label="供应商"><el-select v-model="productServiceForm.supplierId" clearable filterable><el-option v-for="row in suppliers" :key="row.id" :label="row.supplier_name" :value="row.id" /></el-select></el-form-item>
+        <el-form-item label="规格/说明"><el-input v-model="productServiceForm.specContent" /></el-form-item>
+        <el-form-item label="单位"><el-input v-model="productServiceForm.unit" /></el-form-item>
+        <el-form-item label="参考价"><el-input-number v-model="productServiceForm.referencePrice" :min="0" :precision="2" /></el-form-item>
+        <el-form-item label="状态"><el-select v-model="productServiceForm.status"><el-option label="启用" value="启用" /><el-option label="停用" value="停用" /></el-select></el-form-item>
+        <el-form-item label="备注"><el-input v-model="productServiceForm.remark" type="textarea" /></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="productServiceDialog=false">取消</el-button><el-button type="primary" @click="saveProductServiceItem">保存</el-button></template>
+    </el-dialog>
     </el-container>
   </el-container>
 
@@ -2733,112 +3482,107 @@ const appTemplate = `
     <template #footer><el-button @click="operatorPatentDialog=false">取消</el-button><el-button type="primary" @click="saveOperatorPatent">保存</el-button></template>
   </el-dialog>
 
-  <el-dialog v-model="contractDialog" title="合同信息" width="960px">
-    <el-form :model="contractForm" label-width="130px" class="project-form">
+
+  <el-dialog v-model="companyDialog" :title="companyForm.id ? '编辑公司档案' : '新增公司档案'" width="860px"><el-form :model="companyForm" label-width="130px" class="project-form company-form"><div class="form-section full">工商信息</div><el-form-item label="公司全称" class="full"><el-input v-model="companyForm.companyName" /></el-form-item><el-form-item label="公司简称"><el-input v-model="companyForm.shortName" /></el-form-item><el-form-item label="统一社会信用代码"><el-input v-model="companyForm.creditCode" /></el-form-item><el-form-item label="法定代表人"><el-input v-model="companyForm.legalRepresentative" /></el-form-item><el-form-item label="注册资本"><el-input v-model="companyForm.registeredCapital" /></el-form-item><el-form-item label="成立日期"><el-date-picker v-model="companyForm.establishedDate" value-format="YYYY-MM-DD" /></el-form-item><el-form-item label="公司状态"><el-select v-model="companyForm.status"><el-option label="正常" value="正常" /><el-option label="停用" value="停用" /><el-option label="注销" value="注销" /></el-select></el-form-item><el-form-item label="注册地址" class="full"><el-input v-model="companyForm.registeredAddress" /></el-form-item><el-form-item label="经营地址" class="full"><el-input v-model="companyForm.businessAddress" /></el-form-item><el-form-item label="联系电话"><el-input v-model="companyForm.contactPhone" /></el-form-item><el-form-item label="电子邮箱"><el-input v-model="companyForm.contactEmail" /></el-form-item><el-form-item label="经营范围" class="full"><el-input v-model="companyForm.businessScope" type="textarea" :rows="3" /></el-form-item><div class="form-section full">开票信息</div><el-form-item label="开票单位名称"><el-input v-model="companyForm.invoiceTitle" /></el-form-item><el-form-item label="纳税人识别号"><el-input v-model="companyForm.invoiceTaxNo" /></el-form-item><el-form-item label="地址及电话" class="full"><el-input v-model="companyForm.invoiceAddressPhone" /></el-form-item><el-form-item label="开户行及账号" class="full"><el-input v-model="companyForm.invoiceBankAccount" /></el-form-item><el-form-item label="默认签约主体"><el-switch v-model="companyForm.isDefault" /></el-form-item><el-form-item label="备注" class="full"><el-input v-model="companyForm.remark" type="textarea" :rows="2" /></el-form-item></el-form><template #footer><el-button @click="companyDialog=false">取消</el-button><el-button type="primary" @click="saveCompany">保存</el-button></template></el-dialog>
+  <el-dialog v-model="companyLicenseDialog" title="上传证照资料" width="620px"><el-form :model="companyLicenseForm" label-width="110px" class="project-form company-asset-form"><el-form-item label="证照类型"><el-select v-model="companyLicenseForm.licenseType"><el-option label="营业执照" value="营业执照" /><el-option label="基本存款账户信息" value="基本存款账户信息" /><el-option label="ISO认证证书" value="ISO认证证书" /><el-option label="其他企业资质" value="其他企业资质" /></el-select></el-form-item><el-form-item label="证照编号"><el-input v-model="companyLicenseForm.certificateNo" /></el-form-item><el-form-item label="发证机构" class="full"><el-input v-model="companyLicenseForm.issuer" /></el-form-item><el-form-item label="生效日期"><el-date-picker v-model="companyLicenseForm.validFrom" value-format="YYYY-MM-DD" /></el-form-item><el-form-item label="长期有效"><el-switch v-model="companyLicenseForm.longTerm" /></el-form-item><el-form-item v-if="!companyLicenseForm.longTerm" label="到期日期"><el-date-picker v-model="companyLicenseForm.validTo" value-format="YYYY-MM-DD" /></el-form-item><el-form-item label="状态"><el-select v-model="companyLicenseForm.status"><el-option label="有效" value="有效" /><el-option label="即将到期" value="即将到期" /><el-option label="已过期" value="已过期" /></el-select></el-form-item><el-form-item label="备注" class="full"><el-input v-model="companyLicenseForm.remark" type="textarea" :rows="2" /></el-form-item><el-form-item label="证照文件" class="full"><el-upload :http-request="uploadCompanyLicense" :show-file-list="false" accept=".pdf,.jpg,.jpeg,.png"><el-button type="primary"><el-icon><Upload /></el-icon>选择文件并上传</el-button><template #tip><div class="el-upload__tip">支持 PDF、JPG、PNG，选择文件后立即上传。</div></template></el-upload></el-form-item></el-form></el-dialog>
+  <el-dialog v-model="companyTemplateDialog" title="上传合同模板" width="620px"><el-form :model="companyTemplateForm" label-width="110px" class="project-form company-asset-form"><el-form-item label="模板名称" class="full"><el-input v-model="companyTemplateForm.templateName" /></el-form-item><el-form-item label="业务分类"><el-select v-model="companyTemplateForm.templateCategory"><el-option label="体系认证" value="体系认证" /><el-option label="专利" value="专利" /><el-option label="软著" value="软著" /><el-option label="论文" value="论文" /><el-option label="其他" value="其他" /></el-select></el-form-item><el-form-item label="版本号"><el-input v-model="companyTemplateForm.versionNo" placeholder="例如 V1.0" /></el-form-item><el-form-item label="生效日期"><el-date-picker v-model="companyTemplateForm.effectiveDate" value-format="YYYY-MM-DD" /></el-form-item><el-form-item label="状态"><el-select v-model="companyTemplateForm.status"><el-option label="启用" value="启用" /><el-option label="停用" value="停用" /></el-select></el-form-item><el-form-item label="修订说明" class="full"><el-input v-model="companyTemplateForm.description" type="textarea" :rows="2" /></el-form-item><el-form-item label="模板文件" class="full"><el-upload :http-request="uploadCompanyTemplate" :show-file-list="false" accept=".doc,.docx,.pdf"><el-button type="primary"><el-icon><Upload /></el-icon>选择文件并上传</el-button><template #tip><div class="el-upload__tip">支持 Word、PDF，选择文件后立即上传。</div></template></el-upload></el-form-item></el-form></el-dialog>
+  <el-dialog v-model="companyAccountDialog" :title="companyAccountForm.id ? '编辑账号信息' : '新增账号信息'" width="650px"><el-form :model="companyAccountForm" label-width="110px" class="project-form company-asset-form"><el-form-item label="账号类型"><el-select v-model="companyAccountForm.accountType"><el-option label="银行账户" value="银行账户" /><el-option label="企业邮箱" value="企业邮箱" /><el-option label="税务账号" value="税务账号" /><el-option label="业务平台账号" value="业务平台账号" /><el-option label="其他账号" value="其他账号" /></el-select></el-form-item><el-form-item label="账号名称"><el-input v-model="companyAccountForm.accountName" /></el-form-item><el-form-item label="账号内容" class="full"><el-input v-model="companyAccountForm.accountValue" :placeholder="companyAccountForm.id ? '留空表示不修改原账号' : '银行账号、邮箱或平台登录名'" /></el-form-item><el-form-item label="银行/平台"><el-input v-model="companyAccountForm.bankName" /></el-form-item><el-form-item label="开户支行"><el-input v-model="companyAccountForm.branchName" /></el-form-item><el-form-item label="绑定手机"><el-input v-model="companyAccountForm.boundPhone" /></el-form-item><el-form-item label="绑定邮箱"><el-input v-model="companyAccountForm.boundEmail" /></el-form-item><el-form-item label="负责人"><el-input v-model="companyAccountForm.managerName" /></el-form-item><el-form-item label="账号状态"><el-select v-model="companyAccountForm.status"><el-option label="启用" value="启用" /><el-option label="停用" value="停用" /></el-select></el-form-item><el-form-item label="账号用途" class="full"><el-input v-model="companyAccountForm.accountPurpose" /></el-form-item><el-form-item label="默认账号"><el-switch v-model="companyAccountForm.isDefault" /></el-form-item><el-form-item label="备注" class="full"><el-input v-model="companyAccountForm.remark" type="textarea" :rows="2" placeholder="请勿在此填写密码" /></el-form-item></el-form><template #footer><el-button @click="companyAccountDialog=false">取消</el-button><el-button type="primary" @click="saveCompanyAccount">保存</el-button></template></el-dialog>
+
+    <el-dialog v-model="contractDialog" title="合同及回款管理" width="88vw" top="4vh" class="contract-workbench-dialog contract-ledger-dialog">
+    <div class="contract-ledger-summary-bar">
+      <span><label>合同编号</label><b>{{ contractForm.contractNo || '保存后自动生成' }}</b></span>
+      <span><label>客户名称</label><b>{{ contractForm.customerName || '-' }}</b></span>
+      <span><label>关联业务</label><b>{{ contractForm.relatedBizNo || contractForm.relatedBizName || '-' }}</b></span>
+      <span><label>合同状态</label><el-tag round>{{ contractForm.contractStatus || '草拟中' }}</el-tag></span>
+      <strong class="total">合同总金额 {{ money(contractTotalAmount()) }}</strong>
+      <strong class="paid">已回款 {{ money(contractPaidAmount()) }}</strong>
+    </div>
+    <el-form :model="contractForm" label-width="92px" class="contract-ledger-form">
       <div v-if="contractForm.sourceOpportunityId" class="contract-source-card full">
-        <div>
-          <strong>由成单商机转入</strong>
-          <span>{{ contractForm.sourceOpportunityCode || contractForm.relatedBizNo }} · {{ contractForm.sourceOpportunityName || contractForm.relatedBizName }}</span>
+        <div><strong>由成单商机转入</strong><span>{{ contractForm.sourceOpportunityCode || contractForm.relatedBizNo }} · {{ contractForm.sourceOpportunityName || contractForm.relatedBizName }}</span></div>
+        <p>来源商机信息仅作签约参考，请在本页完善合同、回款和正式档案。</p>
+      </div>
+      <div class="contract-ledger-layout full">
+        <div class="contract-ledger-left">
+          <section class="contract-ledger-card">
+            <h3>基础信息</h3>
+            <div class="contract-ledger-grid">
+              <el-form-item label="我方签约公司"><el-select v-model="contractForm.companyId" clearable filterable placeholder="选择公司主体" @change="contractForm.templateId=''; contractForm.templateVersion=''; loadContractTemplateOptions(contractForm.companyId)"><el-option v-for="item in companyProfiles" :key="item.id" :label="item.company_name" :value="item.id" /></el-select></el-form-item>
+              <el-form-item label="合同模板"><el-select v-model="contractForm.templateId" clearable filterable placeholder="可选" @change="contractForm.templateVersion=(contractTemplateOptions.find(item=>String(item.id)===String(contractForm.templateId))?.version_no || '')"><el-option v-for="item in contractTemplateOptions" :key="item.id" :label="item.template_name + ' ' + item.version_no" :value="item.id" /></el-select></el-form-item>
+              <el-form-item label="合同名称"><el-input v-model="contractForm.contractName" /></el-form-item>
+              <el-form-item label="客户名称"><el-input v-model="contractForm.customerName" /></el-form-item>
+              <el-form-item label="委托公司"><el-input v-model="contractForm.clientCompany" /></el-form-item>
+              <el-form-item label="合同分类"><el-select v-model="contractForm.contractCategory"><el-option label="认证项目合同" value="certification" /><el-option label="其他合同" value="other" /></el-select></el-form-item>
+              <el-form-item label="联系人"><el-input v-model="contractForm.contactName" /></el-form-item>
+              <el-form-item label="联系电话"><el-input v-model="contractForm.contactPhone" /></el-form-item>
+              <el-form-item label="业务类型"><el-input v-model="contractForm.relatedBizType" /></el-form-item>
+              <el-form-item label="业务编号"><el-input v-model="contractForm.relatedBizNo" /></el-form-item>
+              <el-form-item label="基础备注" class="wide"><el-input v-model="contractForm.basicNote" type="textarea" :rows="2" /></el-form-item>
+            </div>
+          </section>
+          <section class="contract-ledger-card">
+            <h3>合同信息</h3>
+            <div class="contract-ledger-fees">
+              <article><label>初审费</label><el-input-number v-model="contractForm.initialCertificationFee" :min="0" :precision="2" /></article>
+              <article><label>第一次年审</label><el-input-number v-model="contractForm.annualSupervisionFee" :min="0" :precision="2" /></article>
+              <article><label>第二次年审</label><el-input-number v-model="contractForm.enterpriseMaterialFee" :min="0" :precision="2" /></article>
+              <article><label>其他费用</label><el-input v-model="contractForm.otherFeeName" placeholder="费用名称" /><el-input-number v-model="contractForm.otherFeeAmount" :min="0" :precision="2" /></article>
+            </div>
+            <el-form-item label="合同备注"><el-input v-model="contractForm.contractNote" type="textarea" :rows="2" /></el-form-item>
+          </section>
+          <section class="contract-ledger-card">
+            <h3>流程信息</h3>
+            <div class="contract-ledger-grid">
+              <el-form-item label="合同状态"><el-select v-model="contractForm.contractStatus"><el-option label="草拟中" value="草拟中" /><el-option label="已签署" value="已签署" /><el-option label="履行中" value="履行中" /><el-option label="已完成" value="已完成" /><el-option label="已终止" value="已终止" /></el-select></el-form-item>
+              <el-form-item label="签约日期"><el-date-picker v-model="contractForm.signDate" value-format="YYYY-MM-DD" /></el-form-item>
+              <el-form-item label="生效日期"><el-date-picker v-model="contractForm.effectiveDate" value-format="YYYY-MM-DD" /></el-form-item>
+              <el-form-item label="到期日期"><el-date-picker v-model="contractForm.expiryDate" value-format="YYYY-MM-DD" /></el-form-item>
+              <el-form-item label="下次回款"><el-date-picker v-model="contractForm.nextPaymentDate" value-format="YYYY-MM-DD" /></el-form-item>
+              <el-form-item label="快递单号"><el-input v-model="contractForm.contractCourierNo" /></el-form-item>
+              <el-form-item label="风险提示" class="wide"><el-input v-model="contractForm.riskNote" type="textarea" :rows="2" /></el-form-item>
+              <el-form-item label="流程备注" class="wide"><el-input v-model="contractForm.processNote" type="textarea" :rows="2" /></el-form-item>
+            </div>
+          </section>
         </div>
-        <p>请核对合同金额、采购金额、回款信息和正式合同附件；来源商机附件仅作为签约参考。</p>
-      </div>
-
-      <div class="form-section full">基础信息</div>
-      <el-form-item label="合同编号"><el-input v-model="contractForm.contractNo" placeholder="保存后自动生成 HT-0001" disabled /></el-form-item>
-      <el-form-item label="合同名称"><el-input v-model="contractForm.contractName" /></el-form-item>
-      <el-form-item label="合同类型"><el-select v-model="contractForm.contractType"><el-option label="软著" value="软著" /><el-option label="论文" value="论文" /><el-option label="专利" value="专利" /><el-option label="体系认证" value="体系认证" /><el-option label="运营商专利" value="运营商专利" /><el-option label="其他项目" value="其他项目" /></el-select></el-form-item>
-      <el-form-item label="客户名称"><el-input v-model="contractForm.customerName" /></el-form-item>
-      <el-form-item label="委托公司"><el-input v-model="contractForm.clientCompany" /></el-form-item>
-      <el-form-item label="联系人"><el-input v-model="contractForm.contactName" /></el-form-item>
-      <el-form-item label="联系电话"><el-input v-model="contractForm.contactPhone" /></el-form-item>
-      <el-form-item label="关联业务类型"><el-input v-model="contractForm.relatedBizType" placeholder="如：软著、专利、体系认证" /></el-form-item>
-      <el-form-item label="关联业务编号"><el-input v-model="contractForm.relatedBizNo" /></el-form-item>
-      <el-form-item label="关联业务名称"><el-input v-model="contractForm.relatedBizName" /></el-form-item>
-
-      <div class="form-section full">合同三阶段金额</div>
-      <div class="contract-stage-grid full">
-        <section class="contract-stage-card">
-          <header><strong>初次审核</strong><span>填写本阶段合同、采购、回款与开票金额</span></header>
-          <div class="contract-stage-fields">
-            <el-form-item label="合同金额"><el-input-number v-model="contractForm.initialAuditContractAmount" :min="0" :precision="2" /></el-form-item>
-            <el-form-item label="采购金额"><el-input-number v-model="contractForm.initialAuditPurchaseAmount" :min="0" :precision="2" /></el-form-item>
-            <el-form-item label="已回款金额"><el-input-number v-model="contractForm.initialAuditPaymentAmount" :min="0" :precision="2" /></el-form-item>
-            <el-form-item label="未回款金额"><el-input :model-value="money(Math.max(Number(contractForm.initialAuditContractAmount || 0) - Number(contractForm.initialAuditPaymentAmount || 0), 0))" disabled /></el-form-item>
-            <el-form-item label="已开票金额"><el-input-number v-model="contractForm.initialAuditInvoiceAmount" :min="0" :precision="2" /></el-form-item>
-            <el-form-item label="未开票金额"><el-input :model-value="money(Math.max(Number(contractForm.initialAuditContractAmount || 0) - Number(contractForm.initialAuditInvoiceAmount || 0), 0))" disabled /></el-form-item>
-          </div>
-        </section>
-        <section class="contract-stage-card">
-          <header><strong>监督审核</strong><span>填写本阶段合同、采购、回款与开票金额</span></header>
-          <div class="contract-stage-fields">
-            <el-form-item label="合同金额"><el-input-number v-model="contractForm.supervisionAuditContractAmount" :min="0" :precision="2" /></el-form-item>
-            <el-form-item label="采购金额"><el-input-number v-model="contractForm.supervisionAuditPurchaseAmount" :min="0" :precision="2" /></el-form-item>
-            <el-form-item label="已回款金额"><el-input-number v-model="contractForm.supervisionAuditPaymentAmount" :min="0" :precision="2" /></el-form-item>
-            <el-form-item label="未回款金额"><el-input :model-value="money(Math.max(Number(contractForm.supervisionAuditContractAmount || 0) - Number(contractForm.supervisionAuditPaymentAmount || 0), 0))" disabled /></el-form-item>
-            <el-form-item label="已开票金额"><el-input-number v-model="contractForm.supervisionAuditInvoiceAmount" :min="0" :precision="2" /></el-form-item>
-            <el-form-item label="未开票金额"><el-input :model-value="money(Math.max(Number(contractForm.supervisionAuditContractAmount || 0) - Number(contractForm.supervisionAuditInvoiceAmount || 0), 0))" disabled /></el-form-item>
-          </div>
-        </section>
-        <section class="contract-stage-card">
-          <header><strong>再认证审核</strong><span>填写本阶段合同、采购、回款与开票金额</span></header>
-          <div class="contract-stage-fields">
-            <el-form-item label="合同金额"><el-input-number v-model="contractForm.recertificationAuditContractAmount" :min="0" :precision="2" /></el-form-item>
-            <el-form-item label="采购金额"><el-input-number v-model="contractForm.recertificationAuditPurchaseAmount" :min="0" :precision="2" /></el-form-item>
-            <el-form-item label="已回款金额"><el-input-number v-model="contractForm.recertificationAuditPaymentAmount" :min="0" :precision="2" /></el-form-item>
-            <el-form-item label="未回款金额"><el-input :model-value="money(Math.max(Number(contractForm.recertificationAuditContractAmount || 0) - Number(contractForm.recertificationAuditPaymentAmount || 0), 0))" disabled /></el-form-item>
-            <el-form-item label="已开票金额"><el-input-number v-model="contractForm.recertificationAuditInvoiceAmount" :min="0" :precision="2" /></el-form-item>
-            <el-form-item label="未开票金额"><el-input :model-value="money(Math.max(Number(contractForm.recertificationAuditContractAmount || 0) - Number(contractForm.recertificationAuditInvoiceAmount || 0), 0))" disabled /></el-form-item>
-          </div>
-        </section>
-      </div>
-
-      <div class="form-section full">流程状态</div>
-      <el-form-item label="合同状态"><el-select v-model="contractForm.contractStatus"><el-option label="草拟中" value="草拟中" /><el-option label="已签署" value="已签署" /><el-option label="履行中" value="履行中" /><el-option label="已完成" value="已完成" /><el-option label="已终止" value="已终止" /></el-select></el-form-item>
-      <el-form-item label="签约日期"><el-date-picker v-model="contractForm.signDate" value-format="YYYY-MM-DD" /></el-form-item>
-      <el-form-item label="生效日期"><el-date-picker v-model="contractForm.effectiveDate" value-format="YYYY-MM-DD" /></el-form-item>
-      <el-form-item label="到期日期"><el-date-picker v-model="contractForm.expiryDate" value-format="YYYY-MM-DD" /></el-form-item>
-      <el-form-item label="下次回款日期"><el-date-picker v-model="contractForm.nextPaymentDate" value-format="YYYY-MM-DD" /></el-form-item>
-
-      <div class="form-section full">档案资料</div>
-      <div v-if="contractForm.sourceOpportunityAttachments && contractForm.sourceOpportunityAttachments.length" class="contract-source-files full">
-        <div class="panel-title-row"><h3>来源商机附件</h3><span>仅供参考，正式合同档案请在下方上传</span></div>
-        <article v-for="file in contractForm.sourceOpportunityAttachments" :key="file.id || file.fileUrl || file.file_url || file.name || file.file_name">
-          <div><strong>{{ file.category || file.file_category || '商机附件' }}</strong><span>{{ file.fileName || file.file_name || file.name }}</span></div>
-          <el-button v-if="file.fileUrl || file.file_url" text @click="openFileUrl(file.fileUrl || file.file_url)">下载</el-button>
-        </article>
-      </div>
-      <el-form-item label="合同档案" class="full">
-        <div class="archive-panel">
-          <div class="archive-actions">
-            <el-upload :http-request="uploadContractScan" :show-file-list="false"><el-button>上传合同扫描件</el-button></el-upload>
-            <el-upload :http-request="uploadContractOrder" :show-file-list="false"><el-button>上传订单报价单</el-button></el-upload>
-            <el-upload :http-request="uploadContractInvoice" :show-file-list="false"><el-button>上传发票资料</el-button></el-upload>
-            <el-upload :http-request="uploadContractPayment" :show-file-list="false"><el-button>上传回款凭证</el-button></el-upload>
-            <el-upload :http-request="uploadContractAcceptance" :show-file-list="false"><el-button>上传验收材料</el-button></el-upload>
-            <el-upload :http-request="uploadContractOther" :show-file-list="false"><el-button>上传其他资料</el-button></el-upload>
-          </div>
-          <div class="mobile-file-list mobile-only">
-            <article v-for="row in contractFiles" :key="row.id"><div><strong>{{ row.file_category }}</strong><span>{{ row.file_name }}</span></div><el-button text @click="openFileUrl(row.file_url)">下载</el-button></article>
-            <div v-if="!contractFiles.length" class="mobile-empty">保存后可上传合同档案</div>
-          </div>
-          <el-table class="dialog-file-table" :data="contractFiles" size="small" empty-text="保存后可上传合同档案">
-            <el-table-column prop="file_category" label="资料类型" width="120" />
-            <el-table-column prop="file_name" label="文件名" min-width="240" />
-            <el-table-column label="操作" width="140">
-              <template #default="{row}">
-                <el-button text @click="openFileUrl(row.file_url)">下载</el-button>
-                <el-button text type="danger" @click="deleteContractFile(row)">删除</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
+        <div class="contract-ledger-right">
+          <section class="contract-ledger-card">
+            <h3>回款信息</h3>
+            <div class="contract-ledger-payment-table">
+              <header><span>费用项目</span><span>是否回款</span><span>回款金额</span></header>
+              <article><b>初审回款</b><el-checkbox v-model="contractForm.initialPaid">是否回款</el-checkbox><el-input-number v-model="contractForm.initialPaymentAmount" :min="0" :precision="2" :disabled="!contractForm.initialPaid" /></article>
+              <article><b>监审一回款</b><el-checkbox v-model="contractForm.annualPaid">是否回款</el-checkbox><el-input-number v-model="contractForm.annualPaymentAmount" :min="0" :precision="2" :disabled="!contractForm.annualPaid" /></article>
+              <article><b>监审二回款</b><el-checkbox v-model="contractForm.materialPaid">是否回款</el-checkbox><el-input-number v-model="contractForm.materialPaymentAmount" :min="0" :precision="2" :disabled="!contractForm.materialPaid" /></article>
+              <article><el-input v-model="contractForm.otherFeeName" placeholder="其他费用名称" /><el-checkbox v-model="contractForm.otherPaid">是否回款</el-checkbox><el-input-number v-model="contractForm.otherPaymentAmount" :min="0" :precision="2" :disabled="!contractForm.otherPaid" /></article>
+            </div>
+            <div class="contract-ledger-totals three">
+              <span>初审回款合计 <b>{{ money(contractForm.initialPaid ? contractForm.initialPaymentAmount : 0) }}</b></span>
+              <span>监审1回款合计 <b>{{ money(contractForm.annualPaid ? contractForm.annualPaymentAmount : 0) }}</b></span>
+              <span>监审2回款合计 <b>{{ money(contractForm.materialPaid ? contractForm.materialPaymentAmount : 0) }}</b></span>
+            </div>
+            <el-form-item label="待回款"><el-input :model-value="money(contractUnpaidAmount())" disabled /></el-form-item>
+            <el-form-item label="回款备注"><el-input v-model="contractForm.paymentNote" type="textarea" :rows="2" /></el-form-item>
+          </section>
+          <section class="contract-ledger-card">
+            <h3>档案资料</h3>
+            <div class="contract-ledger-upload-grid">
+              <el-upload :http-request="uploadContractScan" :show-file-list="false"><button type="button">合同扫描件<small>点击上传</small></button></el-upload>
+              <el-upload :http-request="uploadContractOrder" :show-file-list="false"><button type="button">订单扫描件<small>点击上传</small></button></el-upload>
+              <el-upload :http-request="uploadContractInvoice" :show-file-list="false"><button type="button">发票资料<small>点击上传</small></button></el-upload>
+              <el-upload :http-request="uploadContractPayment" :show-file-list="false"><button type="button">回款凭证<small>点击上传</small></button></el-upload>
+              <el-upload :http-request="uploadContractAcceptance" :show-file-list="false"><button type="button">验收资料<small>点击上传</small></button></el-upload>
+              <el-upload :http-request="uploadContractOther" :show-file-list="false"><button type="button">其他资料<small>点击上传</small></button></el-upload>
+            </div>
+            <el-table class="dialog-file-table" :data="contractFiles" size="small" max-height="160" empty-text="保存后可上传合同档案">
+              <el-table-column prop="file_category" label="资料类型" width="110" />
+              <el-table-column prop="file_name" label="文件名" min-width="180" show-overflow-tooltip />
+              <el-table-column label="操作" width="105"><template #default="{row}"><el-button text @click="openFileUrl(row.download_url || row.file_url)">下载</el-button><el-button text type="danger" @click="deleteContractFile(row)">删除</el-button></template></el-table-column>
+            </el-table>
+            <el-form-item label="档案备注"><el-input v-model="contractForm.archiveNote" type="textarea" :rows="2" /></el-form-item>
+          </section>
         </div>
-      </el-form-item>
-
-      <div class="form-section full">备注风险</div>
-      <el-form-item label="风险提示" class="full"><el-input v-model="contractForm.riskNote" type="textarea" :rows="2" /></el-form-item>
-      <el-form-item label="备注" class="full"><el-input v-model="contractForm.remark" type="textarea" :rows="2" /></el-form-item>
+      </div>
     </el-form>
-    <template #footer><el-button @click="contractDialog=false">取消</el-button><el-button type="primary" @click="saveContract">{{ contractForm.id ? '保存并更新回款' : '保存合同' }}</el-button></template>
+    <template #footer><div class="contract-ledger-footer"><el-button @click="contractDialog=false">取消</el-button><el-button @click="saveContract(false)">保存草稿</el-button><el-button type="primary" @click="saveContract(true)">保存并返回</el-button></div></template>
   </el-dialog>
 
   <el-dialog v-model="paperDialog" title="论文跟踪" width="860px">
@@ -3004,6 +3748,34 @@ const appTemplate = `
       <el-button @click="cancelAuth">取 消</el-button>
       <el-button type="primary" :loading="authSubmitting" @click="submitAuth">确认授权</el-button>
     </template>
+  </el-dialog>
+
+  <el-dialog v-model="administrationDialog" :title="administrationForm.id ? '编辑行政申请' : '新建行政申请'" width="680px" :close-on-click-modal="false">
+    <el-form label-position="top" class="administration-form">
+      <div class="administration-form-grid">
+        <el-form-item label="事项类型" required><el-select v-model="administrationForm.category" style="width:100%"><el-option v-for="item in administrationCategories" :key="item.key" :label="item.label" :value="item.key" /></el-select></el-form-item>
+        <el-form-item label="所属部门"><el-input v-model="administrationForm.department" placeholder="请输入所属部门" /></el-form-item>
+        <el-form-item label="申请主题" required class="span-2"><el-input v-model="administrationForm.title" maxlength="200" show-word-limit placeholder="请概括本次行政事项" /></el-form-item>
+        <el-form-item label="期望办理日期"><el-date-picker v-model="administrationForm.expectedDate" value-format="YYYY-MM-DD" type="date" placeholder="选择日期" style="width:100%" /></el-form-item>
+        <el-form-item label="预计或报销金额"><el-input-number v-model="administrationForm.amount" :min="0" :precision="2" style="width:100%" /></el-form-item>
+        <el-form-item label="事项说明" class="span-2"><el-input v-model="administrationForm.description" type="textarea" :rows="4" maxlength="2000" show-word-limit placeholder="填写事由、地点、行程、用印文件、用品数量或来访信息" /></el-form-item>
+        <el-form-item label="关联业务类型"><el-select v-model="administrationForm.relatedBizType" clearable style="width:100%"><el-option label="客户" value="CRM"/><el-option label="商机" value="OPPORTUNITY"/><el-option label="项目" value="PROJECT"/><el-option label="合同" value="CONTRACT"/></el-select></el-form-item>
+        <el-form-item label="关联业务编号"><el-input v-model="administrationForm.relatedBizId" placeholder="可选" /></el-form-item>
+        <el-form-item label="补充备注" class="span-2"><el-input v-model="administrationForm.remark" type="textarea" :rows="2" maxlength="1000" /></el-form-item>
+      </div>
+    </el-form>
+    <template #footer><el-button @click="administrationDialog=false">取消</el-button><el-button type="primary" @click="saveAdministrationRequest">提交申请</el-button></template>
+  </el-dialog>
+
+  <el-dialog v-model="administrationDetailDialog" title="行政申请详情" width="720px">
+    <div v-if="administrationSelected" class="administration-detail">
+      <div class="administration-detail-head"><div><span>{{ administrationSelected.request_no }}</span><h2>{{ administrationSelected.title }}</h2></div><el-tag :type="administrationStatusType(administrationSelected.status)">{{ administrationSelected.status }}</el-tag></div>
+      <div class="administration-detail-grid"><article><label>事项类型</label><strong>{{ administrationCategoryLabel(administrationSelected.category) }}</strong></article><article><label>申请人</label><strong>{{ administrationSelected.applicant_name || '-' }}</strong></article><article><label>所属部门</label><strong>{{ administrationSelected.department || '-' }}</strong></article><article><label>期望日期</label><strong>{{ administrationSelected.expected_date || '-' }}</strong></article><article><label>申请金额</label><strong>{{ money(administrationSelected.amount) }}</strong></article><article><label>当前节点</label><strong>{{ administrationSelected.current_node || '-' }}</strong></article></div>
+      <div class="administration-detail-text"><label>事项说明</label><p>{{ administrationSelected.description || '未填写' }}</p></div>
+      <div v-if="administrationSelected.remark" class="administration-detail-text"><label>处理备注</label><p>{{ administrationSelected.remark }}</p></div>
+      <div v-if="canManageAdministration" class="administration-transition"><h3>推进处理状态</h3><div><el-select v-model="administrationTransitionStatus"><el-option v-for="status in ['待审批','行政处理','财务审核','待付款','已完成','已归档','已驳回','已取消']" :key="status" :label="status" :value="status" /></el-select><el-input v-model="administrationTransitionRemark" placeholder="填写审批或处理意见" /><el-button type="primary" @click="transitionAdministrationRequest">确认更新</el-button></div></div>
+    </div>
+    <template #footer><el-button @click="administrationDetailDialog=false">关闭</el-button></template>
   </el-dialog>
 
   <!-- 删除二次确认弹窗 -->

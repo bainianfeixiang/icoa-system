@@ -55,9 +55,11 @@ public class AnnouncementController {
         jdbcTemplate.update("""
                 insert ignore into sys_permission (perm_code, perm_name, perm_type, parent_code, path_pattern, sort_no, status)
                 values
-                ('announcements:view','运营事务通知','menu',null,'GET:/api/announcements/**',67,'enabled'),
-                ('announcements:write','运营事务通知维护','button','announcements:view','POST:/api/announcements/**;PUT:/api/announcements/**;DELETE:/api/announcements/**',68,'enabled')
+                ('announcements:view','信息发布','menu',null,'GET:/api/announcements/**',67,'enabled'),
+                ('announcements:write','信息发布维护','button','announcements:view','POST:/api/announcements/**;PUT:/api/announcements/**;DELETE:/api/announcements/**',68,'enabled')
                 """);
+        jdbcTemplate.update("update sys_permission set perm_name='信息发布' where perm_code='announcements:view'");
+        jdbcTemplate.update("update sys_permission set perm_name='信息发布维护' where perm_code='announcements:write'");
         jdbcTemplate.update("""
                 insert ignore into sys_role_permission(role_code, perm_code)
                 select 'system_admin', perm_code from sys_permission where perm_code in ('announcements:view','announcements:write')

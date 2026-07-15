@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>客户画像信息卡统一样式原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+      color: #111827;
+      background: #f4f7fb;
+    }
+    .page {
+      min-height: 100vh;
+      padding: 28px;
+    }
+    .prototype-shell {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 20px;
+      align-items: start;
+    }
+    .panel {
+      background: #fff;
+      border: 1px solid #e5ebf3;
+      border-radius: 8px;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, .06);
+    }
+    .main-panel {
+      padding: 22px;
+    }
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .panel-head h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      line-height: 1.25;
+    }
+    .panel-head p {
+      margin: 0;
+      color: #64748b;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .score-pill {
+      min-width: 120px;
+      padding: 8px 12px;
+      border: 1px solid #dbe5f0;
+      border-radius: 8px;
+      text-align: right;
+      background: #f8fafc;
+    }
+    .score-pill span {
+      display: block;
+      color: #64748b;
+      font-size: 12px;
+    }
+    .score-pill strong {
+      display: block;
+      margin-top: 2px;
+      font-size: 22px;
+      line-height: 1.2;
+    }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .summary-card {
+      min-height: 92px;
+      padding: 16px;
+      border: 1px solid #e5ebf3;
+      border-radius: 8px;
+      background: #f8fafc;
+    }
+    .summary-card label,
+    .profile-card label {
+      display: block;
+      color: #6b7c93;
+      font-size: 14px;
+      line-height: 1.2;
+      margin-bottom: 9px;
+    }
+    .summary-card strong {
+      display: block;
+      font-size: 20px;
+      line-height: 1.25;
+      margin-bottom: 7px;
+    }
+    .summary-card span {
+      display: block;
+      color: #64748b;
+      font-size: 14px;
+      line-height: 1.35;
+    }
+    .profile-board {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .profile-card {
+      min-height: 174px;
+      padding: 16px 18px;
+      border: 1px solid #e1e8f2;
+      border-radius: 8px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+    }
+    .card-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .card-title-row label {
+      margin: 0;
+    }
+    .card-badge {
+      flex: 0 0 auto;
+      min-width: 48px;
+      padding: 3px 8px;
+      border: 1px solid #d7e0ea;
+      border-radius: 999px;
+      color: #475569;
+      background: #f8fafc;
+      font-size: 12px;
+      line-height: 1.2;
+      text-align: center;
+    }
+    .profile-card strong {
+      display: block;
+      font-size: 21px;
+      line-height: 1.35;
+      margin-bottom: 10px;
+      min-height: 30px;
+    }
+    .profile-card p {
+      margin: 0;
+      color: #64748b;
+      font-size: 14px;
+      line-height: 1.65;
+    }
+    .mini-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 2px 0 10px;
+    }
+    .mini-tags span {
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid #dbe5f0;
+      background: #f8fafc;
+      color: #334155;
+      font-size: 12px;
+      line-height: 1.2;
+    }
+    .side-panel {
+      padding: 18px;
+    }
+    .side-panel h2 {
+      margin: 0 0 14px;
+      font-size: 17px;
+    }
+    .rule-list {
+      display: grid;
+      gap: 12px;
+    }
+    .rule-item {
+      padding: 12px;
+      border: 1px solid #e5ebf3;
+      border-radius: 8px;
+      background: #f8fafc;
+    }
+    .rule-item strong {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 6px;
+    }
+    .rule-item p {
+      margin: 0;
+      color: #64748b;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .compare-note {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid #e5ebf3;
+      color: #64748b;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+    @media (max-width: 1180px) {
+      .prototype-shell { grid-template-columns: 1fr; }
+      .summary-grid, .profile-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 720px) {
+      .page { padding: 14px; }
+      .panel-head { display: block; }
+      .score-pill { margin-top: 12px; text-align: left; }
+      .summary-grid, .profile-board { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="prototype-shell">
+      <section class="panel main-panel">
+        <header class="panel-head">
+          <div>
+            <h1>客户画像卡片统一样式</h1>
+            <p>四张画像卡片采用同一背景、同一边框、同一标题层级；差异信息只通过小标签和正文表达。</p>
+          </div>
+          <div class="score-pill">
+            <span>五维评分</span>
+            <strong>36 / 100</strong>
+          </div>
+        </header>
+
+        <div class="summary-grid">
+          <article class="summary-card">
+            <label>联系人</label>
+            <strong>惠</strong>
+            <span>18600337999</span>
+          </article>
+          <article class="summary-card">
+            <label>意向业务</label>
+            <strong>ISO三体系</strong>
+            <span>实际需求待补</span>
+          </article>
+          <article class="summary-card">
+            <label>五维评分</label>
+            <strong>36 / 100</strong>
+            <span>D类 低意向观察客户</span>
+          </article>
+          <article class="summary-card">
+            <label>决策人</label>
+            <strong>待确认</strong>
+            <span>成交概率 31%</span>
+          </article>
+        </div>
+
+        <div class="profile-board">
+          <article class="profile-card">
+            <div class="card-title-row">
+              <label>需求画像等级</label>
+              <span class="card-badge">观察</span>
+            </div>
+            <strong>D类 低意向观察客户</strong>
+            <p>来自私域客户档案五维评分：需求匹配、时间紧迫、需求明确、决策人、价格接受。</p>
+          </article>
+
+          <article class="profile-card">
+            <div class="card-title-row">
+              <label>客户实际需求</label>
+              <span class="card-badge">待补</span>
+            </div>
+            <strong>需求待确认</strong>
+            <p>推荐组合：ISO9001 / ISO14001 / ISO45001。销售顾问需先确认真实办理原因。</p>
+          </article>
+
+          <article class="profile-card">
+            <div class="card-title-row">
+              <label>决策点建议</label>
+              <span class="card-badge">收口</span>
+            </div>
+            <strong>主：范围</strong>
+            <div class="mini-tags">
+              <span>主 范围</span>
+              <span>次 价格</span>
+            </div>
+            <p>AI将“范围”作为当前最影响成交的主决策点，其余高分点作为辅助收口或观察项。</p>
+          </article>
+
+          <article class="profile-card">
+            <div class="card-title-row">
+              <label>画像风险</label>
+              <span class="card-badge">风险</span>
+            </div>
+            <strong>价格 + 决策人</strong>
+            <p>如果只降价沟通，容易弱化服务边界和审核通过价值；需同步确认最终拍板人。</p>
+          </article>
+        </div>
+      </section>
+
+      <aside class="panel side-panel">
+        <h2>统一规则</h2>
+        <div class="rule-list">
+          <div class="rule-item">
+            <strong>卡片容器</strong>
+            <p>全部使用白底、浅灰边框、8px圆角，不再出现单独蓝框或橙框。</p>
+          </div>
+          <div class="rule-item">
+            <strong>信息层级</strong>
+            <p>标题为灰蓝小字，主结论为黑色加粗，说明文字为灰色正文。</p>
+          </div>
+          <div class="rule-item">
+            <strong>状态表达</strong>
+            <p>状态只用右上角小标签表达，例如观察、待补、收口、风险。</p>
+          </div>
+          <div class="rule-item">
+            <strong>上线建议</strong>
+            <p>先统一客户画像四张卡，再同步私域客户档案中的评分卡样式。</p>
+          </div>
+        </div>
+        <p class="compare-note">这个版本保留必要的信息差异，但不通过整张卡片颜色制造视觉割裂，更适合后台运营页面长期查看。</p>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>商机编辑紧凑原型</title>
+  <style>
+    :root {
+      --bg: #eef3f8;
+      --panel: #fff;
+      --line: #dce5f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --blue: #2f8df4;
+      --green: #14a763;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+      font-size: 15px;
+    }
+
+    .page {
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    .dialog {
+      width: min(1460px, 100%);
+      margin: 0 auto;
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      box-shadow: 0 20px 55px rgba(15, 23, 42, .16);
+    }
+
+    .dialog-body {
+      display: grid;
+      gap: 12px;
+      padding: 12px;
+    }
+
+    .summary {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 18px;
+      min-height: 76px;
+      padding: 14px 22px;
+      border-radius: 8px;
+      background: linear-gradient(110deg, #2563eb, #26b7e2);
+      color: #fff;
+    }
+
+    .summary-main {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      align-items: baseline;
+      min-width: 0;
+    }
+
+    .summary-code {
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .18);
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .summary-name {
+      max-width: 520px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 24px;
+      font-weight: 800;
+    }
+
+    .summary-meta {
+      color: rgba(255, 255, 255, .9);
+      font-size: 16px;
+      white-space: nowrap;
+    }
+
+    .summary-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      height: 34px;
+      padding: 0 16px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: #334155;
+      font: inherit;
+      font-weight: 700;
+    }
+
+    .btn.primary {
+      border-color: var(--blue);
+      background: var(--blue);
+      color: #fff;
+    }
+
+    .block {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px 18px;
+    }
+
+    .block-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .block-head h2 {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.2;
+    }
+
+    .mini-link {
+      color: #2563eb;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .field {
+      min-width: 0;
+      padding: 9px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #f8fafc;
+    }
+
+    .field label,
+    .form-field label,
+    .result-card label {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1;
+    }
+
+    .field strong {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 15px;
+    }
+
+    .form-grid.quote {
+      display: grid;
+      grid-template-columns: 1.5fr 1.5fr .8fr 1fr 1fr;
+      gap: 12px;
+      align-items: end;
+    }
+
+    .form-grid.settle {
+      display: grid;
+      grid-template-columns: 1.4fr .8fr 1fr 1fr 1fr 1fr 1fr;
+      gap: 12px;
+      align-items: end;
+    }
+
+    .input,
+    .select {
+      width: 100%;
+      height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: #0f172a;
+      padding: 0 10px;
+      font: inherit;
+    }
+
+    .money-input {
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr) 32px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .money-input button {
+      border: 0;
+      background: #f1f5f9;
+      color: #64748b;
+      font-size: 18px;
+    }
+
+    .money-input span {
+      display: grid;
+      place-items: center;
+      height: 34px;
+      border-right: 1px solid var(--line);
+      border-left: 1px solid var(--line);
+      color: #475569;
+      font-weight: 700;
+    }
+
+    .result-card {
+      min-height: 56px;
+      padding: 8px 12px;
+      border: 1px solid #a7f3d0;
+      border-radius: 6px;
+      background: #ecfdf5;
+    }
+
+    .result-card strong {
+      color: var(--green);
+      font-size: 22px;
+      line-height: 1.05;
+    }
+
+    .follow-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .follow-card {
+      border: 1px solid #cfe0f6;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .follow-card header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 44px;
+      padding: 9px 12px;
+      background: #edf5ff;
+      color: #174ea6;
+      font-weight: 800;
+    }
+
+    .follow-card button {
+      border: 0;
+      background: transparent;
+      color: #2563eb;
+      font-weight: 700;
+    }
+
+    .empty {
+      height: 56px;
+      margin: 10px;
+      display: grid;
+      place-items: center;
+      border: 1px dashed #b7d5ff;
+      border-radius: 6px;
+      color: #64748b;
+    }
+
+    .attachment-row {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 10px;
+    }
+
+    .file-note {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .footer {
+      position: sticky;
+      bottom: 0;
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 12px 16px;
+      border-top: 1px solid var(--line);
+      background: rgba(255, 255, 255, .96);
+    }
+
+    @media (max-width: 1100px) {
+      .info-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .form-grid.quote,
+      .form-grid.settle,
+      .follow-grid { grid-template-columns: 1fr 1fr; }
+      .result-card { grid-column: 1 / -1; }
+    }
+
+    @media (max-width: 720px) {
+      .page { padding: 8px; }
+      .summary { grid-template-columns: 1fr; }
+      .summary-name { font-size: 19px; }
+      .summary-meta { white-space: normal; }
+      .info-grid,
+      .form-grid.quote,
+      .form-grid.settle,
+      .follow-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="dialog">
+      <div class="dialog-body">
+        <section class="summary">
+          <div class="summary-main">
+            <span class="summary-code">SJ-202606-559</span>
+            <strong class="summary-name">陕西大秦水务集团有限公司</strong>
+            <span class="summary-meta">拟认证范围：ISO三体系、AAA信用认证</span>
+            <span class="summary-meta">负责人：林文浩</span>
+          </div>
+          <div class="summary-actions">
+            <button class="btn">关闭</button>
+          </div>
+        </section>
+
+        <section class="block">
+          <div class="block-head">
+            <h2>1. 客户信息</h2>
+            <span class="mini-link">查看原客户记录（0）</span>
+          </div>
+          <div class="info-grid">
+            <article class="field"><label>联系人</label><strong>马老板</strong></article>
+            <article class="field"><label>联系电话</label><strong>15566332255</strong></article>
+            <article class="field"><label>微信</label><strong>未填写</strong></article>
+            <article class="field"><label>行业</label><strong>未填写</strong></article>
+            <article class="field"><label>客户区域</label><strong>陕西省 / 西安市 / 阎良区</strong></article>
+            <article class="field"><label>统一社会信用代码</label><strong>未填写</strong></article>
+          </div>
+        </section>
+
+        <section class="block">
+          <div class="block-head">
+            <h2>2. 报价信息</h2>
+          </div>
+          <div class="form-grid quote">
+            <div class="form-field">
+              <label>认证公司</label>
+              <input class="input" value="填写采购或合作结算主体" />
+            </div>
+            <div class="form-field">
+              <label>拟认证范围</label>
+              <input class="input" value="ISO三体系、AAA信用认证" />
+            </div>
+            <div class="form-field">
+              <label>是否带CNAS</label>
+              <select class="select"><option>带CNAS</option><option>不带CNAS</option></select>
+            </div>
+            <div class="form-field">
+              <label>初审报价</label>
+              <div class="money-input"><button>-</button><span>0.00</span><button>+</button></div>
+            </div>
+            <div class="form-field">
+              <label>年审报价</label>
+              <div class="money-input"><button>-</button><span>0.00</span><button>+</button></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="block">
+          <div class="block-head">
+            <h2>3. 确认与结算</h2>
+          </div>
+          <div class="form-grid settle">
+            <div class="form-field">
+              <label>认证公司</label>
+              <input class="input" value="填写采购或合作结算主体" />
+            </div>
+            <div class="form-field">
+              <label>是否带CNAS</label>
+              <select class="select"><option>带CNAS</option><option>不带CNAS</option></select>
+            </div>
+            <div class="form-field">
+              <label>确认价格（初审）</label>
+              <div class="money-input"><button>-</button><span>0.00</span><button>+</button></div>
+            </div>
+            <div class="form-field">
+              <label>确认价格（年审）</label>
+              <div class="money-input"><button>-</button><span>0.00</span><button>+</button></div>
+            </div>
+            <div class="form-field">
+              <label>结算价格</label>
+              <div class="money-input"><button>-</button><span>0.00</span><button>+</button></div>
+            </div>
+            <article class="result-card">
+              <label>初审净销售额</label>
+              <strong>0.00</strong>
+            </article>
+            <article class="result-card">
+              <label>年审净销售额</label>
+              <strong>0.00</strong>
+            </article>
+          </div>
+        </section>
+
+        <section class="block">
+          <div class="block-head">
+            <h2>4. 跟进记录</h2>
+          </div>
+          <div class="follow-grid">
+            <article class="follow-card">
+              <header><strong>报价沟通记录</strong><button>新增</button></header>
+              <div class="empty">暂无记录</div>
+            </article>
+            <article class="follow-card">
+              <header><strong>合同拟定记录</strong><button>新增</button></header>
+              <div class="empty">暂无记录</div>
+            </article>
+            <article class="follow-card">
+              <header><strong>实施计划安排</strong><button>新增</button></header>
+              <div class="empty">暂无记录</div>
+            </article>
+          </div>
+        </section>
+
+        <section class="block">
+          <div class="block-head">
+            <h2>5. 附件</h2>
+          </div>
+          <div class="attachment-row">
+            <button class="btn">选择文件</button>
+            <span class="file-note">未选择文件</span>
+          </div>
+        </section>
+      </div>
+
+      <footer class="footer">
+        <button class="btn">取消</button>
+        <button class="btn primary">保存</button>
+      </footer>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,284 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>私域客户档案 - 录入人原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      --primary: #2878f0;
+      --primary-light: #eef5ff;
+      --nav: #14243d;
+      --text: #172033;
+      --muted: #718096;
+      --line: #e5eaf1;
+      --bg: #f4f7fb;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .app { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+    .sidebar { padding: 22px 14px; background: var(--nav); color: #dce7f7; }
+    .brand { padding: 0 13px 22px; font-size: 18px; font-weight: 700; }
+    .brand small { display: block; margin-top: 3px; color: #8195b2; font-size: 11px; font-weight: 400; }
+    .nav { margin-bottom: 4px; padding: 11px 14px; border-radius: 7px; color: #9fb0c8; }
+    .nav.active { background: var(--primary); color: #fff; }
+    main { min-width: 0; padding: 0 28px 28px; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 68px; margin: 0 -28px 24px; padding: 0 28px;
+      border-bottom: 1px solid var(--line); background: #fff;
+    }
+    .breadcrumb { color: #7a8799; }
+    .account { display: flex; align-items: center; gap: 10px; }
+    .avatar {
+      display: grid; place-items: center; width: 34px; height: 34px;
+      border-radius: 50%; background: var(--primary-light); color: var(--primary); font-weight: 700;
+    }
+    .account small { display: block; color: #8793a5; }
+    .titlebar, .toolbar, .dialog-head, .dialog-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .titlebar h1 { margin: 0; font-size: 24px; }
+    .titlebar p { margin: 5px 0 0; color: var(--muted); }
+    .btn {
+      min-height: 36px; padding: 0 15px; border: 1px solid #d4dce8;
+      border-radius: 6px; background: #fff; color: #334155;
+    }
+    .btn.primary { border-color: var(--primary); background: var(--primary); color: #fff; }
+    .toolbar { margin: 20px 0 12px; }
+    .search {
+      width: 410px; height: 38px; padding: 0 12px;
+      border: 1px solid #d4dce8; border-radius: 6px; background: #fff;
+    }
+    .toolbar-right { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+    .select {
+      height: 38px; padding: 0 32px 0 12px;
+      border: 1px solid #d4dce8; border-radius: 6px; background: #fff;
+    }
+    .card {
+      overflow: auto; border: 1px solid var(--line); border-radius: 9px;
+      background: #fff; box-shadow: 0 8px 28px rgba(30, 41, 59, .04);
+    }
+    table { width: 100%; min-width: 1280px; border-collapse: collapse; }
+    th, td { padding: 13px 12px; border-bottom: 1px solid #edf1f6; text-align: left; white-space: nowrap; }
+    th { background: #f8fafc; color: #526175; font-weight: 600; }
+    tbody tr:hover { background: #fafcff; }
+    .muted { color: #8491a4; }
+    .owner {
+      display: inline-flex; align-items: center; gap: 7px; color: #31445e; font-weight: 600;
+    }
+    .owner::before {
+      content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-light);
+    }
+    .tag { display: inline-block; padding: 3px 9px; border-radius: 20px; background: #eaf2ff; color: #1765d5; }
+    .link { border: 0; background: transparent; color: var(--primary); padding: 4px 6px; }
+    .pagination { padding: 15px 4px; color: var(--muted); text-align: right; }
+    .overlay {
+      position: fixed; inset: 0; z-index: 10; display: none; place-items: center;
+      padding: 24px; background: rgba(15, 23, 42, .52);
+    }
+    .overlay.show { display: grid; }
+    .dialog {
+      width: min(920px, 96vw); max-height: 92vh; overflow: auto;
+      border-radius: 10px; background: #fff; box-shadow: 0 30px 80px rgba(0, 0, 0, .25);
+    }
+    .dialog-head, .dialog-foot { position: sticky; z-index: 2; padding: 17px 22px; background: #fff; }
+    .dialog-head { top: 0; border-bottom: 1px solid var(--line); }
+    .dialog-foot { bottom: 0; justify-content: flex-end; border-top: 1px solid var(--line); }
+    .dialog-head h2 { margin: 0; font-size: 19px; }
+    .dialog-head p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+    .close { border: 0; background: transparent; color: #7b8798; font-size: 24px; }
+    .form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px 22px; padding: 22px; }
+    .field label { display: block; margin-bottom: 6px; color: #526175; font-weight: 600; }
+    .required::before { content: "*"; margin-right: 4px; color: #ef4444; }
+    .control {
+      width: 100%; min-height: 39px; padding: 8px 11px;
+      border: 1px solid #d4dce8; border-radius: 6px; background: #fff; color: #243247;
+    }
+    .control[readonly] { border-color: #dce5f2; background: #f4f7fb; color: #4b5f79; }
+    .readonly-wrap { position: relative; }
+    .readonly-wrap .control { padding-right: 106px; }
+    .account-badge {
+      position: absolute; top: 7px; right: 8px; padding: 3px 8px;
+      border-radius: 12px; background: var(--primary-light); color: #1765d5; font-size: 12px;
+    }
+    .hint { margin-top: 6px; color: #7c899b; font-size: 12px; }
+    .full { grid-column: 1 / -1; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { padding: 7px 11px; border: 1px solid #cfd8e6; border-radius: 6px; color: #526175; }
+    .chip.active { border-color: var(--primary); background: var(--primary-light); color: #1765d5; }
+    .notice {
+      display: flex; gap: 10px; padding: 11px 13px; border: 1px solid #cfe0fa;
+      border-radius: 7px; background: #f1f7ff; color: #4b5f79;
+    }
+    .notice b { color: var(--primary); }
+    .toast {
+      position: fixed; top: 24px; left: 50%; z-index: 20; display: none;
+      transform: translateX(-50%); padding: 11px 18px; border-radius: 7px;
+      background: #18324f; color: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, .2);
+    }
+    .toast.show { display: block; }
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      main { padding: 0 16px 18px; }
+      .topbar { margin: 0 -16px 18px; padding: 0 16px; }
+      .form { grid-template-columns: 1fr; }
+      .full { grid-column: 1; }
+      .toolbar { align-items: stretch; flex-direction: column; }
+      .search { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">亿动优创<small>AI 智慧营销管理平台</small></div>
+      <div class="nav">运营大屏</div>
+      <div class="nav">电销行动工作台</div>
+      <div class="nav active">私域客户档案</div>
+      <div class="nav">公海客户池</div>
+      <div class="nav">商机管理</div>
+      <div class="nav">合同管理</div>
+    </aside>
+    <main>
+      <header class="topbar">
+        <div class="breadcrumb">商机管理 / 私域客户档案</div>
+        <div class="account">
+          <div class="avatar">张</div>
+          <div><strong>张经理</strong><small>账号：zhangjingli</small></div>
+        </div>
+      </header>
+
+      <section class="titlebar">
+        <div>
+          <h1>私域客户档案管理</h1>
+          <p>客户编号、录入时间和拟释放时间自动生成；录入人默认为当前账号所有人</p>
+        </div>
+        <button class="btn primary" onclick="openDialog()">新增客户</button>
+      </section>
+
+      <section class="toolbar">
+        <input class="search" placeholder="搜索客户编号、客户名称、联系人、电话或录入人">
+        <div class="toolbar-right">
+          <select class="select"><option>全部录入人</option><option>张经理</option><option>李顾问</option><option>王主管</option></select>
+          <span>共 18 条客户记录</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>客户编号</th><th>客户名称</th><th>联系人</th><th>意向业务</th>
+              <th>录入人</th><th>客户状态</th><th>录入时间</th><th>拟释放时间</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>LYT20260018</td><td>陕西云启信息科技有限公司</td>
+              <td>刘经理<br><span class="muted">138****1208</span></td><td><span class="tag">ISO三体系</span></td>
+              <td><span class="owner">张经理</span></td><td>有需求</td><td>2026-06-08 14:30</td><td>2026-08-07</td>
+              <td><button class="link" onclick="openDialog('陕西云启信息科技有限公司','张经理')">编辑</button><button class="link">释放公海</button><button class="link">转商机</button></td>
+            </tr>
+            <tr>
+              <td>LYT20260017</td><td>宁夏乾一科技有限公司</td>
+              <td>王总<br><span class="muted">139****6681</span></td><td><span class="tag">软件著作权</span></td>
+              <td><span class="owner">李顾问</span></td><td>待回访</td><td>2026-06-07 10:18</td><td>2026-08-06</td>
+              <td><button class="link" onclick="openDialog('宁夏乾一科技有限公司','李顾问')">编辑</button><button class="link">释放公海</button><button class="link">转商机</button></td>
+            </tr>
+            <tr>
+              <td>LYT20260016</td><td>杭州云创智能科技有限公司</td>
+              <td>陈工<br><span class="muted">137****3096</span></td><td><span class="tag">发明专利</span></td>
+              <td><span class="owner">王主管</span></td><td>已报价</td><td>2026-06-06 16:42</td><td>2026-08-05</td>
+              <td><button class="link" onclick="openDialog('杭州云创智能科技有限公司','王主管')">编辑</button><button class="link">释放公海</button><button class="link">转商机</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <div class="pagination">上一页　1　2　3　下一页</div>
+    </main>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="dialog">
+      <div class="dialog-head">
+        <div><h2 id="dialogTitle">新增私域客户</h2><p id="dialogSub">创建后将进入当前账号的私域客户档案</p></div>
+        <button class="close" onclick="closeDialog()">×</button>
+      </div>
+      <div class="form">
+        <div class="full notice"><b>录入规则</b><span>录入人由系统根据当前登录账号自动带出并保存，不允许手工选择或修改。</span></div>
+        <div class="field">
+          <label class="required">客户名称</label>
+          <input class="control" id="customerName" placeholder="请输入客户名称">
+        </div>
+        <div class="field">
+          <label>录入人</label>
+          <div class="readonly-wrap">
+            <input class="control" id="entryOwner" value="张经理" readonly>
+            <span class="account-badge" id="ownerBadge">当前账号</span>
+          </div>
+          <div class="hint" id="ownerHint">默认取账号所有人：张经理（zhangjingli）</div>
+        </div>
+        <div class="field"><label class="required">联系人</label><input class="control" placeholder="请输入联系人姓名"></div>
+        <div class="field"><label class="required">联系电话</label><input class="control" placeholder="请输入手机号或座机"></div>
+        <div class="field"><label class="required">地区</label><input class="control" placeholder="请选择省 / 市 / 区"></div>
+        <div class="field"><label>行业</label><input class="control" placeholder="请输入所属行业"></div>
+        <div class="field full">
+          <label class="required">意向业务</label>
+          <div class="chips">
+            <span class="chip active">ISO9001</span><span class="chip">ISO三体系</span>
+            <span class="chip">AAA信用认证</span><span class="chip">商标</span>
+            <span class="chip">软件著作权</span><span class="chip">实用新型</span><span class="chip">发明专利</span>
+          </div>
+        </div>
+        <div class="field"><label>客户数据来源</label><select class="control"><option>电话营销</option><option>客户转介绍</option><option>公海捞回</option></select></div>
+        <div class="field"><label>客户状态</label><select class="control"><option>新客户</option><option>已接通</option><option>有需求</option><option>已报价</option><option>待回访</option></select></div>
+        <div class="field full"><label>备注</label><textarea class="control" rows="3" placeholder="请输入客户备注"></textarea></div>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn" onclick="closeDialog()">取消</button>
+        <button class="btn primary" onclick="savePrototype()">保存客户</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast">原型提示：客户已保存，录入人为张经理</div>
+
+  <script>
+    const overlay = document.querySelector("#overlay");
+    function openDialog(name = "", owner = "张经理") {
+      const editing = Boolean(name);
+      document.querySelector("#dialogTitle").textContent = editing ? "编辑私域客户" : "新增私域客户";
+      document.querySelector("#dialogSub").textContent = editing ? "历史记录保留原始录入人" : "创建后将进入当前账号的私域客户档案";
+      document.querySelector("#customerName").value = name;
+      document.querySelector("#entryOwner").value = owner;
+      document.querySelector("#ownerBadge").textContent = editing ? "系统记录" : "当前账号";
+      document.querySelector("#ownerHint").textContent = editing
+        ? "录入人取客户创建时的系统记录，不随编辑人变化"
+        : "默认取账号所有人：张经理（zhangjingli）";
+      overlay.classList.add("show");
+    }
+    function closeDialog() { overlay.classList.remove("show"); }
+    function savePrototype() {
+      closeDialog();
+      const toast = document.querySelector("#toast");
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2200);
+    }
+    overlay.addEventListener("click", event => {
+      if (event.target === overlay) closeDialog();
+    });
+    document.querySelectorAll(".chip").forEach(chip => {
+      chip.addEventListener("click", () => chip.classList.toggle("active"));
+    });
+  </script>
+</body>
+</html>

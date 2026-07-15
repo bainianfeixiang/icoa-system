@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>私域客户档案 — 新增/编辑表单原型 v2</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; background: #f0f2f5; padding: 40px; display: flex; flex-direction: column; align-items: center; gap: 36px; }
+.dialog { width: 780px; background: #fff; border-radius: 8px; box-shadow: 0 4px 24px rgba(0,0,0,.12); overflow: hidden; }
+.header { padding: 16px 24px; border-bottom: 1px solid #ebeef5; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.header .dot { width: 8px; height: 8px; background: #409eff; border-radius: 50%; }
+.body { padding: 18px 24px; }
+.alert { background: #ecf5ff; border: 1px solid #d9ecff; border-radius: 4px; padding: 10px 16px; font-size: 13px; color: #409eff; margin-bottom: 16px; }
+
+/* 蓝色信息行 */
+.auto-info-row { display: flex; gap: 20px; background: #f0f7ff; border: 1px solid #c6e2ff; border-radius: 6px; padding: 12px 18px; margin-bottom: 16px; }
+.auto-info-row .info-item { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.auto-info-row .info-item label { font-size: 12px; color: #909399; }
+.auto-info-row .info-item strong { font-size: 14px; color: #409eff; font-weight: 600; }
+
+/* 销售顾问保存后提示 */
+.save-notice { background: #fdf6ec; border: 1px solid #faecd8; border-radius: 4px; padding: 8px 14px; font-size: 13px; color: #e6a23c; margin-bottom: 16px; display: flex; align-items: flex-start; gap: 6px; }
+
+.form-group { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+.form-group .full { grid-column: 1 / -1; }
+.form-item { margin-bottom: 15px; }
+.form-item > label { display: block; font-size: 13px; color: #606266; margin-bottom: 4px; }
+.form-item > label .req { color: #f56c6c; margin-left: 2px; }
+.form-item input, .form-item select, .form-item textarea { width: 100%; padding: 8px 12px; border: 1px solid #dcdfe6; border-radius: 4px; font-size: 13px; color: #333; background: #fff; }
+.form-item input:disabled, .form-item select:disabled, .form-item textarea:disabled { background: #f5f7fa; color: #909399; cursor: not-allowed; }
+.form-item textarea { resize: vertical; min-height: 72px; }
+
+/* 意向标记 */
+.marker-row { display: flex; gap: 10px; }
+.marker { padding: 4px 16px; border-radius: 16px; font-size: 13px; border: 2px solid transparent; background: #f5f5f5; color: #909399; cursor: default; }
+.marker.high { background: #fef0f0; border-color: #fab6b6; color: #f56c6c; }
+.marker.middle { background: #fdf6ec; border-color: #f5dab1; color: #e6a23c; }
+.marker.middle.sel { border-color: #409eff; box-shadow: 0 0 0 2px rgba(64,158,255,.2); }
+.marker.low { background: #f4f4f5; border-color: #d4d4d4; color: #909399; }
+
+/* 意向业务 */
+.pill-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { padding: 6px 14px; border-radius: 4px; border: 1px solid #dcdfe6; font-size: 13px; cursor: default; }
+.pill.on { background: #ecf5ff; border-color: #409eff; color: #409eff; }
+
+/* 沟通 */
+.section-t { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 2px solid #409eff; margin: 16px 0 10px; font-weight: 600; font-size: 14px; }
+.comm { background: #fafafa; border: 1px solid #ebeef5; border-radius: 6px; padding: 14px; margin-bottom: 10px; }
+.comm .ch { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.comm .cf { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+.comm .cf .fw { grid-column: 1 / -1; }
+
+.footer { padding: 12px 24px; border-top: 1px solid #ebeef5; display: flex; justify-content: flex-end; gap: 10px; }
+.btn { padding: 8px 20px; border-radius: 4px; font-size: 13px; border: 1px solid #dcdfe6; background: #fff; color: #606266; cursor: pointer; }
+.btn.pri { background: #409eff; border-color: #409eff; color: #fff; }
+.btn.pri:disabled { background: #a0cfff; border-color: #a0cfff; cursor: not-allowed; }
+.switch-box { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #606266; }
+.switch { width: 40px; height: 20px; background: #dcdfe6; border-radius: 10px; position: relative; cursor: pointer; }
+.switch.on { background: #409eff; }
+.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: .2s; }
+.switch.on::after { left: 22px; }
+.section-label { color: #606266; font-size: 12px; margin-top: 2px; font-weight: 400; }
+</style>
+</head>
+<body>
+
+<!-- ==================== 场景1：销售顾问 — 新增客户（可编辑，可保存） ==================== -->
+<div class="dialog">
+  <div class="header"><span class="dot"></span>私域客户 — 新增客户档案（销售顾问 — 林文浩）</div>
+  <div class="body">
+    <div class="alert">ℹ️ 为准确核算业绩，录入人由系统根据当前登录账号自动确定，不允许手工修改。</div>
+
+    <div class="auto-info-row">
+      <div class="info-item"><label>客户编号</label><strong>保存后生成</strong></div>
+      <div class="info-item"><label>录入时间</label><strong>保存后生成</strong></div>
+      <div class="info-item"><label>转公海时间</label><strong>首次登记后60天</strong></div>
+    </div>
+
+    <div class="form-group">
+      <div class="form-item"><label>客户名称 <span class="req">*</span></label><input type="text" placeholder="请输入客户名称"></div>
+      <div class="form-item"><label>录入人</label><input type="text" value="林文浩" disabled></div>
+      <div class="form-item"><label>联系人 <span class="req">*</span></label><input type="text" placeholder="请输入联系人"></div>
+      <div class="form-item"><label>联系电话 <span class="req">*</span></label><input type="text" placeholder="请输入电话"></div>
+      <div class="form-item"><label>地区 <span class="req">*</span></label><input type="text" placeholder="请选择省 / 市"></div>
+      <div class="form-item">
+        <label>意向标记</label>
+        <div class="marker-row"><span class="marker high">高意向</span><span class="marker middle sel">中意向</span><span class="marker low">低意向</span></div>
+      </div>
+      <div class="form-item"><label>行业</label><input type="text" placeholder="如：信息技术"></div>
+      <div class="form-item full">
+        <label>意向业务 <span class="req">*</span></label>
+        <div class="pill-grid">
+          <span class="pill">ISO9001</span><span class="pill">AAA信用认证</span><span class="pill">ISO三体系</span>
+          <span class="pill">国军标</span><span class="pill">商标</span><span class="pill">软件著作权</span>
+          <span class="pill">实用新型</span><span class="pill">发明专利</span><span class="pill">高新企业</span><span class="pill">其他</span>
+        </div>
+      </div>
+      <div class="form-item"><label>客户数据来源</label><select><option>电话营销</option><option>客户转介绍</option><option>公海捞回</option></select></div>
+      <div class="form-item"><label>客户状态</label><select><option>新客户</option><option>已接通</option><option>有需求</option><option>已报价</option><option>待回访</option><option>无效</option></select></div>
+      <div class="form-item"><label>沟通状态</label><select><option>第一次沟通</option><option>二次沟通</option><option>多次沟通</option><option>深度洽谈</option><option>已报价</option><option>待签约</option></select></div>
+      <div class="form-item"><label>下次跟进</label><input type="date"></div>
+      <div class="form-item"><label>置顶</label><div class="switch-box"><span class="switch"></span> 置顶该客户</div></div>
+      <div class="form-item full"><label>备注</label><textarea placeholder="可填写备注信息"></textarea></div>
+    </div>
+
+    <div class="section-t"><span>沟通记录</span><button class="btn">新增一次沟通</button></div>
+    <div class="alert" style="margin-bottom:10px;">⚠️ 销售顾问新增沟通记录不可修改或删除，如需调整请联系运营主管肖乐。</div>
+    <div class="comm">
+      <div class="ch"><span>第 1 次沟通</span></div>
+      <div class="cf">
+        <div class="form-item"><label>沟通时间</label><input type="text" value="2026-06-09 15:30"></div>
+        <div class="form-item"><label>沟通方式</label><div class="marker-row"><span class="pill on">电话</span><span class="pill">微信</span><span class="pill">现场拜访</span></div></div>
+        <div class="form-item fw"><label>沟通记录</label><textarea rows="2" placeholder="填写本次沟通内容"></textarea></div>
+      </div>
+    </div>
+  </div>
+  <div class="footer">
+    <button class="btn">关闭</button>
+    <button class="btn pri">保存并提交信息</button> <!-- 新增时：销售顾问可保存 -->
+  </div>
+</div>
+
+<!-- ==================== 场景2：销售顾问 — 编辑已有客户（全部只读，不可保存） ==================== -->
+<div class="dialog">
+  <div class="header"><span class="dot" style="background:#e6a23c;"></span>私域客户 — 编辑档案（销售顾问 — 林文浩 · 已保存 · <span style="color:#e6a23c;">仅可查看</span>）</div>
+  <div class="body">
+    <div class="alert">ℹ️ 为准确核算业绩，录入人由系统根据当前登录账号自动确定，不允许手工修改。</div>
+
+    <div class="auto-info-row">
+      <div class="info-item"><label>客户编号</label><strong>LWH20260004</strong></div>
+      <div class="info-item"><label>录入时间</label><strong>2026-06-08 14:28</strong></div>
+      <div class="info-item"><label>转公海时间</label><strong>2026-08-07</strong></div>
+    </div>
+
+    <div class="save-notice">⚠️ <span><strong>客户档案已录入保存，无法自行修改。</strong><br>如需调整客户名称、联系人、意向业务等信息，请联系<strong>运营主管</strong>协助处理。</span></div>
+
+    <div class="form-group">
+      <div class="form-item"><label>客户名称 <span class="req">*</span></label><input type="text" value="北京华信科技有限公司" disabled></div>
+      <div class="form-item"><label>录入人</label><input type="text" value="林文浩" disabled></div>
+      <div class="form-item"><label>联系人 <span class="req">*</span></label><input type="text" value="张伟" disabled></div>
+      <div class="form-item"><label>联系电话 <span class="req">*</span></label><input type="text" value="13800138000" disabled></div>
+      <div class="form-item"><label>地区 <span class="req">*</span></label><input type="text" value="北京" disabled></div>
+      <div class="form-item"><label>意向标记</label><div class="marker-row"><span class="marker high">高意向</span><span class="marker middle sel">中意向</span><span class="marker low">低意向</span></div></div>
+      <div class="form-item"><label>行业</label><input type="text" value="信息技术" disabled></div>
+      <div class="form-item full"><label>意向业务</label><div class="pill-grid"><span class="pill on">ISO9001</span><span class="pill on">AAA信用认证</span><span class="pill">ISO三体系</span><span class="pill">国军标</span><span class="pill">商标</span><span class="pill">软件著作权</span><span class="pill">实用新型</span><span class="pill">发明专利</span><span class="pill">高新企业</span><span class="pill">其他</span></div></div>
+      <div class="form-item"><label>客户数据来源</label><select disabled><option>电话营销</option></select></div>
+      <div class="form-item"><label>客户状态</label><select disabled><option>已接通</option></select></div>
+      <div class="form-item"><label>沟通状态</label><select disabled><option>二次沟通</option></select></div>
+      <div class="form-item"><label>下次跟进</label><input type="date" value="2026-06-12" disabled></div>
+      <div class="form-item"><label>置顶</label><div class="switch-box"><span class="switch on"></span> 置顶该客户</div></div>
+      <div class="form-item full"><label>备注</label><textarea disabled>客户对ISO9001认证有兴趣。</textarea></div>
+    </div>
+
+    <div class="section-t"><span>沟通记录</span></div>
+    <div class="alert" style="margin-bottom:10px;">⚠️ 销售顾问新增沟通记录不可修改或删除，如需调整请联系运营主管肖乐。</div>
+    <div class="comm">
+      <div class="ch"><span>第 1 次沟通</span></div>
+      <div class="cf">
+        <div class="form-item"><label>沟通时间</label><input type="text" value="2026-06-08 14:30" disabled></div>
+        <div class="form-item"><label>沟通方式</label><input type="text" value="电话" disabled></div>
+        <div class="form-item fw"><label>沟通记录</label><textarea rows="2" disabled>客户对ISO9001认证有兴趣，预计下周提供详细需求。</textarea></div>
+      </div>
+    </div>
+  </div>
+  <div class="footer">
+    <button class="btn">关闭</button>
+    <!-- 已保存客户：保存按钮隐藏 -->
+  </div>
+</div>
+
+<!-- ==================== 场景3：运营主管 — 编辑已有客户（全部可编辑） ==================== -->
+<div class="dialog">
+  <div class="header" style="border-bottom: 2px solid #67c23a;"><span class="dot" style="background:#67c23a;"></span>私域客户 — 编辑档案（运营主管 — 魏世杰 · <span style="color:#67c23a;">可编辑</span>）</div>
+  <div class="body">
+    <div class="alert" style="background:#f0f9eb; border-color:#e1f3d8; color:#67c23a;">✅ 当前角色：运营主管 — 拥有全部编辑权限，可修改客户档案及沟通记录。</div>
+
+    <div class="auto-info-row">
+      <div class="info-item"><label>客户编号</label><strong>LWH20260004</strong></div>
+      <div class="info-item"><label>录入时间</label><strong>2026-06-08 14:28</strong></div>
+      <div class="info-item"><label>转公海时间</label><strong>2026-08-07</strong></div>
+    </div>
+
+    <div class="form-group">
+      <div class="form-item"><label>客户名称 <span class="req">*</span></label><input type="text" value="北京华信科技有限公司"></div>
+      <div class="form-item"><label>录入人</label><input type="text" value="林文浩" disabled></div>
+      <div class="form-item"><label>联系人 <span class="req">*</span></label><input type="text" value="张伟"></div>
+      <div class="form-item"><label>联系电话 <span class="req">*</span></label><input type="text" value="13800138000"></div>
+      <div class="form-item"><label>地区</label><input type="text" value="北京"></div>
+      <div class="form-item"><label>意向标记</label><div class="marker-row"><span class="marker high">高意向</span><span class="marker middle sel">中意向</span><span class="marker low">低意向</span></div></div>
+      <div class="form-item"><label>行业</label><input type="text" value="信息技术"></div>
+      <div class="form-item full"><label>意向业务</label><div class="pill-grid"><span class="pill on">ISO9001</span><span class="pill on">AAA信用认证</span><span class="pill">ISO三体系</span><span class="pill">国军标</span><span class="pill">商标</span><span class="pill">软件著作权</span><span class="pill">实用新型</span><span class="pill">发明专利</span><span class="pill">高新企业</span><span class="pill">其他</span></div></div>
+      <div class="form-item"><label>客户数据来源</label><select><option>电话营销</option></select></div>
+      <div class="form-item"><label>客户状态</label><select><option>已接通</option></select></div>
+      <div class="form-item"><label>沟通状态</label><select><option>二次沟通</option></select></div>
+      <div class="form-item"><label>下次跟进</label><input type="date" value="2026-06-12"></div>
+      <div class="form-item"><label>置顶</label><div class="switch-box"><span class="switch on"></span> 置顶该客户</div></div>
+      <div class="form-item full"><label>备注</label><textarea>客户对ISO9001认证有兴趣。</textarea></div>
+    </div>
+
+    <div class="section-t"><span>沟通记录</span><button class="btn">新增一次沟通</button></div>
+    <div class="comm">
+      <div class="ch"><span>第 1 次沟通</span><button class="btn" style="color:#f56c6c;border-color:#f56c6c;font-size:12px;">删除</button></div>
+      <div class="cf">
+        <div class="form-item"><label>沟通时间</label><input type="text" value="2026-06-08 14:30"></div>
+        <div class="form-item"><label>沟通方式</label><div class="marker-row"><span class="pill on">电话</span><span class="pill">微信</span><span class="pill">现场拜访</span></div></div>
+        <div class="form-item fw"><label>沟通记录</label><textarea rows="2">客户对ISO9001认证有兴趣。</textarea></div>
+      </div>
+    </div>
+  </div>
+  <div class="footer">
+    <button class="btn">关闭</button>
+    <button class="btn pri">保存并提交信息</button>
+  </div>
+</div>
+
+</body>
+</html>

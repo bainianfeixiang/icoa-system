@@ -1,0 +1,78 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>私域客户档案管理 V2 原型</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f4f7fb;color:#172033;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+    button,input,select,textarea{font:inherit}.app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}.side{padding:22px 14px;background:#14243d;color:#dce7f7}
+    .brand{padding:0 12px 22px;font-size:18px;font-weight:700}.nav{padding:11px 14px;border-radius:7px;color:#9fb0c8}.nav.active{background:#2878f0;color:#fff}
+    main{padding:24px 28px}.top,.title,.toolbar,.dialog-head,.dialog-foot,.record-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .top{margin-bottom:24px}.role-switch{display:flex;gap:8px;padding:5px;background:#e8eef7;border-radius:8px}.role-switch button{border:0;padding:7px 12px;border-radius:6px;background:transparent;cursor:pointer}
+    .role-switch button.active{background:#fff;color:#1765d5;box-shadow:0 2px 8px #b9c7da}.title h1{margin:0;font-size:24px}.title p{margin:5px 0 0;color:#738096}
+    button{border:1px solid #d4dce8;border-radius:6px;background:#fff;padding:8px 14px;color:#334155;cursor:pointer}.primary{border-color:#2878f0;background:#2878f0;color:#fff}.danger{color:#dc2626}
+    .toolbar{margin:18px 0 12px}.search{width:380px;padding:9px 12px;border:1px solid #d4dce8;border-radius:6px}.card{overflow:hidden;border:1px solid #e1e7ef;border-radius:9px;background:#fff;box-shadow:0 8px 28px #1e293b0c}
+    table{width:100%;border-collapse:collapse}th,td{padding:13px 12px;border-bottom:1px solid #edf1f6;text-align:left;white-space:nowrap}th{background:#f8fafc;color:#526175;font-weight:600}.muted{color:#7a8799}.tag{display:inline-block;padding:3px 9px;border-radius:20px;background:#eaf2ff;color:#1765d5}
+    .overlay{position:fixed;inset:0;display:none;place-items:center;padding:24px;background:#11182770}.overlay.show{display:grid}.dialog{width:min(1120px,96vw);max-height:92vh;overflow:auto;border-radius:10px;background:#fff;box-shadow:0 30px 80px #0004}
+    .dialog-head,.dialog-foot{position:sticky;z-index:2;padding:17px 22px;background:#fff}.dialog-head{top:0;border-bottom:1px solid #e8edf4}.dialog-foot{bottom:0;justify-content:flex-end;border-top:1px solid #e8edf4}
+    .dialog-head h2{margin:0;font-size:19px}.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 22px;padding:22px}.full,.section{grid-column:1/-1}.section{padding-top:13px;border-top:1px solid #e8edf4;font-size:16px;font-weight:700}
+    label{display:block;margin-bottom:6px;color:#526175;font-weight:600}.control{width:100%;min-height:39px;padding:8px 11px;border:1px solid #d4dce8;border-radius:6px;background:#fff}.disabled{background:#f5f7fa;color:#8491a4}
+    .chips{display:flex;flex-wrap:wrap;gap:9px}.chip{padding:8px 12px;border:1px solid #cfd8e6;border-radius:6px;cursor:pointer}.chip.on{border-color:#2878f0;background:#edf4ff;color:#1765d5}.chip.blocked{opacity:.4;cursor:not-allowed}
+    .auto{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.auto div{padding:11px;border:1px solid #cfe0fa;border-radius:7px;background:#f1f7ff}.auto small{display:block;color:#748298}.auto strong{color:#175fc4}
+    .records{display:grid;gap:12px}.record{padding:14px;border:1px solid #dfe6ef;border-radius:8px}.record-head strong{color:#243550}.record-body{margin:9px 0;color:#44546a}.supplements{display:grid;gap:7px;margin-top:10px;padding:10px;background:#f8fafc;border-radius:6px}.supplement{display:flex;gap:8px}.supplement b{color:#2878f0}.supp-add{display:flex;gap:8px;margin-top:10px}.supp-add input{flex:1}.lock{padding:9px 12px;border-radius:6px;background:#fff7ed;color:#9a4b12}
+    .hidden{display:none!important}.manager-only{display:none}.manager .manager-only{display:inline-block}.manager .advisor-only{display:none}.note{padding:11px 13px;border-left:3px solid #2878f0;background:#f1f7ff;color:#4b5f79}
+    @media(max-width:850px){.app{grid-template-columns:1fr}.side{display:none}main{padding:16px}.form{grid-template-columns:1fr}.full,.section{grid-column:1}.auto{grid-template-columns:1fr}.card{overflow:auto}}
+  </style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="side"><div class="brand">亿动优创</div><div class="nav">运营大屏</div><div class="nav active">私域客户档案</div><div class="nav">公海客户池</div><div class="nav">商机管理</div><div class="nav">知识管理</div></aside>
+  <main>
+    <div class="top"><span class="muted">商机管理 / 私域客户档案</span><div class="role-switch"><button class="active" data-role="advisor">销售顾问视角</button><button data-role="manager">运营主管视角</button></div></div>
+    <div class="title"><div><h1>私域客户档案管理</h1><p>客户编号、首次登记时间、转公海时间由系统生成并持久化到数据库</p></div><button class="primary" onclick="openDialog(false)">新增客户</button></div>
+    <div class="toolbar"><input class="search" placeholder="搜索客户编号、客户名称、联系人、电话"><span class="muted">共 18 条客户记录</span></div>
+    <div class="card"><table><thead><tr><th>客户编号</th><th>客户名称</th><th>联系人</th><th>意向业务</th><th>数据来源</th><th>最近沟通</th><th>转公海时间</th><th>操作</th></tr></thead>
+      <tbody><tr><td>LYT20260012</td><td>陕西云启信息科技有限公司</td><td>刘经理<br><span class="muted">138****1208</span></td><td><span class="tag">ISO三体系</span></td><td>客户转介绍</td><td>2026-06-06 · 微信</td><td>2026-07-28<br><span class="muted">剩余 50 天</span></td><td><button onclick="openDialog(true)">查看档案</button><button class="manager-only" onclick="openManagerEdit()">主管修改</button></td></tr></tbody>
+    </table></div>
+  </main>
+</div>
+
+<div class="overlay" id="overlay"><div class="dialog">
+  <div class="dialog-head"><div><h2 id="dialogTitle">客户档案</h2><span class="muted" id="modeText"></span></div><button onclick="closeDialog()">关闭</button></div>
+  <div class="form">
+    <div class="full auto"><div><small>客户编号</small><strong id="customerCode">保存后生成：LYT2026XXXX</strong></div><div><small>首次登记时间</small><strong>2026-06-08 14:30</strong></div><div><small>转公海时间</small><strong>2026-08-07（登记后60天）</strong></div></div>
+    <div><label>客户名称</label><input class="control saved-lock" value="陕西云启信息科技有限公司"></div>
+    <div><label>联系人</label><input class="control saved-lock" value="刘经理"></div>
+    <div><label>联系电话</label><input class="control saved-lock" value="13800131208"></div>
+    <div><label>客户数据来源</label><select class="control saved-lock"><option>客户转介绍</option><option>电话营销</option><option>公海捞回</option></select></div>
+    <div class="full"><label><span style="color:#ef4444">*</span> 意向业务（ISO9001 与 ISO三体系互斥）</label><div class="chips" id="services"><span class="chip on" data-v="ISO9001">ISO9001</span><span class="chip blocked" data-v="ISO三体系">ISO三体系</span><span class="chip" data-v="AAA信用认证">AAA信用认证</span><span class="chip" data-v="商标">商标</span><span class="chip" data-v="软件著作权">软件著作权</span><span class="chip" data-v="实用新型">实用新型</span><span class="chip" data-v="发明专利">发明专利</span><span class="chip" data-v="高新企业">高新企业</span><span class="chip" data-v="其他">其他</span></div></div>
+    <div class="section">正式沟通记录（默认展示最近3次）</div>
+    <div class="full lock advisor-only saved-only">客户保存后，销售顾问不能新增或修改正式沟通记录，只能在下方追加补充记录。</div>
+    <div class="full records" id="records"></div>
+    <div class="full manager-only"><button class="primary" onclick="alert('主管可新增正式沟通记录，提交时必须填写原因')">新增正式沟通记录</button></div>
+    <div class="full note">正式记录和补充记录均写入数据库。补充记录提交后不可修改或删除，每条正式记录最多四条。</div>
+  </div>
+  <div class="dialog-foot"><button onclick="closeDialog()">取消</button><button class="primary" id="saveBtn">保存到数据库</button></div>
+</div></div>
+
+<script>
+  const records=[
+    {time:'2026-06-06 16:20',method:'微信',text:'客户确认三体系认证范围，需补充员工人数和办公地址。',adds:['客户补充员工约80人，共2个办公地址。','已发送资料清单，客户预计周三反馈。']},
+    {time:'2026-06-03 10:15',method:'电话',text:'首次沟通认证需求，客户希望两个月内完成取证。',adds:['已说明审核排期以资料准备情况为准。']},
+    {time:'2026-05-29 14:30',method:'现场拜访',text:'拜访客户负责人，介绍认证流程及报价组成。',adds:[]}
+  ];
+  let saved=true,role='advisor';
+  function renderRecords(){
+    document.querySelector('#records').innerHTML=records.map((r,i)=>`<article class="record"><div class="record-head"><strong>${r.time} · ${r.method}</strong><button class="manager-only" onclick="openManagerEdit()">修改正式记录</button></div><div class="record-body">${r.text}</div><div class="supplements">${r.adds.map((x,j)=>`<div class="supplement"><b>补充${j+1}</b><span>${x}</span></div>`).join('')||'<span class="muted">暂无补充记录</span>'}</div><div class="supp-add"><input class="control" id="add${i}" placeholder="${r.adds.length>=4?'已达到4条上限':'填写补充记录'}" ${r.adds.length>=4?'disabled':''}><button onclick="addSupplement(${i})" ${r.adds.length>=4?'disabled':''}>追加补充</button></div></article>`).join('');
+  }
+  function addSupplement(i){const el=document.querySelector('#add'+i);if(!el.value.trim())return alert('请填写补充内容');records[i].adds.push(el.value.trim());renderRecords();alert('原型提示：补充记录已提交数据库，提交后不可修改或删除');}
+  function openDialog(isSaved){saved=isSaved;document.querySelector('#overlay').classList.add('show');document.querySelector('#dialogTitle').textContent=isSaved?'查看客户档案':'新增私域客户';document.querySelector('#modeText').textContent=isSaved?'已保存记录':'新建记录';document.querySelector('#customerCode').textContent=isSaved?'LYT20260012':'保存后生成：LYT2026XXXX';document.querySelectorAll('.saved-lock').forEach(x=>{x.disabled=isSaved&&role==='advisor';x.classList.toggle('disabled',x.disabled)});document.querySelectorAll('.saved-only').forEach(x=>x.classList.toggle('hidden',!isSaved));document.querySelector('#saveBtn').textContent=isSaved&&role==='advisor'?'关闭':'保存到数据库';renderRecords();}
+  function closeDialog(){document.querySelector('#overlay').classList.remove('show')}
+  function openManagerEdit(){alert('主管修改流程：填写修改原因 → 保存修改前后内容 → 写入数据库审计日志')}
+  document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{role=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b));document.querySelector('#app').classList.toggle('manager',role==='manager');document.querySelector('#overlay').classList.toggle('manager',role==='manager');});
+  document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{if(c.classList.contains('blocked'))return;c.classList.toggle('on');const other=c.dataset.v==='ISO9001'?'ISO三体系':c.dataset.v==='ISO三体系'?'ISO9001':'';if(other){const o=[...document.querySelectorAll('.chip')].find(x=>x.dataset.v===other);o.classList.toggle('blocked',c.classList.contains('on'));if(c.classList.contains('on'))o.classList.remove('on')}});
+  renderRecords();
+</script>
+</body>
+</html>

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>销售顾问日报 Tab 原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f3f6fb; color: #162033; font-family: Arial, "Microsoft YaHei", sans-serif; }
+    .page { padding: 22px; }
+    .prototype { margin-bottom: 28px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; box-shadow: 0 10px 28px rgba(15, 23, 42, .06); overflow: hidden; }
+    .head { display: flex; justify-content: space-between; gap: 18px; padding: 20px 22px; border-bottom: 1px solid #e5edf6; background: linear-gradient(180deg, #fff, #f8fbff); }
+    .head h1 { margin: 0; font-size: 22px; line-height: 1.2; }
+    .head p { margin: 8px 0 0; color: #64748b; font-size: 13px; }
+    .actions { display: flex; gap: 10px; align-items: center; }
+    .btn, .input, .select { height: 34px; padding: 0 14px; border: 1px solid #d8e2ef; border-radius: 6px; background: #fff; color: #334155; font-size: 13px; }
+    .btn.primary { border-color: #2563eb; background: #2563eb; color: #fff; }
+    .tabs { display: flex; gap: 8px; padding: 12px 22px; border-bottom: 1px solid #e8eef6; background: #f8fafc; }
+    .tab { min-width: 92px; padding: 9px 16px; border: 1px solid #dbe5f0; border-radius: 6px; background: #fff; color: #475569; text-align: center; font-weight: 700; font-size: 13px; }
+    .tab.active { border-color: #2563eb; background: #2563eb; color: #fff; box-shadow: 0 6px 14px rgba(37, 99, 235, .18); }
+    .content { padding: 18px 22px 22px; }
+    .stats { display: grid; grid-template-columns: repeat(6, minmax(120px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .stat { min-height: 76px; padding: 12px; border: 1px solid #dfe8f2; border-left: 4px solid #2563eb; border-radius: 7px; background: #fff; }
+    .stat.green { border-left-color: #16a34a; }
+    .stat.amber { border-left-color: #f59e0b; }
+    .stat.cyan { border-left-color: #0891b2; }
+    .stat label { display: block; color: #64748b; font-size: 12px; }
+    .stat b { display: block; margin-top: 8px; color: #0f172a; font-size: 24px; }
+    .stat span { display: block; margin-top: 5px; color: #7890aa; font-size: 12px; }
+    .grid-two { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; }
+    .panel { border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; overflow: hidden; }
+    .panel-title { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid #edf2f7; }
+    .panel-title h2 { margin: 0; font-size: 17px; }
+    .muted { color: #64748b; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { padding: 12px 10px; color: #64748b; text-align: left; background: #f8fafc; border-bottom: 1px solid #e5edf6; }
+    td { padding: 13px 10px; border-bottom: 1px solid #edf2f7; color: #334155; }
+    tr.selected td { background: #eff6ff; }
+    .tag { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 5px; background: #dcfce7; color: #15803d; font-size: 12px; font-weight: 700; }
+    .tag.red { background: #fee2e2; color: #dc2626; }
+    .tag.amber { background: #fef3c7; color: #b45309; }
+    .detail { padding: 16px; }
+    .detail h3 { margin: 0 0 10px; font-size: 18px; }
+    .metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .metric { padding: 12px; border: 1px solid #e2e8f0; border-radius: 7px; background: #f8fafc; }
+    .metric label { display: block; color: #64748b; font-size: 12px; }
+    .metric b { display: block; margin-top: 6px; font-size: 18px; }
+    .daily-lines { display: grid; gap: 10px; }
+    .line { display: grid; grid-template-columns: 90px 100px 100px minmax(0, 1fr); gap: 10px; padding: 12px; border: 1px solid #e5edf6; border-radius: 7px; background: #fff; }
+    .line strong { color: #0f172a; }
+    .line span { color: #64748b; }
+    .person-tabs { display: flex; gap: 10px; overflow-x: auto; padding: 4px 0 16px; }
+    .person { flex: 0 0 auto; min-width: 138px; padding: 10px 12px; border: 1px solid #dfe8f2; border-radius: 8px; background: #fff; text-align: left; }
+    .person.active { border-color: #2563eb; box-shadow: 0 0 0 2px #dbeafe; }
+    .person strong { display: block; font-size: 14px; }
+    .person span { display: block; margin-top: 6px; color: #64748b; font-size: 12px; }
+    .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .card { min-height: 164px; padding: 14px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
+    .card h3 { margin: 0 0 10px; font-size: 16px; }
+    .progress { height: 7px; margin: 8px 0 12px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+    .progress i { display: block; height: 100%; background: #2563eb; }
+    .three-col { display: grid; grid-template-columns: 270px minmax(0, 1fr) 330px; gap: 14px; }
+    .side-list { padding: 10px; display: grid; gap: 8px; }
+    .side-item { padding: 12px; border: 1px solid #e2e8f0; border-radius: 7px; background: #fff; }
+    .side-item.active { border-color: #2563eb; background: #eff6ff; }
+    .ai { padding: 14px; border: 1px solid #dbeafe; border-radius: 8px; background: #eff6ff; color: #1d4ed8; line-height: 1.7; font-size: 13px; }
+    .note { margin: 0 0 14px; padding: 11px 13px; border: 1px solid #fde68a; border-radius: 7px; background: #fffbeb; color: #92400e; font-size: 13px; }
+    @media (max-width: 1100px) {
+      .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .grid-two, .three-col, .cards { grid-template-columns: 1fr; }
+      .line { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="prototype">
+      <div class="head">
+        <div>
+          <h1>方案一：汇总 / 当天日报 / AI汇总 三段式</h1>
+          <p>保留当前顶部统计与人员表，在二级 tab 中增加“当天日报”，专门展示所选日期全部顾问日报明细。</p>
+        </div>
+        <div class="actions"><button class="btn">2026-06-13</button><button class="btn">全部状态</button><button class="btn primary">AI汇总生成</button></div>
+      </div>
+      <div class="tabs"><div class="tab active">汇总概览</div><div class="tab">当天日报</div><div class="tab">AI汇总</div><div class="tab">导出记录</div></div>
+      <div class="content">
+        <p class="note">推荐点：改动小，用户理解成本低。点击“当天日报”后，可把所有销售顾问当天填写的原始日报逐条展开。</p>
+        <div class="stats">
+          <div class="stat"><label>应提交人数</label><b>8</b><span>销售顾问角色</span></div>
+          <div class="stat green"><label>已提交</label><b>1</b><span>提交率 12.5%</span></div>
+          <div class="stat amber"><label>未提交</label><b>7</b><span>需运营主管提醒</span></div>
+          <div class="stat cyan"><label>电话完成</label><b>46</b><span>目标 80</span></div>
+          <div class="stat"><label>接通率</label><b>41%</b><span>19/46</span></div>
+          <div class="stat amber"><label>意向客户</label><b>5</b><span>目标 10</span></div>
+        </div>
+        <div class="grid-two">
+          <section class="panel">
+            <div class="panel-title"><div><h2>销售顾问日报概览</h2><span class="muted">2026-06-13 · 周六</span></div><button class="btn">刷新</button></div>
+            <table>
+              <thead><tr><th>销售顾问</th><th>状态</th><th>电话</th><th>意向</th><th>微信</th><th>操作</th></tr></thead>
+              <tbody>
+                <tr class="selected"><td>杨笑</td><td><span class="tag">已提交</span></td><td>46 / 80</td><td>5 / 10</td><td>3 / 6</td><td>详情</td></tr>
+                <tr><td>张倩</td><td><span class="tag red">未提交</span></td><td>0 / 0</td><td>0 / 0</td><td>0 / 0</td><td>提醒</td></tr>
+                <tr><td>李学芹</td><td><span class="tag red">未提交</span></td><td>0 / 0</td><td>0 / 0</td><td>0 / 0</td><td>提醒</td></tr>
+              </tbody>
+            </table>
+          </section>
+          <aside class="panel">
+            <div class="panel-title"><h2>杨笑</h2><span class="tag amber">待关注</span></div>
+            <div class="detail">
+              <div class="metric-grid">
+                <div class="metric"><label>电话目标/实际</label><b>80 / 46</b></div>
+                <div class="metric"><label>接通数量</label><b>19</b></div>
+                <div class="metric"><label>意向客户</label><b>10 / 5</b></div>
+                <div class="metric"><label>微信新增</label><b>6 / 3</b></div>
+              </div>
+              <div class="daily-lines">
+                <div class="line"><strong>电话数量</strong><span>目标 80</span><span>实际 46</span><span>重点跟进认证年审客户，部分客户周末未接。</span></div>
+                <div class="line"><strong>意向客户</strong><span>目标 10</span><span>实际 5</span><span>新增 ISO9001 咨询 3 个，软著咨询 2 个。</span></div>
+                <div class="line"><strong>其他</strong><span>-</span><span>-</span><span>整理客户报价资料，明日继续跟进。</span></div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="prototype">
+      <div class="head">
+        <div>
+          <h1>方案二：人员 Tab 工作台</h1>
+          <p>把销售顾问做成横向 tab，进入某个人后直接展示当天日报原文、指标和操作，适合运营主管逐人核查。</p>
+        </div>
+        <div class="actions"><button class="btn">2026-06-13</button><button class="btn primary">导出当前人员</button></div>
+      </div>
+      <div class="content">
+        <div class="person-tabs">
+          <button class="person active"><strong>杨笑</strong><span>已提交 · 待关注</span></button>
+          <button class="person"><strong>张倩</strong><span>未提交</span></button>
+          <button class="person"><strong>李学芹</strong><span>未提交</span></button>
+          <button class="person"><strong>王晓春</strong><span>未提交</span></button>
+          <button class="person"><strong>麻倩</strong><span>未提交</span></button>
+        </div>
+        <div class="cards">
+          <article class="card"><h3>电话数量</h3><div class="progress"><i style="width:58%"></i></div><p><strong>46 / 80</strong></p><p class="muted">接通 19，接通率 41.3%</p></article>
+          <article class="card"><h3>意向客户</h3><div class="progress"><i style="width:50%"></i></div><p><strong>5 / 10</strong></p><p class="muted">ISO9001 3 个，软著 2 个</p></article>
+          <article class="card"><h3>微信新增</h3><div class="progress"><i style="width:50%"></i></div><p><strong>3 / 6</strong></p><p class="muted">已备注客户来源</p></article>
+        </div>
+        <section class="panel" style="margin-top:14px;">
+          <div class="panel-title"><div><h2>当天日报原文</h2><span class="muted">直接展示 biz_work_daily 的 rows 明细</span></div><div><button class="btn">编辑日报</button><button class="btn">删除日报</button></div></div>
+          <div class="detail daily-lines">
+            <div class="line"><strong>电话数量</strong><span>目标 80</span><span>实际 46</span><span>回访证书年审客户 32 个，新拨咨询客户 14 个。</span></div>
+            <div class="line"><strong>意向客户</strong><span>目标 10</span><span>实际 5</span><span>已建档 5 个，预计下周一继续报价。</span></div>
+            <div class="line"><strong>微信数量</strong><span>目标 6</span><span>实际 3</span><span>新增 3 个客户微信，均已标注来源。</span></div>
+            <div class="line"><strong>其他事项</strong><span>-</span><span>-</span><span>整理报价单与资质材料，待运营主管复核。</span></div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section class="prototype">
+      <div class="head">
+        <div>
+          <h1>方案三：状态看板 + 明细 Tab</h1>
+          <p>左侧按状态分组，右侧用 tab 在“日报明细 / 绩效指标 / AI点评”间切换，适合快速追未提交与低完成率人员。</p>
+        </div>
+        <div class="actions"><button class="btn">全部状态</button><button class="btn primary">一键提醒未提交</button></div>
+      </div>
+      <div class="content three-col">
+        <aside class="panel">
+          <div class="panel-title"><h2>状态队列</h2><span class="muted">8人</span></div>
+          <div class="side-list">
+            <div class="side-item active"><strong>待关注</strong><p class="muted">杨笑 · 电话完成不足</p></div>
+            <div class="side-item"><strong>未提交</strong><p class="muted">张倩、李学芹、李鑫等 7 人</p></div>
+            <div class="side-item"><strong>已达标</strong><p class="muted">暂无</p></div>
+          </div>
+        </aside>
+        <section class="panel">
+          <div class="panel-title"><div><h2>杨笑 · 2026-06-13</h2><span class="muted">已提交 2026-06-12 19:14</span></div><span class="tag amber">待关注</span></div>
+          <div class="tabs" style="padding:12px 16px;"><div class="tab active">日报明细</div><div class="tab">绩效指标</div><div class="tab">历史对比</div></div>
+          <div class="detail daily-lines">
+            <div class="line"><strong>电话数量</strong><span>80</span><span>46</span><span>客户周末接通偏低，需工作日二次触达。</span></div>
+            <div class="line"><strong>意向客户</strong><span>10</span><span>5</span><span>新增 5 个有效意向，待报价。</span></div>
+            <div class="line"><strong>微信数量</strong><span>6</span><span>3</span><span>新增 3 个微信。</span></div>
+            <div class="line"><strong>其他事项</strong><span>-</span><span>-</span><span>整理资质材料，待复核。</span></div>
+          </div>
+        </section>
+        <aside class="panel">
+          <div class="panel-title"><h2>AI点评</h2><button class="btn">重新生成</button></div>
+          <div class="detail">
+            <p class="ai">今日应提交 8 人，已提交 1 人。杨笑电话与意向指标未达标，但已有有效客户沉淀。建议运营主管优先提醒未提交人员补录，并在下个工作日复盘低接通客户名单。</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

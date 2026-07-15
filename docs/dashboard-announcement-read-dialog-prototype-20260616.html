@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>运营大屏通知只读弹窗原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+      color: #172033;
+      background: #eef3f8;
+    }
+    .page { min-height: 100vh; padding: 22px; }
+    .screen-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 14px;
+      padding: 14px 16px;
+      border: 1px solid #e2eaf4;
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, .04);
+    }
+    h1 { margin: 0; font-size: 26px; }
+    .screen-title p { margin: 4px 0 0; color: #69778a; font-size: 13px; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.45fr .9fr;
+      gap: 14px;
+    }
+    .panel {
+      min-height: 220px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, .04);
+      overflow: hidden;
+    }
+    .panel-head {
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      border-bottom: 1px solid #edf2f7;
+    }
+    .panel-head strong { font-size: 16px; }
+    .panel-head span { color: #8a95a6; font-size: 13px; }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      padding: 16px;
+    }
+    .metric {
+      min-height: 96px;
+      border: 1px solid #e5eaf1;
+      border-left: 4px solid #2f80ed;
+      border-radius: 8px;
+      padding: 14px;
+      background: #fbfdff;
+    }
+    .metric span { display: block; color: #718096; font-size: 13px; }
+    .metric b { display: block; margin-top: 10px; font-size: 28px; }
+    .announcement-list { display: grid; gap: 10px; padding: 14px; }
+    .notice {
+      min-height: 68px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+      padding: 12px 13px;
+      border: 1px solid #e1e9f4;
+      border-radius: 8px;
+      background: #fbfdff;
+    }
+    .notice.active {
+      border-color: #91c4ff;
+      background: #f0f7ff;
+      box-shadow: inset 3px 0 #2f80ed;
+    }
+    .notice strong { display: block; margin-bottom: 5px; font-size: 15px; }
+    .notice span { color: #718096; font-size: 12px; }
+    .tag {
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #1d65d8;
+      background: #eaf3ff;
+      border: 1px solid #bdd8ff;
+    }
+    .mask {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: rgba(15, 23, 42, .42);
+    }
+    .dialog {
+      width: min(680px, 100%);
+      border-radius: 10px;
+      background: #fff;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, .24);
+      overflow: hidden;
+    }
+    .dialog-head {
+      padding: 18px 22px 15px;
+      border-bottom: 1px solid #edf2f7;
+      background: linear-gradient(180deg, #f8fbff, #fff);
+    }
+    .dialog-title-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .dialog h2 { margin: 0; font-size: 22px; line-height: 1.35; }
+    .close {
+      width: 32px;
+      height: 32px;
+      border: 1px solid #d8e0ea;
+      border-radius: 50%;
+      background: #fff;
+      color: #667085;
+      font-size: 20px;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .meta span {
+      display: inline-flex;
+      align-items: center;
+      min-height: 26px;
+      padding: 0 9px;
+      border-radius: 6px;
+      background: #f1f5f9;
+      color: #526173;
+      font-size: 12px;
+    }
+    .meta .pin {
+      background: #fff7e8;
+      color: #b76a00;
+    }
+    .dialog-body {
+      padding: 20px 22px 10px;
+      color: #334155;
+      font-size: 15px;
+      line-height: 1.75;
+    }
+    .dialog-body p { margin: 0 0 12px; }
+    .dialog-body .quote {
+      margin: 14px 0;
+      padding: 12px 14px;
+      border-left: 4px solid #2f80ed;
+      border-radius: 6px;
+      background: #f4f8ff;
+      color: #1d4f91;
+    }
+    .dialog-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 14px 22px 18px;
+      border-top: 1px solid #edf2f7;
+      background: #fbfdff;
+    }
+    .btn {
+      height: 36px;
+      padding: 0 18px;
+      border: 1px solid #d8e0ea;
+      border-radius: 6px;
+      background: #fff;
+      color: #374151;
+      font-size: 14px;
+    }
+    .btn.primary { border-color: #2f80ed; background: #2f80ed; color: #fff; }
+    @media (max-width: 900px) {
+      .grid, .metrics { grid-template-columns: 1fr; }
+      .screen-title { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="screen-title">
+      <div>
+        <h1>运营大屏</h1>
+        <p>通知区域点击后打开只读详情，不进入发布或编辑表单</p>
+      </div>
+      <span class="tag">方案一：阅读弹窗</span>
+    </section>
+
+    <section class="grid">
+      <div class="panel">
+        <div class="panel-head"><strong>经营概览</strong><span>本月数据</span></div>
+        <div class="metrics">
+          <article class="metric"><span>项目总数</span><b>128</b></article>
+          <article class="metric"><span>合同金额</span><b>86.4万</b></article>
+          <article class="metric"><span>待处理事项</span><b>12</b></article>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><strong>运营事务通知</strong><span>点击查看详情</span></div>
+        <div class="announcement-list">
+          <article class="notice active">
+            <div>
+              <strong>6月认证项目资料归档要求</strong>
+              <span>运营部 · 2026-06-01 · 全员</span>
+            </div>
+            <em class="tag">置顶</em>
+          </article>
+          <article class="notice">
+            <div>
+              <strong>客户响应与交付事项值班安排</strong>
+              <span>综合部 · 2026-06-03 · 商务组、项目组</span>
+            </div>
+            <em class="tag">已发布</em>
+          </article>
+          <article class="notice">
+            <div>
+              <strong>知识库模板更新：ISO9001审核清单</strong>
+              <span>认证组 · 2026-05-27 · 认证组</span>
+            </div>
+            <em class="tag">已发布</em>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="mask">
+    <section class="dialog">
+      <header class="dialog-head">
+        <div class="dialog-title-row">
+          <h2>6月认证项目资料归档要求</h2>
+          <button class="close">×</button>
+        </div>
+        <div class="meta">
+          <span class="pin">置顶通知</span>
+          <span>发布范围：全员</span>
+          <span>发布人：运营部</span>
+          <span>发布时间：2026-06-01</span>
+          <span>有效期至：2026-06-30</span>
+        </div>
+      </header>
+      <article class="dialog-body">
+        <p>所有认证项目需在交付后3个工作日内完成证书、审核计划、整改记录归档。项目负责人需核对客户名称、认证范围、证书编号和有效期，确保资料可追溯。</p>
+        <p>如遇客户资料未补齐、审核机构文件延迟或证书信息需复核，请在项目备注中说明原因，并同步运营主管。</p>
+      </article>
+      <footer class="dialog-foot">
+        <button class="btn">关闭</button>
+        <button class="btn primary">我知道了</button>
+      </footer>
+    </section>
+  </div>
+</body>
+</html>

@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>销售顾问日报提醒弹窗原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f3f6fb; color: #172033; font-family: Arial, "Microsoft YaHei", sans-serif; }
+    button, input, textarea { font-family: inherit; }
+    .page { min-height: 100vh; padding: 20px; }
+    .shell { max-width: 1480px; margin: 0 auto; border: 1px solid #e1e8f2; border-radius: 8px; background: #fff; box-shadow: 0 10px 28px rgba(15, 23, 42, .06); overflow: hidden; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 22px; border-bottom: 1px solid #e7edf5; background: linear-gradient(180deg, #fff, #f8fbff); }
+    h1 { margin: 0; color: #111827; font-size: 22px; line-height: 1.2; }
+    .sub { margin-top: 7px; color: #64748b; font-size: 13px; }
+    .view-tabs { display: inline-flex; padding: 3px; border: 1px solid #d9e4f0; border-radius: 7px; background: #f8fafc; }
+    .view-tab { height: 34px; padding: 0 16px; border: 0; border-radius: 5px; background: transparent; color: #475569; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .view-tab.active { background: #2563eb; color: #fff; box-shadow: 0 6px 14px rgba(37, 99, 235, .18); }
+    .toolbar { display: grid; grid-template-columns: minmax(280px, 1fr) 190px 160px 160px auto auto; gap: 10px; padding: 14px 22px; border-bottom: 1px solid #edf2f7; background: #fbfdff; }
+    .input, .select { height: 36px; padding: 0 12px; border: 1px solid #dbe4ef; border-radius: 6px; background: #fff; color: #334155; font-size: 13px; }
+    .btn { height: 36px; padding: 0 14px; border: 1px solid #d8e2ef; border-radius: 6px; background: #fff; color: #334155; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    .btn.primary { border-color: #2563eb; background: #2563eb; color: #fff; }
+    .btn.warn { border-color: #f59e0b; background: #fff7ed; color: #b45309; }
+    .btn.ghost { background: #f8fafc; }
+    .btn.text { height: auto; padding: 0; border: 0; background: transparent; color: #2563eb; }
+    .btn.danger-text { height: auto; padding: 0; border: 0; background: transparent; color: #ef4444; }
+    .content { padding: 18px 22px 24px; }
+    .stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .stat { min-height: 82px; padding: 12px 14px; border: 1px solid #e1e8f2; border-left: 4px solid #2563eb; border-radius: 7px; background: #fff; }
+    .stat.green { border-left-color: #16a34a; }
+    .stat.amber { border-left-color: #f59e0b; }
+    .stat.red { border-left-color: #ef4444; }
+    .stat label { display: block; color: #64748b; font-size: 12px; }
+    .stat b { display: block; margin-top: 8px; color: #0f172a; font-size: 24px; }
+    .stat span { display: block; margin-top: 5px; color: #7890aa; font-size: 12px; }
+    .notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 11px 13px; border: 1px solid #fde68a; border-radius: 7px; background: #fffbeb; color: #92400e; font-size: 13px; }
+    .notice strong { color: #78350f; }
+    .panel { border: 1px solid #e1e8f2; border-radius: 8px; overflow: hidden; background: #fff; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid #edf2f7; }
+    .panel-head h2 { margin: 0; color: #111827; font-size: 18px; }
+    .muted { color: #64748b; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { padding: 12px 10px; border-bottom: 1px solid #e7edf5; background: #f8fafc; color: #64748b; text-align: left; }
+    td { padding: 13px 10px; border-bottom: 1px solid #edf2f7; color: #334155; }
+    tr:hover td { background: #f9fbff; }
+    .check { width: 16px; height: 16px; accent-color: #2563eb; }
+    .tag { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 5px; background: #dcfce7; color: #15803d; font-size: 12px; font-weight: 700; }
+    .tag.red { background: #fee2e2; color: #dc2626; }
+    .tag.amber { background: #fef3c7; color: #b45309; }
+    .tag.blue { background: #dbeafe; color: #2563eb; }
+    .row-actions { display: flex; align-items: center; gap: 12px; }
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; }
+    .card { border: 1px solid #e1e8f2; border-radius: 8px; background: #fff; }
+    .card-body { padding: 16px; }
+    .profile { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .avatar { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #dbeafe; color: #1d4ed8; font-size: 18px; font-weight: 800; }
+    .profile strong { display: block; font-size: 18px; }
+    .profile span { display: block; margin-top: 4px; color: #64748b; font-size: 12px; }
+    .metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .metric { padding: 12px; border: 1px solid #e4ebf4; border-radius: 7px; background: #f8fafc; }
+    .metric label { display: block; color: #64748b; font-size: 12px; }
+    .metric b { display: block; margin-top: 6px; color: #0f172a; font-size: 18px; }
+    .timeline { display: grid; gap: 10px; margin-top: 14px; }
+    .timeline-item { padding: 12px; border: 1px solid #e4ebf4; border-radius: 7px; background: #fff; }
+    .timeline-item strong { display: block; font-size: 13px; }
+    .timeline-item span { display: block; margin-top: 5px; color: #64748b; font-size: 12px; }
+    .consultant-page { min-height: 610px; padding: 22px; background: #f4f7fb; }
+    .consultant-shell { max-width: 1180px; margin: 0 auto; }
+    .consultant-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .daily-form { display: grid; gap: 14px; padding: 16px; border: 1px solid #e1e8f2; border-radius: 8px; background: #fff; }
+    .daily-form h2 { margin: 0; font-size: 18px; }
+    .form-row { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; align-items: center; }
+    .form-row label { color: #475569; text-align: right; font-size: 14px; }
+    textarea { min-height: 92px; padding: 10px 12px; border: 1px solid #dbe4ef; border-radius: 6px; resize: vertical; color: #334155; font-size: 13px; }
+    .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(15, 23, 42, .44); z-index: 20; }
+    .overlay.show { display: flex; }
+    .dialog { width: min(560px, 100%); border-radius: 8px; background: #fff; box-shadow: 0 24px 70px rgba(15, 23, 42, .22); overflow: hidden; }
+    .dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid #edf2f7; }
+    .dialog-head h3 { margin: 0; font-size: 19px; }
+    .close { width: 32px; height: 32px; border: 0; border-radius: 6px; background: #f1f5f9; color: #475569; cursor: pointer; }
+    .dialog-body { padding: 18px 20px; }
+    .dialog-body p { margin: 0 0 12px; line-height: 1.7; color: #334155; font-size: 14px; }
+    .dialog-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid #edf2f7; background: #f8fafc; }
+    .remind-box { margin: 12px 0; padding: 12px; border: 1px solid #dbeafe; border-radius: 7px; background: #eff6ff; color: #1e40af; font-size: 13px; line-height: 1.7; }
+    .toast { position: fixed; right: 22px; top: 22px; display: none; min-width: 260px; padding: 13px 16px; border-radius: 8px; background: #0f172a; color: #fff; box-shadow: 0 16px 34px rgba(15, 23, 42, .2); z-index: 30; font-size: 13px; }
+    .toast.show { display: block; }
+    .hide { display: none; }
+    @media (max-width: 1100px) {
+      .toolbar { grid-template-columns: 1fr 1fr; }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .split { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="shell">
+      <div class="topbar">
+        <div>
+          <h1>销售顾问日报未提交提醒弹窗原型</h1>
+          <div class="sub">运营主管 / 系统管理员 / 超级管理员可向未提交日报的销售顾问发送站内弹窗提醒</div>
+        </div>
+        <div class="view-tabs">
+          <button class="view-tab active" data-view="manager">运营端</button>
+          <button class="view-tab" data-view="consultant">销售顾问端</button>
+        </div>
+      </div>
+
+      <section id="managerView">
+        <div class="toolbar">
+          <input class="input" value="搜索销售顾问、状态、最后提交时间" />
+          <input class="input" value="2026-06-16" />
+          <select class="select">
+            <option>全部状态</option>
+            <option>未提交</option>
+            <option>待关注</option>
+            <option>已提交</option>
+          </select>
+          <select class="select">
+            <option>提醒状态</option>
+            <option>未提醒</option>
+            <option>已提醒</option>
+          </select>
+          <button class="btn primary">查询</button>
+          <button class="btn ghost">重置</button>
+        </div>
+
+        <div class="content">
+          <div class="stats">
+            <div class="stat"><label>应提交人数</label><b>8</b><span>销售顾问角色</span></div>
+            <div class="stat green"><label>已提交</label><b>2</b><span>提交率 25.0%</span></div>
+            <div class="stat red"><label>未提交</label><b>5</b><span>可发送提醒</span></div>
+            <div class="stat amber"><label>已提醒</label><b id="remindedCount">1</b><span>今日提醒记录</span></div>
+            <div class="stat"><label>最近提醒</label><b>11:56</b><span>张倩</span></div>
+          </div>
+
+          <div class="notice">
+            <div><strong>提醒规则：</strong>仅对“未提交”的销售顾问显示提醒入口；同一销售顾问 30 分钟内不可重复提醒。</div>
+            <button class="btn warn" id="batchRemind">批量提醒未提交人员</button>
+          </div>
+
+          <div class="split">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>销售顾问日报概览</h2>
+                  <div class="muted">2026-06-16 · 周二</div>
+                </div>
+                <button class="btn ghost">刷新</button>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:44px;"><input class="check" type="checkbox" checked /></th>
+                    <th>销售顾问</th>
+                    <th>状态</th>
+                    <th>电话</th>
+                    <th>接通率</th>
+                    <th>意向</th>
+                    <th>最后提交</th>
+                    <th>提醒状态</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><input class="check" type="checkbox" checked /></td>
+                    <td>张倩</td>
+                    <td><span class="tag amber">待关注</span></td>
+                    <td>100 / 50</td>
+                    <td>50.0%</td>
+                    <td>2 / 1</td>
+                    <td>2026-06-16 11:56</td>
+                    <td><span class="tag blue">已提交</span></td>
+                    <td><div class="row-actions"><button class="btn text">详情</button></div></td>
+                  </tr>
+                  <tr>
+                    <td><input class="check" type="checkbox" checked /></td>
+                    <td>李学芹</td>
+                    <td><span class="tag red">未提交</span></td>
+                    <td>0 / 0</td>
+                    <td>0%</td>
+                    <td>0 / 0</td>
+                    <td>-</td>
+                    <td><span class="tag amber">未提醒</span></td>
+                    <td><div class="row-actions"><button class="btn text open-remind" data-name="李学芹">提醒</button><button class="btn text">详情</button></div></td>
+                  </tr>
+                  <tr>
+                    <td><input class="check" type="checkbox" checked /></td>
+                    <td>李鑫</td>
+                    <td><span class="tag red">未提交</span></td>
+                    <td>0 / 0</td>
+                    <td>0%</td>
+                    <td>0 / 0</td>
+                    <td>-</td>
+                    <td><span class="tag blue">已提醒 1 次</span></td>
+                    <td><div class="row-actions"><button class="btn text open-remind" data-name="李鑫">再次提醒</button><button class="btn text">详情</button></div></td>
+                  </tr>
+                  <tr>
+                    <td><input class="check" type="checkbox" checked /></td>
+                    <td>杨笑</td>
+                    <td><span class="tag red">未提交</span></td>
+                    <td>0 / 0</td>
+                    <td>0%</td>
+                    <td>0 / 0</td>
+                    <td>-</td>
+                    <td><span class="tag amber">未提醒</span></td>
+                    <td><div class="row-actions"><button class="btn text open-remind" data-name="杨笑">提醒</button><button class="btn text">详情</button></div></td>
+                  </tr>
+                  <tr>
+                    <td><input class="check" type="checkbox" /></td>
+                    <td>贾新鸽</td>
+                    <td><span class="tag green">已提交</span></td>
+                    <td>241 / 100</td>
+                    <td>37.3%</td>
+                    <td>0 / 0</td>
+                    <td>2026-06-16 17:17</td>
+                    <td><span class="tag blue">已提交</span></td>
+                    <td><div class="row-actions"><button class="btn text">详情</button></div></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <aside class="card">
+              <div class="panel-head">
+                <div>
+                  <h2>提醒记录</h2>
+                  <div class="muted">今日发送情况</div>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="profile">
+                  <div class="avatar">李</div>
+                  <div>
+                    <strong>李鑫</strong>
+                    <span>11:56 已提醒 · 未读</span>
+                  </div>
+                </div>
+                <div class="metric-grid">
+                  <div class="metric"><label>今日未提交</label><b>5 人</b></div>
+                  <div class="metric"><label>已提醒</label><b id="sideRemindedCount">1 人</b></div>
+                </div>
+                <div class="timeline">
+                  <div class="timeline-item">
+                    <strong>系统管理员 发送提醒</strong>
+                    <span>请尽快补交今日销售顾问日报。</span>
+                  </div>
+                  <div class="timeline-item">
+                    <strong>发送策略</strong>
+                    <span>提醒弹窗会在销售顾问登录后立即展示，未读时每次进入系统仍可提示。</span>
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <section id="consultantView" class="consultant-page hide">
+        <div class="consultant-shell">
+          <div class="consultant-head">
+            <div>
+              <h1>销售顾问工作台</h1>
+              <div class="sub">李学芹 · 今日日报尚未提交</div>
+            </div>
+            <button class="btn primary" id="showConsultantPopup">模拟收到提醒</button>
+          </div>
+          <div class="daily-form">
+            <h2>今日日报</h2>
+            <div class="form-row">
+              <label>日期</label>
+              <input class="input" value="2026-06-16 周二" />
+            </div>
+            <div class="form-row">
+              <label>电话目标 / 实际</label>
+              <input class="input" value="50 / 0" />
+            </div>
+            <div class="form-row">
+              <label>意向客户</label>
+              <input class="input" value="0" />
+            </div>
+            <div class="form-row">
+              <label>工作内容</label>
+              <textarea placeholder="填写今日电话沟通、微信新增、意向客户等情况"></textarea>
+            </div>
+            <div class="form-row">
+              <label></label>
+              <div>
+                <button class="btn primary">保存并提交日报</button>
+                <button class="btn ghost">保存草稿</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div class="overlay" id="managerDialog">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h3>发送日报提醒</h3>
+        <button class="close" data-close="managerDialog">×</button>
+      </div>
+      <div class="dialog-body">
+        <p>将向 <strong id="targetName">李学芹</strong> 发送“销售顾问日报未提交”弹窗提醒。</p>
+        <div class="remind-box">
+          销售顾问登录或进入系统后，将看到弹窗：你今天的销售顾问日报尚未提交，请尽快补充并保存。
+        </div>
+        <textarea id="managerRemark">请尽快补交今日日报，便于运营统计当日销售进展。</textarea>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn ghost" data-close="managerDialog">取消</button>
+        <button class="btn primary" id="sendReminder">发送提醒</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="consultantDialog">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h3>日报提交提醒</h3>
+        <button class="close" data-close="consultantDialog">×</button>
+      </div>
+      <div class="dialog-body">
+        <p>你今天的销售顾问日报尚未提交，请尽快补充并保存。</p>
+        <div class="remind-box">
+          运营主管备注：请尽快补交今日日报，便于运营统计当日销售进展。
+        </div>
+        <p class="muted">提醒时间：2026-06-16 17:35</p>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn ghost" data-close="consultantDialog">稍后处理</button>
+        <button class="btn primary" id="goDaily">去填写日报</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">已发送提醒，销售顾问登录后会收到弹窗。</div>
+
+  <script>
+    const managerView = document.getElementById('managerView');
+    const consultantView = document.getElementById('consultantView');
+    const toast = document.getElementById('toast');
+    const targetName = document.getElementById('targetName');
+
+    function show(id) {
+      document.getElementById(id).classList.add('show');
+    }
+
+    function hide(id) {
+      document.getElementById(id).classList.remove('show');
+    }
+
+    function showToast(text) {
+      toast.textContent = text;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2400);
+    }
+
+    document.querySelectorAll('.view-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.view-tab').forEach(item => item.classList.remove('active'));
+        tab.classList.add('active');
+        const isManager = tab.dataset.view === 'manager';
+        managerView.classList.toggle('hide', !isManager);
+        consultantView.classList.toggle('hide', isManager);
+        if (!isManager) setTimeout(() => show('consultantDialog'), 400);
+      });
+    });
+
+    document.querySelectorAll('.open-remind').forEach(btn => {
+      btn.addEventListener('click', () => {
+        targetName.textContent = btn.dataset.name;
+        show('managerDialog');
+      });
+    });
+
+    document.getElementById('batchRemind').addEventListener('click', () => {
+      targetName.textContent = '5 名未提交销售顾问';
+      show('managerDialog');
+    });
+
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.addEventListener('click', () => hide(btn.dataset.close));
+    });
+
+    document.getElementById('sendReminder').addEventListener('click', () => {
+      hide('managerDialog');
+      document.getElementById('remindedCount').textContent = '2';
+      document.getElementById('sideRemindedCount').textContent = '2 人';
+      showToast('已发送提醒，销售顾问登录后会收到弹窗。');
+    });
+
+    document.getElementById('showConsultantPopup').addEventListener('click', () => show('consultantDialog'));
+
+    document.getElementById('goDaily').addEventListener('click', () => {
+      hide('consultantDialog');
+      showToast('已跳转到今日日报填写区域。');
+    });
+  </script>
+</body>
+</html>

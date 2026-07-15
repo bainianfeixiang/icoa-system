@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>私域客户档案新增界面原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #eef2f7;
+      color: #202938;
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    }
+    .page {
+      min-height: 100vh;
+      padding: 24px;
+      background:
+        linear-gradient(180deg, rgba(23, 92, 176, .08), transparent 240px),
+        #eef2f7;
+    }
+    .modal {
+      width: min(1380px, calc(100vw - 48px));
+      margin: 0 auto;
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 18px 46px rgba(20, 32, 48, .18);
+      overflow: hidden;
+    }
+    .modal-header {
+      height: 72px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #edf0f5;
+    }
+    .modal-title {
+      margin: 0;
+      font-size: 25px;
+      font-weight: 700;
+      color: #111827;
+    }
+    .close {
+      border: 0;
+      background: transparent;
+      font-size: 30px;
+      line-height: 1;
+      color: #8b94a3;
+      cursor: pointer;
+    }
+    .modal-body { padding: 20px 24px 22px; }
+    .tip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      padding: 10px 18px;
+      border-radius: 6px;
+      background: #f4f5f7;
+      color: #808895;
+      font-size: 18px;
+    }
+    .info-row {
+      margin-top: 12px;
+      padding: 16px 28px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      background: #eef7ff;
+      border: 1px solid #b8dcff;
+      border-radius: 6px;
+    }
+    .info-label { color: #7b8491; font-size: 16px; }
+    .info-value { margin-top: 6px; color: #3191ff; font-size: 21px; font-weight: 700; }
+    .form {
+      padding-top: 24px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px 76px;
+      align-items: start;
+    }
+    .field { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: center; }
+    .field.full { grid-column: 1 / -1; }
+    .label {
+      color: #4d5562;
+      font-size: 20px;
+      text-align: right;
+      white-space: nowrap;
+    }
+    .required::before { content: "* "; color: #f04438; }
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid #d7dde6;
+      border-radius: 6px;
+      background: #fff;
+      color: #303846;
+      font-size: 20px;
+      outline: none;
+      box-shadow: inset 0 1px 2px rgba(16, 24, 40, .03);
+    }
+    input, select { height: 48px; padding: 0 16px; }
+    textarea { min-height: 104px; padding: 12px 16px; resize: vertical; }
+    .readonly { background: #f2f5f9; color: #9aa2af; }
+    .button-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0;
+    }
+    .tag-btn {
+      min-width: 106px;
+      height: 46px;
+      padding: 0 20px;
+      border: 1px solid #d7dde6;
+      background: #fff;
+      color: #5a6270;
+      font-size: 19px;
+      cursor: pointer;
+    }
+    .tag-btn:first-child { border-radius: 6px 0 0 6px; }
+    .tag-btn:last-child { border-radius: 0 6px 6px 0; }
+    .tag-btn + .tag-btn { margin-left: -1px; }
+    .tag-btn.active {
+      background: #3191ff;
+      border-color: #3191ff;
+      color: #fff;
+      font-weight: 700;
+      position: relative;
+      z-index: 1;
+    }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .pill {
+      min-width: 88px;
+      height: 46px;
+      padding: 0 18px;
+      border: 1px solid #d9dfe8;
+      border-radius: 8px;
+      background: #fff;
+      color: #596272;
+      font-size: 19px;
+      cursor: pointer;
+    }
+    .pill.active {
+      color: #fff;
+      background: #3191ff;
+      border-color: #3191ff;
+      box-shadow: 0 6px 14px rgba(49, 145, 255, .22);
+    }
+    .motive .pill.active:nth-child(1) { background: #3191ff; border-color: #3191ff; }
+    .motive .pill.active:nth-child(2) { background: #20a579; border-color: #20a579; }
+    .motive .pill.active:nth-child(3) { background: #6b7c93; border-color: #6b7c93; }
+    .motive .pill.active:nth-child(4) { background: #7b61ff; border-color: #7b61ff; }
+    .field-hint {
+      margin-top: 9px;
+      color: #7c8796;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .section {
+      grid-column: 1 / -1;
+      margin-top: 6px;
+      border-top: 1px solid #e8edf4;
+      padding-top: 18px;
+    }
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding-left: 2px;
+    }
+    .section-title {
+      font-size: 21px;
+      font-weight: 800;
+      color: #182234;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: #edf7f2;
+      color: #16885f;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .radar-zone {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 20px;
+      align-items: stretch;
+    }
+    .factor-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px 18px;
+    }
+    .factor {
+      min-height: 86px;
+      border: 1px solid #e2e7ef;
+      border-radius: 8px;
+      padding: 12px 14px;
+      background: #fbfcfe;
+    }
+    .factor-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      color: #2f3948;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .score { color: #3191ff; font-size: 15px; }
+    .option-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .option {
+      height: 34px;
+      padding: 0 12px;
+      border: 1px solid #d8dee8;
+      border-radius: 6px;
+      background: #fff;
+      color: #596272;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .option.active {
+      background: #eaf4ff;
+      border-color: #3191ff;
+      color: #1475d1;
+      font-weight: 700;
+    }
+    .readonly-options .option {
+      cursor: default;
+    }
+    .readonly-options .option:last-child {
+      background: #f4f7fb;
+      border-color: #d8dee8;
+      color: #6b7280;
+      font-weight: 600;
+    }
+    .factor-note {
+      margin-top: 8px;
+      color: #8893a3;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .radar-card {
+      border: 1px solid #dde5ef;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #fbfdff, #f6f9fd);
+      padding: 16px;
+      display: grid;
+      grid-template-rows: auto 260px auto;
+      gap: 10px;
+    }
+    .radar-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .radar-title { font-size: 18px; font-weight: 800; color: #182234; }
+    .level {
+      display: inline-flex;
+      align-items: center;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 6px;
+      background: #fff4e5;
+      color: #b45800;
+      border: 1px solid #ffd6a6;
+      font-size: 15px;
+      font-weight: 800;
+    }
+    canvas {
+      width: 100%;
+      height: 260px;
+      display: block;
+    }
+    .summary {
+      display: grid;
+      gap: 8px;
+      padding: 12px;
+      border-radius: 7px;
+      background: #fff;
+      border: 1px solid #e4e9f1;
+      color: #4f5968;
+      font-size: 15px;
+      line-height: 1.55;
+    }
+    .summary strong { color: #1b2638; }
+    .follow {
+      grid-column: 1 / -1;
+      border: 1px solid #ffe0a3;
+      border-radius: 8px;
+      background: #fffaf0;
+      color: #b05600;
+      padding: 14px 18px;
+      font-size: 18px;
+      line-height: 1.55;
+    }
+    .footer {
+      padding: 18px 24px 22px;
+      border-top: 1px solid #edf0f5;
+      display: flex;
+      justify-content: flex-end;
+      gap: 16px;
+    }
+    .btn {
+      height: 48px;
+      padding: 0 24px;
+      border-radius: 6px;
+      border: 1px solid #d7dde6;
+      background: #fff;
+      color: #505967;
+      font-size: 19px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn.primary {
+      min-width: 190px;
+      background: #3191ff;
+      color: #fff;
+      border-color: #3191ff;
+      box-shadow: 0 7px 18px rgba(49, 145, 255, .24);
+    }
+    @media (max-width: 980px) {
+      .page { padding: 12px; }
+      .modal { width: 100%; }
+      .form, .radar-zone, .factor-list, .info-row { grid-template-columns: 1fr; }
+      .field { grid-template-columns: 1fr; }
+      .label { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="modal">
+      <header class="modal-header">
+        <h1 class="modal-title">新增私域客户</h1>
+        <button class="close" aria-label="关闭">×</button>
+      </header>
+
+      <div class="modal-body">
+        <div class="tip">● 为准确核算业绩，录入人由系统根据当前登录账号自动确定，不允许手工修改。</div>
+
+        <div class="info-row">
+          <div>
+            <div class="info-label">客户编号</div>
+            <div class="info-value">YANGXIAO2026060026</div>
+          </div>
+          <div>
+            <div class="info-label">录入时间</div>
+            <div class="info-value">2026-06-19 09:30</div>
+          </div>
+          <div>
+            <div class="info-label">转公海时间</div>
+            <div class="info-value">2026-08-19</div>
+          </div>
+        </div>
+
+        <form class="form">
+          <label class="field">
+            <span class="label required">客户名称</span>
+            <input value="西安易恩电气科技股份有限公司" />
+          </label>
+          <label class="field">
+            <span class="label">录入人</span>
+            <input class="readonly" value="杨笑" readonly />
+          </label>
+          <label class="field">
+            <span class="label required">联系人</span>
+            <input value="张女士" />
+          </label>
+          <label class="field">
+            <span class="label required">联系电话</span>
+            <input value="13119168202" />
+          </label>
+          <label class="field">
+            <span class="label">地址</span>
+            <input value="陕西省西安市高新区锦业路69号创业研发园A区9号" />
+          </label>
+          <label class="field">
+            <span class="label required">地区</span>
+            <select>
+              <option>陕西省 / 西安市 / 雁塔区</option>
+            </select>
+          </label>
+          <div class="field">
+            <span class="label">意向标记</span>
+            <div class="pill-row">
+              <button class="pill" type="button">高意向</button>
+              <button class="pill active" type="button">中意向</button>
+              <button class="pill" type="button">低意向</button>
+              <button class="pill" type="button">无意向</button>
+            </div>
+          </div>
+          <label class="field">
+            <span class="label">行业</span>
+            <input value="半导体器件测试系统研发、生产" />
+          </label>
+
+          <div class="field full">
+            <span class="label required">意向业务</span>
+            <div class="button-grid">
+              <button class="tag-btn" type="button">ISO9001</button>
+              <button class="tag-btn active" type="button">ISO9001质量管理体系</button>
+              <button class="tag-btn" type="button">ISO三体系</button>
+              <button class="tag-btn" type="button">AAA信用认证</button>
+              <button class="tag-btn" type="button">AAA信用等级企业</button>
+              <button class="tag-btn" type="button">国军标</button>
+              <button class="tag-btn" type="button">商标</button>
+              <button class="tag-btn" type="button">高新企业</button>
+            </div>
+          </div>
+
+          <div class="field full">
+            <span class="label required">客户实际需求</span>
+            <div>
+              <div class="pill-row motive">
+                <button class="pill active" type="button">投标</button>
+                <button class="pill" type="button">验厂</button>
+                <button class="pill active" type="button">供应商准入</button>
+                <button class="pill" type="button">平台入驻</button>
+                <button class="pill" type="button">续期换证</button>
+                <button class="pill" type="button">合规补齐</button>
+                <button class="pill" type="button">决策链复杂</button>
+                <button class="pill" type="button">观望培育</button>
+              </div>
+              <div class="field-hint">必选项，由销售顾问根据客户真实办理原因人工勾选，可多选；系统按最高匹配项计入需求匹配度。</div>
+            </div>
+          </div>
+
+          <section class="section">
+            <div class="section-head">
+              <div class="section-title">客户实际需求五维评分</div>
+              <div class="badge">自动生成需求判断：A类重点客户</div>
+            </div>
+            <div class="radar-zone">
+              <div class="factor-list">
+                <div class="factor">
+                  <div class="factor-label">需求匹配度 <span class="score">30分</span></div>
+                  <div class="option-row readonly-options">
+                    <button class="option active" type="button">投标 30</button>
+                    <button class="option active" type="button">供应商准入 28</button>
+                    <button class="option" type="button">系统取最高分</button>
+                  </div>
+                  <div class="factor-note">由上方“客户实际需求”必选项自动计算，不单独录入。</div>
+                </div>
+                <div class="factor">
+                  <div class="factor-label">价格敏感度 <span class="score">6分</span></div>
+                  <div class="option-row">
+                    <button class="option" type="button">高</button>
+                    <button class="option active" type="button">中</button>
+                    <button class="option" type="button">低</button>
+                  </div>
+                </div>
+                <div class="factor">
+                  <div class="factor-label">需求明确度 <span class="score">20分</span></div>
+                  <div class="option-row">
+                    <button class="option active" type="button">明确</button>
+                    <button class="option" type="button">一般</button>
+                    <button class="option" type="button">模糊</button>
+                  </div>
+                </div>
+                <div class="factor">
+                  <div class="factor-label">时间紧迫度 <span class="score">25分</span></div>
+                  <div class="option-row">
+                    <button class="option active" type="button">紧急</button>
+                    <button class="option" type="button">正常</button>
+                    <button class="option" type="button">暂不急</button>
+                  </div>
+                </div>
+                <div class="factor">
+                  <div class="factor-label">决策人完备度 <span class="score">15分</span></div>
+                  <div class="option-row">
+                    <button class="option active" type="button">企业负责人</button>
+                    <button class="option active" type="button">财务或行政负责人</button>
+                    <button class="option" type="button">项目负责人</button>
+                  </div>
+                </div>
+              </div>
+
+              <aside class="radar-card">
+                <div class="radar-top">
+                  <div class="radar-title">需求雷达图</div>
+                  <div class="level">96 / 100</div>
+                </div>
+                <canvas id="radar" width="640" height="520"></canvas>
+                <div class="summary">
+                  <div><strong>判断：</strong>投标场景匹配度高，客户需求明确、时间节点紧，已触达主要决策角色。</div>
+                  <div><strong>策略：</strong>当天按投标场景输出报价方案，突出办理周期、证书用途和交付节点。</div>
+                  <div><strong>风险：</strong>价格敏感度中等，报价建议拆分基础服务和加急/增值服务。</div>
+                </div>
+              </aside>
+            </div>
+          </section>
+
+          <label class="field">
+            <span class="label">客户数据来源</span>
+            <select>
+              <option>电话营销</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="label">客户状态</span>
+            <select>
+              <option>新客户</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="label">沟通状态</span>
+            <select>
+              <option>第一次沟通</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="label">下次跟进</span>
+            <input value="2026年06月24日" />
+          </label>
+
+          <label class="field full">
+            <span class="label">备注</span>
+            <textarea>10人左右，单质量加老师市内餐费交通费4500全包；用于投标，客户反馈积极，需补营业执照、人员社保、合同模板等资料。</textarea>
+          </label>
+
+          <div class="follow">
+            推荐跟进动作：24小时内发送ISO9001投标版报价方案；确认投标截止日期、预算接受区间和最终拍板人；若企业负责人或财务行政负责人确认预算，转为A类重点客户推进。
+          </div>
+        </form>
+      </div>
+
+      <footer class="footer">
+        <button class="btn">关闭</button>
+        <button class="btn primary">保存并提交信息</button>
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("radar");
+    const ctx = canvas.getContext("2d");
+    const labels = ["需求匹配度", "时间紧迫度", "需求明确度", "决策人完备度", "价格接受度"];
+    const scores = [5, 5, 5, 5, 3];
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2 + 4;
+    const radius = 188;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.lineWidth = 1;
+    ctx.font = "26px Microsoft YaHei, Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    function point(index, value) {
+      const angle = Math.PI * 2 * index / labels.length - Math.PI / 2;
+      const r = radius * value / 5;
+      return [cx + Math.cos(angle) * r, cy + Math.sin(angle) * r];
+    }
+
+    for (let ring = 1; ring <= 5; ring += 1) {
+      ctx.beginPath();
+      labels.forEach((_, index) => {
+        const [x, y] = point(index, ring);
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.closePath();
+      ctx.strokeStyle = ring === 5 ? "#b9c9db" : "#d9e3ef";
+      ctx.stroke();
+    }
+
+    labels.forEach((label, index) => {
+      const [x, y] = point(index, 5);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(x, y);
+      ctx.strokeStyle = "#d2dce9";
+      ctx.stroke();
+
+      const angle = Math.PI * 2 * index / labels.length - Math.PI / 2;
+      const labelX = cx + Math.cos(angle) * (radius + 58);
+      const labelY = cy + Math.sin(angle) * (radius + 34);
+      ctx.fillStyle = "#475569";
+      ctx.fillText(label, labelX, labelY);
+    });
+
+    ctx.beginPath();
+    scores.forEach((score, index) => {
+      const [x, y] = point(index, score);
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+    ctx.fillStyle = "rgba(49, 145, 255, .22)";
+    ctx.strokeStyle = "#3191ff";
+    ctx.lineWidth = 4;
+    ctx.fill();
+    ctx.stroke();
+
+    scores.forEach((score, index) => {
+      const [x, y] = point(index, score);
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#3191ff";
+      ctx.stroke();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>运营事务通知详情原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #fff;
+      color: #27364a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    .notice-page {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 38px 24px 70px;
+    }
+    .notice-title {
+      margin: 0;
+      text-align: center;
+      color: #27364a;
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 0;
+      line-height: 1.35;
+    }
+    .notice-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 22px;
+      margin: 18px 0 42px;
+      color: #475569;
+      font-size: 17px;
+      line-height: 1.6;
+    }
+    .notice-meta span {
+      white-space: nowrap;
+    }
+    .document {
+      width: min(760px, 100%);
+      margin: 0 auto;
+      color: #111827;
+      font-family: "SimSun", "Songti SC", serif;
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 2.08;
+    }
+    .document h2 {
+      margin: 0 0 26px;
+      text-align: center;
+      font-size: 22px;
+      font-weight: 800;
+    }
+    .document p {
+      margin: 0 0 14px;
+      text-indent: 2em;
+    }
+    .document .greeting {
+      text-indent: 0;
+    }
+    .company-table {
+      width: 100%;
+      margin: 14px 0 18px;
+      border-collapse: collapse;
+      font-size: 15px;
+      line-height: 1.55;
+    }
+    .company-table th,
+    .company-table td {
+      padding: 5px 7px;
+      border: 2px solid #4b5563;
+      text-align: left;
+      vertical-align: middle;
+    }
+    .company-table th {
+      background: #d8d7eb;
+      font-weight: 800;
+    }
+    .sign-area {
+      position: relative;
+      width: 360px;
+      margin: 34px 0 0 auto;
+      padding: 16px 0 30px;
+      text-align: center;
+      line-height: 2;
+    }
+    .stamp {
+      position: absolute;
+      right: 30px;
+      top: 0;
+      width: 150px;
+      height: 150px;
+      border: 6px solid #e11d48;
+      border-radius: 50%;
+      opacity: .86;
+      transform: rotate(-18deg);
+    }
+    .stamp::before {
+      content: "北京东方国信科技股份有限公司";
+      position: absolute;
+      inset: 20px;
+      display: grid;
+      place-items: center;
+      color: #e11d48;
+      font: 700 18px "Microsoft YaHei", sans-serif;
+      text-align: center;
+      line-height: 1.4;
+    }
+    .stamp::after {
+      content: "★";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 48px;
+      color: #e11d48;
+      font-size: 36px;
+      text-align: center;
+    }
+    .sign-text {
+      position: relative;
+      z-index: 1;
+    }
+    .print-action {
+      display: flex;
+      justify-content: center;
+      margin-top: 46px;
+    }
+    .print-action button {
+      height: 36px;
+      padding: 0 18px;
+      border: 0;
+      background: transparent;
+      color: #334155;
+      font-size: 17px;
+      cursor: default;
+    }
+    .print-action button::before {
+      content: "▣";
+      margin-right: 8px;
+      color: #8b95a1;
+    }
+    @media print {
+      .notice-page { padding-top: 20px; }
+      .print-action { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="notice-page">
+    <h1 class="notice-title">关于设立9家分公司的公告</h1>
+    <div class="notice-meta">
+      <span>浏览量：1144</span>
+      <span>发布人：梁娜</span>
+      <span>发布时间：2026-05-25</span>
+      <span>部门：职能部门/企业文化与员工服务部/</span>
+      <span>来源：北京东方国信科技股份有限公司</span>
+    </div>
+
+    <article class="document">
+      <h2>关于设立 9 家分公司的公告</h2>
+      <p class="greeting">各位同事，大家好！</p>
+      <p>根据公司经营策略调整，决定设立 9 家分公司，具体信息如下：</p>
+
+      <table class="company-table">
+        <thead>
+          <tr>
+            <th>城市</th>
+            <th>分公司名称</th>
+            <th>统一社会信用代码</th>
+            <th>成立日期</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>合肥</td><td>北京东方国信科技股份有限公司安徽分公司</td><td>91340100MAK74ULR8E</td><td>2026/3/11</td></tr>
+          <tr><td>重庆</td><td>北京东方国信科技股份有限公司重庆分公司</td><td>91500157MAK9CQW36U</td><td>2026/3/11</td></tr>
+          <tr><td>广州</td><td>北京东方国信科技股份有限公司广东分公司</td><td>91440106MAKBH12G2W</td><td>2026/4/20</td></tr>
+          <tr><td>哈尔滨</td><td>北京东方国信科技股份有限公司黑龙江分公司</td><td>91230109MAKCFB7510</td><td>2026/4/20</td></tr>
+          <tr><td>西宁</td><td>北京东方国信科技股份有限公司青海分公司</td><td>91630102MAKA1KD057</td><td>2026/4/14</td></tr>
+          <tr><td>武汉</td><td>北京东方国信科技股份有限公司湖北分公司</td><td>91420112MAKCFC0GX5</td><td>2026/4/20</td></tr>
+          <tr><td>长沙</td><td>北京东方国信科技股份有限公司湖南分公司</td><td>91430102MAKCW9WE1Y</td><td>2026/4/21</td></tr>
+          <tr><td>乌鲁木齐</td><td>北京东方国信科技股份有限公司新疆分公司</td><td>91650100MAKCP6NL5U</td><td>2026/4/28</td></tr>
+          <tr><td>贵阳</td><td>北京东方国信科技股份有限公司贵州分公司</td><td>91520115MAKCN96453</td><td>2026/4/28</td></tr>
+        </tbody>
+      </table>
+
+      <p>上述城市现已具备公司用工主体资格。原劳动关系隶属于北京东方国信科技股份有限公司且社保缴纳地为上述城市的员工，需将劳动关系转移至对应分公司，并签署分公司劳动合同。此次签署不计为新的签订次数。</p>
+      <p>因此次新设分公司原因形成的劳动关系转移，员工在北京东方国信科技股份有限公司的司龄将连续计算；社保公积金缴纳基数和比例不变；财务报销、年假调休等各项福利待遇不变；各项规章制度仍沿用北京东方国信科技股份有限公司的相关规定。</p>
+      <p>特此公告！</p>
+
+      <div class="sign-area">
+        <div class="stamp"></div>
+        <div class="sign-text">
+          <div>北京东方国信科技股份有限公司</div>
+          <div>2026 年 5 月 25 日</div>
+        </div>
+      </div>
+    </article>
+
+    <div class="print-action">
+      <button type="button">打印</button>
+    </div>
+  </main>
+</body>
+</html>

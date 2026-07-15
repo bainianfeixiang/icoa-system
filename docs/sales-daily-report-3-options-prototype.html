@@ -1,0 +1,966 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>日报（销售顾问）三种原型方案</title>
+  <style>
+    :root {
+      --blue: #2563eb;
+      --blue-700: #1d4ed8;
+      --green: #16a34a;
+      --amber: #d97706;
+      --red: #dc2626;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --soft: #f6f8fb;
+      --panel: #ffffff;
+      --teal: #0f766e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--soft);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    .shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 224px 1fr;
+    }
+    aside {
+      padding: 20px 14px;
+      color: #dbeafe;
+      background: #10234a;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 8px 18px;
+      border-bottom: 1px solid rgba(226, 232, 240, .16);
+    }
+    .logo {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: var(--blue);
+      color: #fff;
+      font-weight: 800;
+    }
+    .brand strong, .brand span { display: block; }
+    .brand span {
+      margin-top: 3px;
+      color: #93c5fd;
+      font-size: 12px;
+    }
+    .menu-title {
+      margin: 20px 8px 8px;
+      color: #9fb2d4;
+      font-size: 12px;
+    }
+    .menu-item {
+      height: 38px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 12px;
+      border-radius: 6px;
+      color: #e2e8f0;
+      font-size: 14px;
+    }
+    .menu-item.active { background: var(--blue); color: #fff; }
+    .menu-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: .72;
+    }
+    main { min-width: 0; padding: 24px; }
+    header {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin: -24px -24px 24px;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--line);
+      background: #fff;
+    }
+    .header-title strong { display: block; font-size: 17px; }
+    .header-title span {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .user-chip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      border: 1px solid #dbe3ec;
+      border-radius: 8px;
+      background: #f8fafc;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .avatar {
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--blue);
+      color: #fff;
+      font-weight: 700;
+    }
+    h1, h2, h3, p { margin: 0; }
+    h1 { margin-bottom: 7px; font-size: 24px; letter-spacing: 0; }
+    h2 { font-size: 18px; letter-spacing: 0; }
+    h3 { font-size: 15px; letter-spacing: 0; }
+    p { color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .screen-title {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 16px;
+    }
+    .role-note {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .role-note article {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      font-size: 13px;
+    }
+    .role-note b { display: block; margin-bottom: 5px; }
+    .role-note span { color: var(--muted); }
+    .switcher {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    button {
+      height: 34px;
+      padding: 0 14px;
+      border: 1px solid #d8e0ec;
+      border-radius: 6px;
+      background: #fff;
+      color: #334155;
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button.primary { border-color: var(--blue); background: var(--blue); color: #fff; }
+    button.ghost-primary { border-color: #bfdbfe; background: #eff6ff; color: var(--blue-700); }
+    button[disabled] {
+      cursor: not-allowed;
+      border-color: #e5e7eb;
+      background: #f8fafc;
+      color: #94a3b8;
+    }
+    .option-tab.active {
+      border-color: var(--blue);
+      background: var(--blue);
+      color: #fff;
+    }
+    .option { display: none; }
+    .option.active { display: block; }
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      box-shadow: 0 10px 24px rgba(15, 23, 42, .04);
+    }
+    .panel-head {
+      min-height: 62px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .filters, .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .field {
+      height: 34px;
+      min-width: 124px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 0 10px;
+      border: 1px solid #d8e0ec;
+      border-radius: 6px;
+      background: #fff;
+      color: #334155;
+      font-size: 13px;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+      padding: 14px 16px;
+    }
+    .kpi {
+      min-height: 98px;
+      padding: 13px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #f8fafc;
+    }
+    .kpi label {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .kpi b {
+      display: block;
+      margin-top: 9px;
+      font-size: 24px;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi small {
+      display: block;
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) 360px;
+      gap: 14px;
+      padding: 0 16px 16px;
+    }
+    .subpanel {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      overflow: hidden;
+    }
+    .subhead {
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      background: #fbfdff;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid #eef2f7;
+      text-align: left;
+      vertical-align: middle;
+    }
+    th {
+      color: #475569;
+      background: #f8fafc;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: 0; }
+    .name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .mini-avatar {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-size: 12px;
+    }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .status.ok { color: #166534; background: #dcfce7; }
+    .status.warn { color: #92400e; background: #fef3c7; }
+    .status.bad { color: #991b1b; background: #fee2e2; }
+    .metric-line {
+      display: grid;
+      gap: 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid #eef2f7;
+    }
+    .metric-line:last-child { border-bottom: 0; }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 76px 1fr 44px;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .bar {
+      height: 8px;
+      border-radius: 999px;
+      background: #e5e7eb;
+      overflow: hidden;
+    }
+    .bar i {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--blue);
+    }
+    .detail-card {
+      padding: 14px;
+      border-bottom: 1px solid #eef2f7;
+    }
+    .detail-card:last-child { border-bottom: 0; }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .detail-grid div {
+      padding: 9px;
+      border-radius: 7px;
+      background: #f8fafc;
+    }
+    .detail-grid label {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .detail-grid b {
+      display: block;
+      margin-top: 5px;
+      font-size: 17px;
+    }
+    .ai-box {
+      padding: 14px;
+      border-top: 1px solid var(--line);
+      background: #f8fafc;
+    }
+    .ai-text {
+      margin-top: 10px;
+      display: grid;
+      gap: 8px;
+      color: #334155;
+      font-size: 13px;
+      line-height: 1.65;
+    }
+    .table-tools {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .search {
+      height: 34px;
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      border: 1px solid #d8e0ec;
+      border-radius: 6px;
+      background: #fff;
+      color: #94a3b8;
+      font-size: 13px;
+    }
+    .wide-table-wrap { overflow-x: auto; }
+    .wide-table { min-width: 1120px; }
+    .score {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 42px;
+      height: 28px;
+      border-radius: 6px;
+      background: #eff6ff;
+      color: var(--blue-700);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .edit-cell {
+      min-width: 62px;
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid #d8e0ec;
+      border-radius: 5px;
+      background: #fff;
+      color: #334155;
+    }
+    .report-layout {
+      display: grid;
+      grid-template-columns: 310px minmax(0, 1fr);
+      gap: 14px;
+      padding: 16px;
+    }
+    .report-side {
+      display: grid;
+      gap: 12px;
+      align-content: start;
+    }
+    .side-card {
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+    }
+    .side-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .side-list div {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      color: #334155;
+      font-size: 13px;
+    }
+    .report-paper {
+      min-height: 680px;
+      padding: 26px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: 0 18px 36px rgba(15, 23, 42, .06);
+    }
+    .paper-title {
+      padding-bottom: 16px;
+      border-bottom: 2px solid #1e293b;
+    }
+    .paper-title h2 { font-size: 24px; }
+    .paper-title p { margin-top: 8px; }
+    .report-section {
+      margin-top: 20px;
+      display: grid;
+      gap: 10px;
+    }
+    .report-section h3 {
+      padding-left: 9px;
+      border-left: 4px solid var(--blue);
+      font-size: 16px;
+    }
+    .plain-list {
+      display: grid;
+      gap: 8px;
+      color: #334155;
+      font-size: 14px;
+      line-height: 1.7;
+    }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .summary-grid div {
+      padding: 11px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #f8fafc;
+    }
+    .summary-grid label {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .summary-grid b {
+      display: block;
+      margin-top: 7px;
+      font-size: 20px;
+    }
+    .permission-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 14px;
+      padding: 10px 12px;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      background: #eff6ff;
+      color: #1e40af;
+      font-size: 13px;
+    }
+    @media (max-width: 1100px) {
+      .shell { grid-template-columns: 1fr; }
+      aside { display: none; }
+      .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .split, .report-layout { grid-template-columns: 1fr; }
+      .role-note { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 720px) {
+      main { padding: 16px; }
+      header {
+        height: auto;
+        align-items: flex-start;
+        flex-direction: column;
+        margin: -16px -16px 16px;
+        padding: 14px 16px;
+      }
+      .screen-title, .panel-head, .table-tools {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+      .kpis, .summary-grid, .role-note { grid-template-columns: 1fr; }
+      .report-paper { padding: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <div class="brand">
+        <div class="logo">博</div>
+        <div>
+          <strong>亿动优创</strong>
+          <span>运营管理系统</span>
+        </div>
+      </div>
+      <div class="menu-title">运营事务</div>
+      <div class="menu-item"><span class="menu-dot"></span>运营周报/月报</div>
+      <div class="menu-item"><span class="menu-dot"></span>工作周报</div>
+      <div class="menu-item active"><span class="menu-dot"></span>日报（销售顾问）</div>
+      <div class="menu-title">相关模块</div>
+      <div class="menu-item"><span class="menu-dot"></span>商机管理</div>
+      <div class="menu-item"><span class="menu-dot"></span>私域客户</div>
+      <div class="menu-item"><span class="menu-dot"></span>运营事务通知</div>
+    </aside>
+
+    <main>
+      <header>
+        <div class="header-title">
+          <strong>公司项目运营与成果资产管理系统</strong>
+          <span>运营事务跟踪 / 日报（销售顾问） / 原型比选</span>
+        </div>
+        <div class="user-chip">
+          <div class="avatar">魏</div>
+          <div>魏世杰 · 运营主管</div>
+        </div>
+      </header>
+
+      <div class="screen-title">
+        <div>
+          <h1>日报（销售顾问）三种设计方案</h1>
+          <p>围绕“当日查看、运营主管维护、AI汇总、Word/PDF导出”设计。超级管理员和系统管理员为只读视角。</p>
+        </div>
+        <div class="actions">
+          <button class="ghost-primary">只读预览</button>
+          <button class="primary">运营主管视角</button>
+        </div>
+      </div>
+
+      <section class="role-note">
+        <article><b>运营主管</b><span>查看、新增、编辑、删除、AI汇总、导出。</span></article>
+        <article><b>超级管理员</b><span>仅查看与导出，不显示维护入口。</span></article>
+        <article><b>系统管理员</b><span>仅查看与导出，用于审计和备份。</span></article>
+        <article><b>销售顾问</b><span>不进入本模块，仍在个人日报处填报。</span></article>
+      </section>
+
+      <nav class="switcher">
+        <button class="option-tab active" data-target="option-dashboard">方案一：主管总览看板</button>
+        <button class="option-tab" data-target="option-table">方案二：表格台账管理</button>
+        <button class="option-tab" data-target="option-report">方案三：AI汇总报告工作台</button>
+      </nav>
+
+      <section id="option-dashboard" class="option active">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>方案一：主管总览看板</h2>
+              <p>适合日常使用，先看提交率和异常，再进入销售顾问详情。</p>
+            </div>
+            <div class="filters">
+              <span class="field">2026-06-12</span>
+              <span class="field">全部销售顾问</span>
+              <span class="field">全部状态</span>
+            </div>
+          </div>
+
+          <div class="kpis">
+            <article class="kpi"><label>应提交人数</label><b>8</b><small>销售顾问角色</small></article>
+            <article class="kpi"><label>已提交</label><b>6</b><small>提交率 75%</small></article>
+            <article class="kpi"><label>未提交</label><b>2</b><small>需主管提醒</small></article>
+            <article class="kpi"><label>电话完成</label><b>386</b><small>目标 420</small></article>
+            <article class="kpi"><label>接通率</label><b>84.7%</b><small>326 / 386</small></article>
+            <article class="kpi"><label>意向客户</label><b>31</b><small>目标 36</small></article>
+          </div>
+
+          <div class="split">
+            <div class="subpanel">
+              <div class="subhead">
+                <div>
+                  <h3>销售顾问日报概览</h3>
+                  <p>点击行查看原始日报和主管维护入口。</p>
+                </div>
+                <div class="actions">
+                  <button>新增日报</button>
+                  <button class="primary">AI汇总生成</button>
+                </div>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>销售顾问</th>
+                    <th>状态</th>
+                    <th>电话</th>
+                    <th>接通率</th>
+                    <th>意向</th>
+                    <th>微信</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="name"><span class="mini-avatar">肖</span>肖乐</span></td>
+                    <td><span class="status ok">已提交</span></td>
+                    <td>68 / 70</td>
+                    <td><span class="score">88%</span></td>
+                    <td>6 / 6</td>
+                    <td>11 / 10</td>
+                    <td><button>详情</button></td>
+                  </tr>
+                  <tr>
+                    <td><span class="name"><span class="mini-avatar">王</span>王雨晴</span></td>
+                    <td><span class="status warn">待补充</span></td>
+                    <td>42 / 60</td>
+                    <td><span class="score">74%</span></td>
+                    <td>3 / 5</td>
+                    <td>7 / 8</td>
+                    <td><button>编辑</button></td>
+                  </tr>
+                  <tr>
+                    <td><span class="name"><span class="mini-avatar">李</span>李佳</span></td>
+                    <td><span class="status ok">已提交</span></td>
+                    <td>75 / 70</td>
+                    <td><span class="score">91%</span></td>
+                    <td>8 / 6</td>
+                    <td>13 / 10</td>
+                    <td><button>详情</button></td>
+                  </tr>
+                  <tr>
+                    <td><span class="name"><span class="mini-avatar">陈</span>陈思远</span></td>
+                    <td><span class="status bad">未提交</span></td>
+                    <td>-</td>
+                    <td>-</td>
+                    <td>-</td>
+                    <td>-</td>
+                    <td><button>补录</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="subpanel">
+              <div class="subhead">
+                <div>
+                  <h3>肖乐 · 日报详情</h3>
+                  <p>2026-06-12 18:12 提交</p>
+                </div>
+                <span class="status ok">已确认</span>
+              </div>
+              <div class="detail-card">
+                <h3>固定指标</h3>
+                <div class="detail-grid">
+                  <div><label>电话目标/实际</label><b>70 / 68</b></div>
+                  <div><label>接通数量</label><b>60</b></div>
+                  <div><label>意向客户</label><b>6 / 6</b></div>
+                  <div><label>微信新增</label><b>10 / 11</b></div>
+                </div>
+              </div>
+              <div class="detail-card">
+                <h3>其他事项</h3>
+                <p>跟进 ISO9001 年审客户 3 家，推进两家报价确认；明日重点跟进陕西通信客户合同盖章。</p>
+              </div>
+              <div class="detail-card">
+                <div class="actions">
+                  <button>编辑</button>
+                  <button>删除</button>
+                  <button class="primary">生成个人摘要</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ai-box">
+            <h3>AI汇总预览</h3>
+            <div class="ai-text">
+              <div>今日销售顾问日报应提交 8 人，已提交 6 人，整体提交率 75%。电话实际完成 386 次，整体接通率 84.7%，意向客户新增 31 个。</div>
+              <div>李佳、肖乐完成情况较好；王雨晴电话完成率偏低，陈思远、赵宁未提交日报，建议运营主管下班前提醒补录。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="permission-strip">
+          <span>推荐选择：适合主管每天快速查看和处理异常，视觉最均衡。</span>
+          <span>维护入口仅运营主管显示。</span>
+        </div>
+      </section>
+
+      <section id="option-table" class="option">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>方案二：表格台账管理</h2>
+              <p>适合强调批量维护、审计和精确录入的场景，所有字段都在一张表中。</p>
+            </div>
+            <div class="actions">
+              <button>新增一行</button>
+              <button>批量保存</button>
+              <button>导出Word</button>
+              <button class="primary">AI汇总生成</button>
+            </div>
+          </div>
+          <div class="table-tools">
+            <div class="search">搜索销售顾问、备注、异常说明</div>
+            <div class="filters">
+              <span class="field">2026-06-12</span>
+              <span class="field">提交状态</span>
+              <span class="field">完成率排序</span>
+            </div>
+          </div>
+          <div class="wide-table-wrap">
+            <table class="wide-table">
+              <thead>
+                <tr>
+                  <th>销售顾问</th>
+                  <th>状态</th>
+                  <th>电话目标</th>
+                  <th>电话实际</th>
+                  <th>接通数</th>
+                  <th>接通率</th>
+                  <th>意向目标</th>
+                  <th>意向实际</th>
+                  <th>微信目标</th>
+                  <th>微信实际</th>
+                  <th>其他事项</th>
+                  <th>主管备注</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="name"><span class="mini-avatar">肖</span>肖乐</span></td>
+                  <td><span class="status ok">已提交</span></td>
+                  <td><span class="edit-cell">70</span></td>
+                  <td><span class="edit-cell">68</span></td>
+                  <td><span class="edit-cell">60</span></td>
+                  <td><span class="score">88%</span></td>
+                  <td><span class="edit-cell">6</span></td>
+                  <td><span class="edit-cell">6</span></td>
+                  <td><span class="edit-cell">10</span></td>
+                  <td><span class="edit-cell">11</span></td>
+                  <td>报价确认、年审客户跟进</td>
+                  <td><span class="edit-cell">正常</span></td>
+                  <td><button>保存</button></td>
+                </tr>
+                <tr>
+                  <td><span class="name"><span class="mini-avatar">王</span>王雨晴</span></td>
+                  <td><span class="status warn">待补充</span></td>
+                  <td><span class="edit-cell">60</span></td>
+                  <td><span class="edit-cell">42</span></td>
+                  <td><span class="edit-cell">31</span></td>
+                  <td><span class="score">74%</span></td>
+                  <td><span class="edit-cell">5</span></td>
+                  <td><span class="edit-cell">3</span></td>
+                  <td><span class="edit-cell">8</span></td>
+                  <td><span class="edit-cell">7</span></td>
+                  <td>客户回访较少，需补说明</td>
+                  <td><span class="edit-cell">跟进</span></td>
+                  <td><button>保存</button></td>
+                </tr>
+                <tr>
+                  <td><span class="name"><span class="mini-avatar">李</span>李佳</span></td>
+                  <td><span class="status ok">已提交</span></td>
+                  <td><span class="edit-cell">70</span></td>
+                  <td><span class="edit-cell">75</span></td>
+                  <td><span class="edit-cell">68</span></td>
+                  <td><span class="score">91%</span></td>
+                  <td><span class="edit-cell">6</span></td>
+                  <td><span class="edit-cell">8</span></td>
+                  <td><span class="edit-cell">10</span></td>
+                  <td><span class="edit-cell">13</span></td>
+                  <td>新增两个认证意向客户</td>
+                  <td><span class="edit-cell">优秀</span></td>
+                  <td><button>保存</button></td>
+                </tr>
+                <tr>
+                  <td><span class="name"><span class="mini-avatar">陈</span>陈思远</span></td>
+                  <td><span class="status bad">未提交</span></td>
+                  <td><span class="edit-cell">60</span></td>
+                  <td><span class="edit-cell">-</span></td>
+                  <td><span class="edit-cell">-</span></td>
+                  <td>-</td>
+                  <td><span class="edit-cell">5</span></td>
+                  <td><span class="edit-cell">-</span></td>
+                  <td><span class="edit-cell">8</span></td>
+                  <td><span class="edit-cell">-</span></td>
+                  <td>未提交</td>
+                  <td><span class="edit-cell">提醒</span></td>
+                  <td><button>补录</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="ai-box">
+            <h3>批量校验提示</h3>
+            <div class="ai-text">
+              <div>表格方案便于主管直接改数和批量保存，但页面信息密度较高，手机端需要横向滚动。</div>
+              <div>系统管理员和超级管理员进入时，所有单元格应显示为只读文本，保存、删除、补录按钮隐藏。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="option-report" class="option">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>方案三：AI汇总报告工作台</h2>
+              <p>适合更重视“生成正式日报材料”的使用方式，左侧取数，右侧就是导出前的报告。</p>
+            </div>
+            <div class="actions">
+              <button>重新取数</button>
+              <button class="primary">AI生成正式稿</button>
+              <button>导出Word</button>
+              <button>导出PDF</button>
+            </div>
+          </div>
+
+          <div class="report-layout">
+            <div class="report-side">
+              <div class="side-card">
+                <h3>生成条件</h3>
+                <div class="side-list">
+                  <div><span>日期</span><b>2026-06-12</b></div>
+                  <div><span>范围</span><b>全部销售顾问</b></div>
+                  <div><span>数据源</span><b>工作日报</b></div>
+                  <div><span>状态</span><b>含未提交提醒</b></div>
+                </div>
+              </div>
+              <div class="side-card">
+                <h3>AI生成设置</h3>
+                <div class="side-list">
+                  <div><span>语气</span><b>正式运营汇报</b></div>
+                  <div><span>重点</span><b>异常与改进</b></div>
+                  <div><span>篇幅</span><b>一页半</b></div>
+                </div>
+              </div>
+              <div class="side-card">
+                <h3>只读角色预览</h3>
+                <p>超级管理员和系统管理员可查看报告、导出文件，但不能重新生成、修改日报或删除明细。</p>
+                <div class="actions" style="margin-top:12px;">
+                  <button disabled>新增</button>
+                  <button disabled>编辑</button>
+                  <button disabled>删除</button>
+                </div>
+              </div>
+            </div>
+
+            <article class="report-paper">
+              <div class="paper-title">
+                <h2>销售顾问日报汇总</h2>
+                <p>日期：2026年06月12日　生成角色：运营主管　导出格式：Word / PDF</p>
+              </div>
+
+              <section class="report-section">
+                <h3>一、当日整体概览</h3>
+                <div class="summary-grid">
+                  <div><label>应提交</label><b>8人</b></div>
+                  <div><label>已提交</label><b>6人</b></div>
+                  <div><label>电话接通率</label><b>84.7%</b></div>
+                  <div><label>意向客户</label><b>31个</b></div>
+                </div>
+              </section>
+
+              <section class="report-section">
+                <h3>二、AI汇总正文</h3>
+                <div class="plain-list">
+                  <div>今日销售团队整体日报提交情况基本稳定，应提交 8 人，已提交 6 人，提交率 75%。电话实际完成 386 次，较目标 420 次仍有差距，整体接通率 84.7%，客户触达质量保持在可接受水平。</div>
+                  <div>李佳、肖乐当日完成情况较突出，电话、意向客户、微信新增均达到或超过目标。王雨晴电话完成率和意向客户转化偏低，建议明日由运营主管重点跟进客户名单质量和沟通节奏。</div>
+                  <div>陈思远、赵宁截至当前未提交日报，建议在当日 19:00 前完成提醒和补录；若连续两日未提交，应纳入运营异常记录。</div>
+                </div>
+              </section>
+
+              <section class="report-section">
+                <h3>三、销售顾问明细</h3>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>销售顾问</th>
+                      <th>状态</th>
+                      <th>电话</th>
+                      <th>意向</th>
+                      <th>微信</th>
+                      <th>主管建议</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>肖乐</td><td>已提交</td><td>68 / 70</td><td>6 / 6</td><td>11 / 10</td><td>保持当前节奏</td></tr>
+                    <tr><td>王雨晴</td><td>待补充</td><td>42 / 60</td><td>3 / 5</td><td>7 / 8</td><td>补充客户跟进说明</td></tr>
+                    <tr><td>李佳</td><td>已提交</td><td>75 / 70</td><td>8 / 6</td><td>13 / 10</td><td>可沉淀优秀话术</td></tr>
+                    <tr><td>陈思远</td><td>未提交</td><td>-</td><td>-</td><td>-</td><td>提醒补录</td></tr>
+                  </tbody>
+                </table>
+              </section>
+            </article>
+          </div>
+        </div>
+
+        <div class="permission-strip">
+          <span>适合把“日报（销售顾问）”定位为正式汇总材料生成器。</span>
+          <span>维护日报本身的效率不如方案一和方案二。</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const tabs = document.querySelectorAll('.option-tab');
+    const options = document.querySelectorAll('.option');
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        tabs.forEach((item) => item.classList.remove('active'));
+        options.forEach((item) => item.classList.remove('active'));
+        tab.classList.add('active');
+        document.getElementById(tab.dataset.target).classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>
